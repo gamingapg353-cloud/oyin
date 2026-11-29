@@ -31,6 +31,7 @@ import game_social
 import game_fun
 import game_trade
 import game_plus
+import game_more
 import learn
 import portal
 import tts
@@ -78,6 +79,7 @@ app.teardown_appcontext(close_db)
 app.register_blueprint(homework.bp)
 app.register_blueprint(accounts.bp)
 app.register_blueprint(game.bp)
+app.register_blueprint(game_more.bp)
 app.register_blueprint(game_social.bp)
 app.register_blueprint(game_fun.bp)
 app.register_blueprint(classroom.bp)

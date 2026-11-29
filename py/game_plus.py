@@ -242,7 +242,8 @@ def api_drift_score():
 #  6 va 15. Haftalik ko'rgazmalar: mashina ko'rgazmasi va moda ko'rgazmasi
 # --------------------------------------------------------------------------- #
 SHOW_KINDS = {"car": {"name": "Avtomobil ko'rgazmasi", "prize": 30000},
-              "look": {"name": "Moda ko'rgazmasi", "prize": 20000}}
+              "look": {"name": "Moda ko'rgazmasi", "prize": 20000},
+              "pet": {"name": "Uy hayvoni ko'rgazmasi", "prize": 20000}}
 
 
 def _prev_week() -> str:
@@ -276,6 +277,11 @@ def _entry_data(db, key: str, kind: str, car: str | None):
         info = game.CARS_BY_ID[car]
         return {"car": car, "name": info["name"], "color": t.get("color") or info["color"], "neon": t.get("neon"),
                 "rims": t.get("rims"), "tint": bool(t.get("tint")), "speed": int(t.get("speed", 0) or 0)}
+    if kind == "pet":
+        if not row["pet"]:
+            raise game.GameError("Avval uy hayvoni oling (Uy hayvonlari do'koni)")
+        c = _care(db, key)
+        return {"pet": row["pet"], "name": (c["name"] if c else None) or "", "level": pet_level(c["xp"] if c else 0)}
     looks = game.player_looks(row)
     if not looks:
         raise game.GameError("Avval «Ko'rinishim» da kiyimingizni tanlang")
@@ -628,7 +634,8 @@ def api_pet_trick():
 def _pet_hook(db, key: str, row, now: float, response: dict) -> None:
     """Sayr: hayvon bilan piyoda yurgan masofa — tajriba. Boshqalarga daraja va ism ko'rinadi."""
     if not row["pet"]:
-        game.PLAYER_EXTRA.pop(key, None)
+        for k in ("pl", "pn", "pt"):
+            game.PLAYER_EXTRA.get(key, {}).pop(k, None)
         _walk.pop(key, None)
         return
     p = game._live.get(key)
@@ -961,7 +968,11 @@ def api_admin_mute():
 # --------------------------------------------------------------------------- #
 #  🏭 Zavod va 🚛 KAMAZ: ishchilar mahsulot ishlab chiqaradi, haydovchilar yetkazadi
 # --------------------------------------------------------------------------- #
-PRODUCTS = {"mebel": "🪑 Mebel", "non": "🍞 Non", "telefon": "📱 Telefon", "velik": "🚲 Velosiped"}
+PRODUCTS = {"mebel": "🪑 Mebel", "non": "🍞 Non", "telefon": "📱 Telefon", "velik": "🚲 Velosiped",
+            "kompyuter": "💻 Kompyuter", "detal": "⚙️ Avto detal", "robot": "🤖 Robot"}
+PRODUCT_LEVEL = {"kompyuter": 1, "detal": 2, "robot": 3}     # yangi sex qurilganda ochiladi
+LEVEL_FUND = [0, 100000, 300000, 600000]                       # kengaytirish uchun jamg'arma (hamma qo'shadi)
+EXPAND_STEPS = (1000, 5000, 20000, 50000)
 BATCH = 5                 # bir ishlab chiqarishda — 5 quti
 BATCH_SECS = 8            # kamida shuncha vaqt (3 bosqich)
 WORK_PAY = 1500
@@ -989,18 +1000,35 @@ def _factory(db=None) -> dict:
         f = json.loads(get_setting("factory") or "{}")
     except ValueError:
         f = {}
-    stock = {k: int(f.get("stock", {}).get(k, 0)) for k in PRODUCTS}
+    fund = int(f.get("fund", 0))
+    level = factory_level(fund)
+    stock = {k: int(f.get("stock", {}).get(k, 0)) for k in PRODUCTS if PRODUCT_LEVEL.get(k, 0) <= level}
     t = float(f.get("t") or time.time())
-    # Zavod o'zi: har AUTO_SECS da bitta quti (eng kam mahsulotdan)
-    n = int((time.time() - t) // AUTO_SECS)
+    cap = stock_max(level)
+    auto = AUTO_SECS / (1 + 0.5 * level)
+    # Zavod o'zi: har AUTO_SECS da bitta quti (eng kam mahsulotdan); sex ko'p bo'lsa — tezroq
+    n = int((time.time() - t) // auto)
     if n > 0:
-        for _ in range(min(n, STOCK_MAX)):
-            if sum(stock.values()) >= STOCK_MAX:
+        for _ in range(min(n, cap)):
+            if sum(stock.values()) >= cap:
                 break
             k = min(stock, key=stock.get)
             stock[k] += 1
-        t += n * AUTO_SECS
-    return {"stock": stock, "t": t, "made": int(f.get("made", 0)), "carried": int(f.get("carried", 0))}
+        t += n * auto
+    return {"stock": stock, "t": t, "made": int(f.get("made", 0)), "carried": int(f.get("carried", 0)),
+            "fund": fund, "level": level, "donors": f.get("donors", {})}
+
+
+def factory_level(fund: int) -> int:
+    return sum(1 for x in LEVEL_FUND[1:] if fund >= x)
+
+
+def stock_max(level: int) -> int:
+    return STOCK_MAX + 20 * level
+
+
+def batch_of(level: int) -> int:
+    return BATCH + level
 
 
 def _save_factory(f: dict) -> None:
@@ -1037,8 +1065,15 @@ def _dest_pay(dest: dict, boxes: int) -> int:
 def _factory_json(db, key: str) -> dict:
     f = _factory(db)
     job = _cargo.get(key)
-    return {"stock": f["stock"], "total": sum(f["stock"].values()), "max": STOCK_MAX, "made": f["made"], "carried": f["carried"],
-            "products": PRODUCTS, "batch": BATCH, "batch_secs": BATCH_SECS, "pay": WORK_PAY,
+    lvl = f["level"]
+    people = gs._people(db)
+    donors = sorted(f["donors"].items(), key=lambda kv: -kv[1])[:5]
+    return {"stock": f["stock"], "total": sum(f["stock"].values()), "max": stock_max(lvl), "made": f["made"], "carried": f["carried"],
+            "products": {k: v for k, v in PRODUCTS.items() if k in f["stock"]}, "batch": batch_of(lvl), "batch_secs": BATCH_SECS, "pay": WORK_PAY,
+            "level": lvl, "fund": f["fund"], "next": LEVEL_FUND[lvl + 1] if lvl + 1 < len(LEVEL_FUND) else None,
+            "max_level": len(LEVEL_FUND) - 1, "steps": EXPAND_STEPS,
+            "locked": {k: {"name": PRODUCTS[k], "level": PRODUCT_LEVEL[k]} for k in PRODUCT_LEVEL if PRODUCT_LEVEL[k] > lvl},
+            "donors": [{"name": people.get(k, {}).get("name", "?"), "sum": v} for k, v in donors],
             "work_left": WORK_DAY_CAP - _day_count(db, key, "work"), "cargo_left": CARGO_DAY_CAP - _day_count(db, key, "cargo"),
             "working": _prod.get(key), "job": _job_json(job) if job else None, "load_max": LOAD_MAX}
 
@@ -1062,15 +1097,16 @@ def api_factory():
 def api_factory_start():
     key = _me()
     product = _json().get("product")
-    if product not in PRODUCTS:
-        return _err("Nima ishlab chiqaramiz?")
     db = get_db()
+    if product not in _factory(db)["stock"]:
+        return _err("Nima ishlab chiqaramiz?")
     p = _live(key, time.time())
     if not p or p.get("car") or not _near(key, gt.FACTORY["door"], 140):
         return _err("Zavod eshigiga piyoda keling")
     if _day_count(db, key, "work") >= WORK_DAY_CAP:
         return _err("Bugun yetarli ishladingiz — ertaga keling 🙂")
-    if sum(_factory(db)["stock"].values()) >= STOCK_MAX:
+    f0 = _factory(db)
+    if sum(f0["stock"].values()) >= stock_max(f0["level"]):
         return _err("Ombor to'la — KAMAZ haydovchilari yukni olib ketishini kuting")
     _prod[key] = {"product": product, "t": time.time()}
     return jsonify(_factory_json(db, key))
@@ -1090,12 +1126,39 @@ def api_factory_finish():
     _prod.pop(key, None)
     db = get_db()
     f = _factory(db)
-    f["stock"][w["product"]] = min(STOCK_MAX, f["stock"][w["product"]] + BATCH)
-    f["made"] += BATCH
+    n = batch_of(f["level"])
+    f["stock"][w["product"]] = min(stock_max(f["level"]), f["stock"].get(w["product"], 0) + n)
+    f["made"] += n
     _save_factory(f)
     _day_add(db, key, "work", 1)
     gs.add_money(db, key, WORK_PAY)
-    return jsonify(**{**_factory_json(db, key), "done": BATCH, "earned": WORK_PAY, "economy": _econ(db, key)})
+    return jsonify({**_factory_json(db, key), "done": n, "earned": WORK_PAY, "economy": _econ(db, key)})
+
+
+@bp.post("/api/game/factory/expand")
+@login_required
+def api_factory_expand():
+    key = _me()
+    amount = _json().get("amount")
+    if amount not in EXPAND_STEPS:
+        return _err("Qancha qo'shasiz?")
+    db = get_db()
+    game.ensure_player(db, key)
+    f = _factory(db)
+    if f["level"] >= len(LEVEL_FUND) - 1:
+        return _err("Zavod eng katta darajada! 🏭")
+    err = _pay(db, key, amount, "Hissa")
+    if err:
+        return err
+    before = f["level"]
+    f["fund"] += amount
+    f["donors"][key] = int(f["donors"].get(key, 0)) + amount
+    f["level"] = factory_level(f["fund"])
+    _save_factory(f)
+    if f["level"] > before:
+        new = [PRODUCTS[k] for k, v in PRODUCT_LEVEL.items() if v == f["level"]]
+        _announce("🏭 Zavod", f"Zavodda yangi sex qurildi ({f['level']}-daraja)! Endi: {', '.join(new)} ishlab chiqariladi")
+    return jsonify({**_factory_json(db, key), "economy": _econ(db, key), "up": f["level"] > before})
 
 
 @bp.post("/api/game/cargo/load")
