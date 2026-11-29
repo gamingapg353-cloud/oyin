@@ -6777,6 +6777,14 @@ button.hud-online:hover {
   display: none;
 }
 
+.factory-step {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+}
+
 .exam {
   display: grid;
   gap: 16px;

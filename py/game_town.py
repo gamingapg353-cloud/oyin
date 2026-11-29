@@ -126,7 +126,9 @@ ISLAND = {"x": 8600, "y": 1400, "w": 900, "h": 900}            # faqat samolyotd
 CITY = {"x": 3500, "y": -2300, "w": 3220, "h": 2360}
 CITY_ROADS = ([{"x": 3500, "y": y, "w": 3220, "h": game.ROAD} for y in (-1000, -380, -1550)]
               + [{"x": x, "y": -1550, "w": game.ROAD, "h": 1550} for x in (3500, 4280, 5060, 5840)])
-DRIFT = {"x": 3600, "y": -2250, "w": 3020, "h": 680}          # drift trassasi (keng asfalt maydon)
+DRIFT = {"x": 3600, "y": -2250, "w": 2050, "h": 680}          # drift trassasi (keng asfalt maydon)
+# Zavod: drift trassasining yonida. Ishchilar eshikdan kiradi, KAMAZ darvozadan yuk oladi
+FACTORY = {"x": 5760, "y": -2250, "w": 860, "h": 600, "door": {"x": 6300, "y": -1625}, "gate": {"x": 5880, "y": -1600}}
 _TOWER_COLORS = ("#1e3a8a", "#0f766e", "#7c3aed", "#be123c", "#0369a1", "#334155")
 _SPECIAL = {(0, 1): ("show", "🏆 KO'RGAZMA ZALI", "#b45309"), (1, 1): ("tuning", "🔧 TYUNING", "#dc2626"),
             (2, 1): ("hokim", "🏛️ HOKIMLIK", "#1d4ed8"), (3, 1): ("clothes", "👕 KIYIM DO'KONI", "#db2777")}
@@ -174,7 +176,8 @@ game.WORLD_DATA.update(
     town={"park": PARK, "mount": MOUNT, "beach": BEACH, "sea": BEACH_SEA, "island": ISLAND,
           "places": TOWN_PLACES, "spots": SPOTS, "kopkari": KOPKARI, "bikes": BIKES, "clan_slots": CLAN_SLOTS,
           "zones": ZONES,
-          "city": {"rect": CITY, "roads": CITY_ROADS, "towers": CITY_TOWERS, "places": CITY_PLACES, "drift": DRIFT}},
+          "city": {"rect": CITY, "roads": CITY_ROADS, "towers": CITY_TOWERS, "places": CITY_PLACES, "drift": DRIFT,
+                   "factory": FACTORY}},
     cpraces={k: {"name": v["name"], "points": v["points"]} for k, v in gc.CPRACES.items()},
 )
 game.EXTRA_AREAS = [PARK, MOUNT, BEACH, ISLAND, CITY]

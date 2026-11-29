@@ -130,6 +130,8 @@ CARS = [  # narxi bo'yicha (Avtosalonda shu tartibda)
      "color": "#f8fafc", "style": "van"},
     {"id": "bmw", "name": "BMW M5", "price": 30000, "speed": 1.7, "fare": 1.0,
      "color": "#1d4ed8", "style": "sedan"},
+    {"id": "kamaz", "name": "KAMAZ (yuk mashinasi)", "price": 45000, "speed": 1.45, "fare": 0,
+     "color": "#ea580c", "style": "truck"},
     {"id": "bus", "name": "Avtobus", "price": 60000, "speed": 1.5, "fare": 1.0,
      "color": "#facc15", "style": "bus"},
     {"id": "mercedes", "name": "Mercedes G-Class", "price": 90000, "speed": 1.9, "fare": 1.3,
@@ -897,11 +899,13 @@ def api_sync():
                 corrected = True
         elif prev and now - prev["t"] < 5:
             # Juda tez "sakrash" bo'lsa — eski joyiga qaytaramiz
-            dt = min(now - prev["t"], 1.0)
+            # Server sekinlashganda so'rovlar orasidagi vaqt o'yinchining haqiqiy yurgan vaqtidan qisqa
+            # chiqib qolishi mumkin — oddiy yurishni "sakrash" deb orqaga qaytarmaslik uchun kamida 0,6 soniya hisoblaymiz
+            dt = min(max(now - prev["t"], 0.6), 2.5)
             speeds = [CARS_BY_ID[c]["speed"] * tune_speed(tuning, c) for c in (car, prev["car"]) if c in CARS_BY_ID]
             if spider:
                 speeds.append(4.0)  # to'r bilan uchish
-            limit = WALK_SPEED * max(speeds + [1]) * dt * 1.6 + 40
+            limit = WALK_SPEED * max(speeds + [1]) * dt * 1.8 + 80
             if math.hypot(x - prev["x"], y - prev["y"]) > limit:
                 x, y, corrected = prev["x"], prev["y"], True
         pose = data.get("pose") if data.get("pose") in ("sit", "dance") and not car and not seat else None

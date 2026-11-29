@@ -808,6 +808,28 @@ import * as THREE from 'three';
   }
 
   // Shahar avtobusi
+  // KAMAZ: to'q sariq kabina, ochiq kuzov; yuk bo'lsa — kuzovda qutilar
+  function carKamaz(color, loaded = 0) {
+    const g = new THREE.Group();
+    const paint = mat(color, { roughness: 0.45, metalness: 0.25 });
+    const dark = mat('#1f2937', { roughness: 0.8 });
+    g.add(box(36, 6, 104, dark, 0, 10, -2));                                   // rama
+    g.add(box(36, 30, 26, paint, 0, 28, 36));                                  // kabina
+    g.add(box(34, 12, 1, DARK_GLASS(), 0, 34, 49.6), box(36.4, 10, 18, DARK_GLASS(), 0, 34, 37));
+    g.add(box(30, 3, 1, mat('#e5e7eb'), 0, 18, 49.6));                         // panjara
+    [-1, 1].forEach((s) => g.add(box(6, 3, 1, glow('#fef9c3', 1.2), s * 13, 22, 49.8), box(5, 3, 1, glow('#ef4444', 0.8), s * 14, 14, -54.2)));
+    const bed = mat('#2563eb', { roughness: 0.6 });
+    g.add(box(38, 3, 70, bed, 0, 15, -18), box(38, 14, 2, bed, 0, 23, -53), box(38, 14, 2, bed, 0, 23, 17));
+    [-1, 1].forEach((s) => g.add(box(2, 14, 70, bed, s * 18.5, 23, -18)));
+    const crate = mat('#b45309', { roughness: 0.9 });
+    for (let i = 0; i < Math.min(loaded, 6); i += 1) {
+      g.add(box(14, 12, 14, crate, (i % 2 ? 8 : -8), 23 + Math.floor(i / 6) * 12, -42 + Math.floor(i / 2) * 18));
+    }
+    g.add(placeSign('KAMAZ', 24, 6, '#0f172a', 0, 46, 49.8));
+    g.userData = { ...addWheels(g, [[-18, 34], [18, 34], [-18, -30], [18, -30], [-18, -44], [18, -44]], 9, 7), roof: 44 };
+    return g;
+  }
+
   function carBus(color) {
     const g = new THREE.Group();
     const paint = mat(color, { roughness: 0.4, metalness: 0.3 });
@@ -826,11 +848,12 @@ import * as THREE from 'three';
     return g;
   }
 
-  const CAR_BUILDERS = { bmw: carBMW, mercedes: carG, lambo: carLambo, tesla: carTesla, damas: carVan, plane: carPlane, bus: carBus,
+  const CAR_BUILDERS = { kamaz: carKamaz, bmw: carBMW, mercedes: carG, lambo: carLambo, tesla: carTesla, damas: carVan, plane: carPlane, bus: carBus,
     ferrari: carFerrari, mclaren: carMcLaren, koenig: carKoenig, cyber: carCyber };
   // tune — garajdagi o'zgarishlar: rang va neon chiroq
-  function makeCar(id, tune = null) {
+  function makeCar(id, tune = null, loaded = 0) {
     const info = carsById[id] || catalog.cars[0];
+    if (info.id === 'kamaz') return carKamaz((tune && tune.color) || info.color, loaded);
     const byStyle = { sedan: carBMW, suv: carG, super: carLambo, hyper: carHyper, cyber: carCyber, fly: carTesla, van: carVan, plane: carPlane, bus: carBus };
     const car = (CAR_BUILDERS[info.id] || byStyle[info.style] || carBMW)((tune && tune.color) || info.color);
     if (tune && tune.neon) {
@@ -948,7 +971,7 @@ import * as THREE from 'three';
     const target = Math.PI / 2 - (p.dir || 0);
     rig.heading = lerpAngle(rig.heading, target, Math.min(1, dt * 12));
     const carId = car ? car.id : null;
-    const carKey = carId ? `${carId}|${p.tune ? `${p.tune.color || ''}|${p.tune.neon || ''}|${p.tune.rims || ''}|${p.tune.tint ? 1 : ''}` : ''}` : null;
+    const carKey = carId ? `${carId}|${p.tune ? `${p.tune.color || ''}|${p.tune.neon || ''}|${p.tune.rims || ''}|${p.tune.tint ? 1 : ''}` : ''}|${p.cargo || 0}` : null;
     if (carKey !== rig.carKey) {
       if (rig.car) {
         rig.holder.remove(rig.car);
@@ -957,7 +980,7 @@ import * as THREE from 'three';
         rig.taxiSign = null;
       }
       if (carId) {
-        rig.car = makeCar(carId, p.tune);
+        rig.car = makeCar(carId, p.tune, p.cargo || 0);
         rig.holder.add(rig.car);
       }
       rig.dirtMesh = null;
@@ -2141,7 +2164,7 @@ import * as THREE from 'three';
         tx: p.x, ty: p.y, th: p.h || 0, dir: p.dir, car: p.car, taxi: p.taxi, name: p.name, avatar: p.avatar,
         seat: p.seat || null, pose: p.pose || null, clan: p.clan || null, drift: Boolean(p.drift), tune: p.tune || null,
         emote: p.emote || null, para: Boolean(p.para), ring: Boolean(p.ring), dirt: p.dirt || 0, pet: p.pet || null, boat: Boolean(p.boat),
-        act: p.act || null, spoiler: Boolean(p.spoiler), horn: p.horn || null, deco: p.deco || null, ex: p.ex || null,
+        act: p.act || null, spoiler: Boolean(p.spoiler), horn: p.horn || null, deco: p.deco || null, ex: p.ex || null, cargo: p.cargo || 0,
       });
       setRigLooks(o.rig, p.looks);
     });
@@ -2478,6 +2501,7 @@ import * as THREE from 'three';
     }
     driftFx(dt, car);
     arenaTick(dt);
+    factorySmoke(dt);
     if (me.para) {
       // Parashyut: sekin tushadi
       me.h = Math.max(0, me.h - 75 * dt);
@@ -8787,6 +8811,67 @@ import * as THREE from 'three';
       dg.add(placeSign('🏁 DRIFT TRASSASI', 320, 40, '#dc2626', D.x + D.w / 2, 70, D.y + D.h + 30));
       scene.add(dg);
     }
+    if (C.factory) buildFactory(C.factory);
+  }
+
+  // 🏭 Zavod: sex binosi, mo'rilar (tutun), ombor qutilari, KAMAZ darvozasi
+  const factoryView = { crates: null, smoke: [] };
+  function buildFactory(F) {
+    const g = new THREE.Group();
+    g.add(flat(F.w, F.h + 60, mat('#9ca3af', { roughness: 1 }), F.x + F.w / 2, F.y + (F.h + 60) / 2, 0.4));
+    const wall = mat('#64748b', { roughness: 0.8 });
+    const hall = { x: F.x + 220, y: F.y + 40, w: 600, h: 340 };
+    g.add(box(hall.w, 90, hall.h, wall, hall.x + hall.w / 2, 45, hall.y + hall.h / 2));
+    for (let i = 0; i < 5; i += 1) {   // arra tishli tom
+      const r = box(hall.w / 5, 8, hall.h, mat('#475569'), hall.x + (i + 0.5) * (hall.w / 5), 96, hall.y + hall.h / 2);
+      r.rotation.z = 0.35;
+      g.add(r);
+    }
+    for (let i = 0; i < 6; i += 1) g.add(box(60, 24, 2, glow('#fde68a', 0.4), hall.x + 50 + i * 95, 50, hall.y + hall.h + 1.2));
+    g.add(box(70, 60, 2, mat('#334155'), F.door.x, 30, hall.y + hall.h + 1.5), placeSign('🏭 ZAVOD', 260, 40, '#b45309', hall.x + hall.w / 2, 120, hall.y + hall.h + 4));
+    [0, 1].forEach((k) => {
+      const cx = hall.x + 120 + k * 120;
+      g.add(cyl(14, 18, 180, mat('#b91c1c'), cx, 90, hall.y + 60, 14), cyl(15, 15, 10, mat('#f8fafc'), cx, 160, hall.y + 60, 14));
+      factoryView.smoke.push({ x: cx, z: hall.y + 60, t: k * 0.7 });
+    });
+    // KAMAZ darvozasi
+    const gt2 = F.gate;
+    g.add(box(6, 70, 6, mat('#f59e0b'), gt2.x - 70, 35, gt2.y - 30), box(6, 70, 6, mat('#f59e0b'), gt2.x + 70, 35, gt2.y - 30), box(146, 8, 6, mat('#f59e0b'), gt2.x, 70, gt2.y - 30));
+    g.add(placeSign('🚛 YUK ORTISH', 120, 20, '#0f172a', gt2.x, 84, gt2.y - 30));
+    scene.add(g);
+    factoryView.crates = new THREE.Group();
+    factoryView.crates.position.set(F.x + 30, 0, F.y + 420);
+    scene.add(factoryView.crates);
+  }
+  function setFactoryStock(total) {
+    const c = factoryView.crates;
+    if (!c || c.userData.n === total) return;
+    c.userData.n = total;
+    c.children.slice().forEach((m) => c.remove(m));
+    const crate = mat('#b45309', { roughness: 0.9 });
+    for (let i = 0; i < Math.min(total, 60); i += 1) c.add(box(26, 24, 26, crate, (i % 6) * 30, 12 + Math.floor(i / 18) * 25, Math.floor((i % 18) / 6) * 30));
+  }
+  const smokeBits = [];
+  function factorySmoke(dt) {
+    factoryView.smoke.forEach((s) => {
+      s.t += dt;
+      if (s.t < 0.6) return;
+      s.t = 0;
+      if (smokeBits.length > 40 || !me || Math.hypot(s.x - me.x, s.z - me.y) > 2500) return;
+      const m = new THREE.Mesh(smokeGeo, new THREE.MeshBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.5, depthWrite: false }));
+      m.position.set(s.x, 170, s.z);
+      scene.add(m);
+      smokeBits.push({ m, t: 0 });
+    });
+    for (let i = smokeBits.length - 1; i >= 0; i -= 1) {
+      const b = smokeBits[i];
+      b.t += dt;
+      b.m.position.y += dt * 30;
+      b.m.position.x += dt * 12;
+      b.m.scale.setScalar(2 + b.t * 3);
+      b.m.material.opacity = Math.max(0, 0.5 - b.t * 0.12);
+      if (b.t > 4) { scene.remove(b.m); b.m.material.dispose(); smokeBits.splice(i, 1); }
+    }
   }
 
   function buildTown() {
@@ -9288,6 +9373,12 @@ import * as THREE from 'three';
     if (!car) {
       for (const b of plus.bugs) if (!b.fixed && twNear(b, 130)) return { kind: 'fun', d: 0, text: `🐞 ${b.label} — kodini tuzatish`, act: () => openTw('bugfix', { i: b.i }) };
     }
+    const F = C.factory;
+    if (F && car && car.id === 'kamaz') {
+      if (plus.cargo && twNear(plus.cargo.dest, 170)) return { kind: 'fun', d: 0, text: `📦 Yukni tushirish — +${formatNumber(plus.cargo.pay)} so'm`, act: cargoDrop };
+      if (!plus.cargo && twNear(F.gate, 170)) return { kind: 'fun', d: 0, text: '📦 Zavoddan yuk ortish', act: cargoLoad };
+    }
+    if (F && !car && twNear(F.door, 130)) return { kind: 'fun', d: 1, text: '🏭 Zavod — mahsulot ishlab chiqarish', act: () => openTw('factory') };
     const P = C.places || {};
     if (P.tuning && twNear(P.tuning.door, car ? 160 : 95)) return { kind: 'fun', d: 1, text: '🔧 Tyuning ustaxonasi (disk, tonirovka, dvigatel)', act: openGarage };
     if (car) return null;
@@ -9297,6 +9388,32 @@ import * as THREE from 'three';
     for (const t of C.towers) if (twNear(t.door, 85)) return { kind: 'fun', d: 1, text: `🛗 Lift — ${Math.round(t.hgt / 3.5)}-qavat tomiga chiqish`, act: () => liftUp(t) };
     return null;
   }
+  async function cargoLoad() {
+    try {
+      const d = await api('/api/game/cargo/load', { method: 'POST' });
+      setCargo(d.job);
+      sound.door();
+      toast(`📦 ${d.job.boxes} quti ${d.job.name} ortildi! ${d.job.dest.name} ga olib boring — +${formatNumber(d.job.pay)} so'm`, 'success');
+    } catch (err) { said(err); }
+  }
+  async function cargoDrop() {
+    try {
+      const d = await api('/api/game/cargo/drop', { method: 'POST' });
+      setCargo(null);
+      localVersion += 1;
+      setEconomy(d.economy);
+      sound.cash();
+      toast(`Yuk yetkazildi! ${d.boxes} quti → +${formatNumber(d.pay)} so'm 🚛`, 'success');
+    } catch (err) { said(err); }
+  }
+  function setCargo(job) {
+    const before = plus.cargo;
+    plus.cargo = job || null;
+    me.cargo = job ? job.boxes : 0;
+    if (job && (!before || before.dest.id !== job.dest.id)) setGuide(job.dest.x, job.dest.y, `Yuk: ${job.dest.name}`);
+    if (!job && before && guide && guide.label && guide.label.startsWith('Yuk:')) setGuide();
+  }
+
   async function liftUp(t) {
     try {
       const d = await api('/api/game/lift', { method: 'POST', body: { tower: t.id } });
@@ -9699,6 +9816,7 @@ import * as THREE from 'three';
     bugfix: (st) => { api('/api/game/bughunt').then((d) => { setBugs(d.spots || []); st.data = (d.spots || []).find((b) => b.i === st.i) || null; st.code = st.data ? st.data.code : ''; twRe(st); }).catch(said); },
     facade: (st) => twLoad(st, '/api/game/facades', (d) => { const mine = (d.facades || []).find((f) => f.me); st.html = mine ? mine.html : '<h1>Mening uyim</h1>\n<p>Xush kelibsiz! 👋</p>'; st.css = mine ? mine.css : 'h1 { color: #2563eb; }\np { font-size: 18px; }'; return d; }),
     concert: (st) => twLoad(st, '/api/game/stage/top'),
+    factory: (st) => twLoad(st, '/api/game/factory', (d) => { setFactoryStock(d.total); return d; }),
     drift: (st) => twLoad(st, '/api/game/drift'),
     site: (st) => twLoad(st, `/api/sites/${st.key}`),
     shop: (st) => twLoad(st, `/api/game/shops/${st.plot}`),
@@ -9919,6 +10037,70 @@ import * as THREE from 'three';
         closeSheet();
       }).catch(said), 'btn btn--ghost'));
       body.append(row);
+    },
+
+    // ---- 🏭 Zavod ----
+    factory(body, st) {
+      setHead('building', '🏭 Zavod', "Mahsulot ishlab chiqaring — KAMAZ haydovchilari uni shahar bo'ylab yetkazadi");
+      const d = st.data;
+      if (!d) return;
+      const stock = el('div', 'chips');
+      Object.entries(d.products).forEach(([k, name]) => stock.append(el('span', 'chip', `${name}: ${d.stock[k]}`)));
+      body.append(el('p', 'sheet-note', `Omborda: ${d.total} / ${d.max} quti · jami ishlab chiqarilgan: ${d.made}, yetkazilgan: ${d.carried}`), stock);
+      if (st.step === undefined) {
+        body.append(el('h3', 'life-h3', `Nima ishlab chiqaramiz? (har safar ${d.batch} quti, +${formatNumber(d.pay)} so'm · bugun yana ${d.work_left} marta)`));
+        const pick = el('div', 'chips');
+        Object.entries(d.products).forEach(([k, name]) => {
+          const b = el('button', `chip${st.product === k ? ' is-on' : ''}`, name);
+          b.type = 'button';
+          b.addEventListener('click', () => { st.product = k; twRe(st); });
+          pick.append(b);
+        });
+        body.append(pick, actionBtn('hammer', '▶ Ishni boshlash', () => {
+          if (!st.product) return toast('Avval mahsulotni tanlang', 'warn');
+          return api('/api/game/factory/start', { method: 'POST', body: { product: st.product } }).then(() => { st.step = 0; twRe(st); }).catch(said);
+        }, 'btn btn--primary btn--block'));
+      } else {
+        // 3 bosqich: har biri 3 soniya, ketma-ket bosiladi
+        const STEPS = ['📦 Xomashyo olish', '🔧 Yig\'ish', '🎁 Qadoqlash'];
+        STEPS.forEach((name, i) => {
+          const row = el('div', 'factory-step');
+          const bar = el('div', 'pet-bar');
+          const fill = el('span', 'is-xp');
+          fill.style.width = i < st.step ? '100%' : '0%';
+          bar.append(fill);
+          const b = el('button', `btn ${i === st.step ? 'btn--primary' : 'btn--ghost'} btn--sm`, i < st.step ? `✓ ${name}` : name);
+          b.type = 'button';
+          b.disabled = i !== st.step || st.busy;
+          b.addEventListener('click', () => {
+            st.busy = true;
+            b.disabled = true;
+            fill.style.transition = 'width 3s linear';
+            requestAnimationFrame(() => { fill.style.width = '100%'; });
+            setTimeout(() => {
+              st.busy = false;
+              st.step += 1;
+              if (st.step < STEPS.length) { twRe(st); return; }
+              api('/api/game/factory/finish', { method: 'POST' }).then((x) => {
+                localVersion += 1;
+                setEconomy(x.economy);
+                sound.cash();
+                toast(`Tayyor! ${x.done} quti omborga tushdi, +${formatNumber(x.earned)} so'm 🏭`, 'success');
+                st.step = undefined;
+                st.data = x;
+                setFactoryStock(x.total);
+                twRe(st);
+              }).catch((err) => { st.step = undefined; said(err); twRe(st); });
+            }, 3100);
+          });
+          row.append(b, bar);
+          body.append(row);
+        });
+      }
+      body.append(el('h3', 'life-h3', '🚛 KAMAZ bilan yuk tashish'));
+      body.append(el('p', 'sheet-note', d.job
+        ? `Mashinangizda ${d.job.boxes} quti ${d.job.name} — ${d.job.dest.name} ga olib boring (+${formatNumber(d.job.pay)} so'm).`
+        : `KAMAZ (Avtosalonda) bilan zavod darvozasiga keling va F bosing: ${d.load_max} tagacha quti ortiladi. Manzilga yetkazsangiz — masofaga qarab pul.`));
     },
 
     // ---- Konsert ----
@@ -12581,6 +12763,7 @@ import * as THREE from 'three';
     }
     setMg(data.mg || null);
     setStage(data.stage || null);
+    if ((data.cargo || null) !== null || plus.cargo) { if (!data.cargo !== !plus.cargo || (data.cargo && plus.cargo && data.cargo.dest.id !== plus.cargo.dest.id)) setCargo(data.cargo || null); }
     if (data.pet_ex) me.ex = { ...data.pet_ex, pt: data.pet_ex.pt || (me.ex && me.ex.pt) || null };
     if (data.pet_up) { sound.ding(); toast(`🐾 Uy hayvoningiz ${data.pet_up}-darajaga chiqdi! Yangi hiyla ochilgan bo'lishi mumkin`, 'success'); }
     if (data.decree && (!plus.decree || plus.decree.at !== data.decree.at)) { plus.decree = data.decree; showDecree(data.decree); }

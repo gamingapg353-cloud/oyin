@@ -958,6 +958,206 @@ def api_admin_mute():
     return jsonify(ok=True, **_admin_state(db))
 
 
+# --------------------------------------------------------------------------- #
+#  🏭 Zavod va 🚛 KAMAZ: ishchilar mahsulot ishlab chiqaradi, haydovchilar yetkazadi
+# --------------------------------------------------------------------------- #
+PRODUCTS = {"mebel": "🪑 Mebel", "non": "🍞 Non", "telefon": "📱 Telefon", "velik": "🚲 Velosiped"}
+BATCH = 5                 # bir ishlab chiqarishda — 5 quti
+BATCH_SECS = 8            # kamida shuncha vaqt (3 bosqich)
+WORK_PAY = 1500
+WORK_DAY_CAP = 30         # kuniga ko'pi bilan shuncha marta
+STOCK_MAX = 60
+AUTO_SECS = 120           # zavod o'zi ham sekin ishlaydi: 2 daqiqada 1 quti
+LOAD_MAX = 6              # KAMAZ bir reysda ko'pi bilan
+CARGO_DAY_CAP = 80000
+DESTS = [
+    {"id": "bozor", "name": "🛒 Bozor", "x": 1200, "y": 1180},
+    {"id": "kafe", "name": "🍞 Kafelar ko'chasi", "x": 2620, "y": 1180},
+    {"id": "baza", "name": "🏗️ Qurilish bazasi", "x": 2880, "y": 2700},
+    {"id": "savdo", "name": "🏬 Savdo markazi", "x": 5100, "y": 3460},
+    {"id": "port", "name": "⚓ Port ombori", "x": 6650, "y": 2700},
+    {"id": "aero", "name": "✈️ Aeroport ombori", "x": 6650, "y": 1940},
+    {"id": "avto", "name": "🚗 Avtosalon", "x": 420, "y": 820},
+]
+_prod: dict[str, dict] = {}     # ishchi -> {"product", "t"}
+_cargo: dict[str, dict] = {}    # haydovchi -> {"product", "boxes", "dest", "t"}
+
+
+def _factory(db=None) -> dict:
+    from core import get_setting
+    try:
+        f = json.loads(get_setting("factory") or "{}")
+    except ValueError:
+        f = {}
+    stock = {k: int(f.get("stock", {}).get(k, 0)) for k in PRODUCTS}
+    t = float(f.get("t") or time.time())
+    # Zavod o'zi: har AUTO_SECS da bitta quti (eng kam mahsulotdan)
+    n = int((time.time() - t) // AUTO_SECS)
+    if n > 0:
+        for _ in range(min(n, STOCK_MAX)):
+            if sum(stock.values()) >= STOCK_MAX:
+                break
+            k = min(stock, key=stock.get)
+            stock[k] += 1
+        t += n * AUTO_SECS
+    return {"stock": stock, "t": t, "made": int(f.get("made", 0)), "carried": int(f.get("carried", 0))}
+
+
+def _save_factory(f: dict) -> None:
+    from core import set_setting
+    set_setting("factory", json.dumps(f))
+
+
+def _day_count(db, key: str, kind: str) -> int:
+    from core import get_setting
+    try:
+        d = json.loads(get_setting(f"fx_{kind}_{_today()}") or "{}")
+    except ValueError:
+        d = {}
+    return int(d.get(key, 0))
+
+
+def _day_add(db, key: str, kind: str, n: int) -> None:
+    from core import get_setting, set_setting
+    name = f"fx_{kind}_{_today()}"
+    try:
+        d = json.loads(get_setting(name) or "{}")
+    except ValueError:
+        d = {}
+    d[key] = int(d.get(key, 0)) + n
+    set_setting(name, json.dumps(d))
+
+
+def _dest_pay(dest: dict, boxes: int) -> int:
+    g = gt.FACTORY["gate"]
+    dist = math.hypot(dest["x"] - g["x"], dest["y"] - g["y"])
+    return int(boxes * (300 + dist * 0.25) // 100 * 100)
+
+
+def _factory_json(db, key: str) -> dict:
+    f = _factory(db)
+    job = _cargo.get(key)
+    return {"stock": f["stock"], "total": sum(f["stock"].values()), "max": STOCK_MAX, "made": f["made"], "carried": f["carried"],
+            "products": PRODUCTS, "batch": BATCH, "batch_secs": BATCH_SECS, "pay": WORK_PAY,
+            "work_left": WORK_DAY_CAP - _day_count(db, key, "work"), "cargo_left": CARGO_DAY_CAP - _day_count(db, key, "cargo"),
+            "working": _prod.get(key), "job": _job_json(job) if job else None, "load_max": LOAD_MAX}
+
+
+def _job_json(job: dict) -> dict:
+    d = next(x for x in DESTS if x["id"] == job["dest"])
+    return {"product": job["product"], "name": PRODUCTS[job["product"]], "boxes": job["boxes"], "dest": d, "pay": _dest_pay(d, job["boxes"])}
+
+
+@bp.get("/api/game/factory")
+@login_required
+def api_factory():
+    db = get_db()
+    key = _me()
+    game.ensure_player(db, key)
+    return jsonify(_factory_json(db, key))
+
+
+@bp.post("/api/game/factory/start")
+@login_required
+def api_factory_start():
+    key = _me()
+    product = _json().get("product")
+    if product not in PRODUCTS:
+        return _err("Nima ishlab chiqaramiz?")
+    db = get_db()
+    p = _live(key, time.time())
+    if not p or p.get("car") or not _near(key, gt.FACTORY["door"], 140):
+        return _err("Zavod eshigiga piyoda keling")
+    if _day_count(db, key, "work") >= WORK_DAY_CAP:
+        return _err("Bugun yetarli ishladingiz — ertaga keling 🙂")
+    if sum(_factory(db)["stock"].values()) >= STOCK_MAX:
+        return _err("Ombor to'la — KAMAZ haydovchilari yukni olib ketishini kuting")
+    _prod[key] = {"product": product, "t": time.time()}
+    return jsonify(_factory_json(db, key))
+
+
+@bp.post("/api/game/factory/finish")
+@login_required
+def api_factory_finish():
+    key = _me()
+    w = _prod.get(key)
+    if not w:
+        return _err("Avval ishni boshlang")
+    if time.time() - w["t"] < BATCH_SECS:
+        return _err("Hali tayyor emas — bosqichlarni tugating")
+    if not _near(key, gt.FACTORY["door"], 220):
+        return _err("Zavoddan uzoqlashdingiz")
+    _prod.pop(key, None)
+    db = get_db()
+    f = _factory(db)
+    f["stock"][w["product"]] = min(STOCK_MAX, f["stock"][w["product"]] + BATCH)
+    f["made"] += BATCH
+    _save_factory(f)
+    _day_add(db, key, "work", 1)
+    gs.add_money(db, key, WORK_PAY)
+    return jsonify(**{**_factory_json(db, key), "done": BATCH, "earned": WORK_PAY, "economy": _econ(db, key)})
+
+
+@bp.post("/api/game/cargo/load")
+@login_required
+def api_cargo_load():
+    key = _me()
+    db = get_db()
+    p = _live(key, time.time())
+    if not p or p.get("car") != "kamaz":
+        return _err("Yukni faqat KAMAZ bilan olish mumkin (Avtosalonda bor)")
+    if not _near(key, gt.FACTORY["gate"], 170):
+        return _err("Zavod darvozasiga keling")
+    if key in _cargo:
+        return _err("Mashinangizda yuk bor — avval yetkazing")
+    if _day_count(db, key, "cargo") >= CARGO_DAY_CAP:
+        return _err("Bugungi yuk tashish chegarasi tugadi — ertaga keling")
+    f = _factory(db)
+    product = max(f["stock"], key=f["stock"].get)
+    boxes = min(LOAD_MAX, f["stock"][product])
+    if boxes < 1:
+        return _err("Omborda yuk yo'q — zavodda ishlab chiqaring yoki kuting")
+    f["stock"][product] -= boxes
+    _save_factory(f)
+    dest = random.choice(DESTS)
+    _cargo[key] = {"product": product, "boxes": boxes, "dest": dest["id"], "t": time.time()}
+    return jsonify(job=_job_json(_cargo[key]))
+
+
+@bp.post("/api/game/cargo/drop")
+@login_required
+def api_cargo_drop():
+    key = _me()
+    job = _cargo.get(key)
+    if not job:
+        return _err("Mashinangizda yuk yo'q")
+    p = _live(key, time.time())
+    dest = next(x for x in DESTS if x["id"] == job["dest"])
+    if not p or p.get("car") != "kamaz" or not _near(key, dest, 170):
+        return _err(f"Yukni {dest['name']} ga olib boring")
+    db = get_db()
+    pay = min(_dest_pay(dest, job["boxes"]), max(0, CARGO_DAY_CAP - _day_count(db, key, "cargo")))
+    _cargo.pop(key, None)
+    f = _factory(db)
+    f["carried"] += job["boxes"]
+    _save_factory(f)
+    _day_add(db, key, "cargo", pay)
+    gs.add_money(db, key, pay)
+    return jsonify(pay=pay, boxes=job["boxes"], economy=_econ(db, key))
+
+
+def _cargo_hook(db, key: str, row, now: float, response: dict) -> None:
+    job = _cargo.get(key)
+    if job:
+        response["cargo"] = _job_json(job)
+    for pl in response.get("players", []):
+        if pl["key"] in _cargo:
+            pl["cargo"] = _cargo[pl["key"]]["boxes"]
+
+
+game.SYNC_HOOKS.append(_cargo_hook)
+
+
 def _tick(db) -> None:
     settle_shows(db)
     expire_temp_admins(db)
