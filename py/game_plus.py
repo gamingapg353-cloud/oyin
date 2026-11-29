@@ -980,7 +980,7 @@ WORK_DAY_CAP = 30         # kuniga ko'pi bilan shuncha marta
 STOCK_MAX = 60
 AUTO_SECS = 120           # zavod o'zi ham sekin ishlaydi: 2 daqiqada 1 quti
 LOAD_MAX = 6              # KAMAZ bir reysda ko'pi bilan
-CARGO_DAY_CAP = 80000
+CARGO_DAY_CAP = 200000
 DESTS = [
     {"id": "bozor", "name": "🛒 Bozor", "x": 1200, "y": 1180},
     {"id": "kafe", "name": "🍞 Kafelar ko'chasi", "x": 2620, "y": 1180},
@@ -1059,7 +1059,7 @@ def _day_add(db, key: str, kind: str, n: int) -> None:
 def _dest_pay(dest: dict, boxes: int) -> int:
     g = gt.FACTORY["gate"]
     dist = math.hypot(dest["x"] - g["x"], dest["y"] - g["y"])
-    return int(boxes * (300 + dist * 0.25) // 100 * 100)
+    return int(boxes * (800 + dist * 0.6) // 100 * 100)
 
 
 def _factory_json(db, key: str) -> dict:
