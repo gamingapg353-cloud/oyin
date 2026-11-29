@@ -111,7 +111,7 @@
       // Admin qilish: «Ball berish» bo'limi ochiladi, unvoni «🛡️ Admin»
       const ad = card('Admin', 'shield');
       const adBody = el('div', '');
-      ad.append(el('p', 'muted', "Admin o'quvchi «Ball berish» bo'limida davomat belgilaydi, test yuboradi va saqlaydi (o'ziga ball qo'ya olmaydi). Ismi ostida «🛡️ Admin» chiqadi."), adBody);
+      ad.append(el('p', 'muted', "Admin o'quvchi hammaga e'lon yuboradi (30 daqiqada bir) va o'yin chatida qoida buzganni 5–30 daqiqaga jim qiladi. Ismi ostida «🛡️ Admin» chiqadi."), adBody);
       const drawAdmin = (on) => {
         adBody.replaceChildren(el('p', '', on ? '🛡️ Bu o\'quvchi — admin' : 'Oddiy o\'quvchi'),
           btn(on ? 'Adminlikni olib tashlash' : '🛡️ Admin qilish', on ? 'btn--ghost' : 'btn--primary', () => api(`/api/users/${uid}/admin`, { method: 'POST', body: { on: !on } })
@@ -151,6 +151,51 @@
         el('span', '', `Sovg'a: ${top.gift}. Har dushanba reytingdagi 1-o'ringa tasodifiy sovg'a va 2 kunlik 🛡️ Adminlik beriladi.`));
     } catch { /* keyin */ }
   };
+
+  // ---- 🛡️ Admin bo'limi: e'lon va chatda jim qilish ----
+  if (APP.admin) {
+    const loadAdmin = async () => {
+      const root = $('admin-root');
+      if (!root) return;
+      let d;
+      try { d = await api('/api/admin'); } catch (err) { fail(err); return; }
+      root.replaceChildren();
+      const c1 = card("📢 Hammaga e'lon", 'megaphone');
+      const ta = el('textarea', 'input-plain');
+      ta.rows = 3;
+      ta.maxLength = 200;
+      ta.placeholder = "Masalan: Bugun 17:00 da o'yinda drift musobaqasi!";
+      const send = btn("E'lon yuborish", 'btn--primary', () => api('/api/admin/announce', { method: 'POST', body: { text: ta.value } })
+        .then(() => { window.alert("E'lon hammaga yuborildi 📢"); loadAdmin(); }).catch(fail));
+      send.disabled = d.next_announce > 0;
+      c1.append(el('p', 'muted', d.next_announce > 0 ? `Keyingi e'lon ${Math.ceil(d.next_announce / 60)} daqiqadan keyin.` : "Hamma o'quvchiga bildirishnoma va o'yin chatiga boradi. 30 daqiqada bitta."), ta, send);
+      const c2 = card('🔇 Chat tartibi', 'shield');
+      c2.append(el('p', 'muted', "O'yin chatida so'kingan yoki xalaqit bergan o'quvchini vaqtincha jim qiling. Hamma ko'radi kim jim qilingani."));
+      const sel = el('select', 'input-plain');
+      try {
+        const { people } = await api('/api/game/people');
+        people.filter((p) => !p.me && p.key !== 'owner').forEach((p) => { const o = el('option', '', p.name); o.value = p.key; sel.append(o); });
+      } catch { /* bo'sh */ }
+      const why = el('input', 'input-plain');
+      why.placeholder = 'Sabab (masalan: so\'kindi)';
+      why.maxLength = 80;
+      const row = el('div', 'admin-mute');
+      d.minutes.forEach((m) => row.append(btn(`${m} daqiqa`, 'btn--ghost', () => api('/api/admin/mute', { method: 'POST', body: { key: sel.value, minutes: m, reason: why.value } })
+        .then(() => loadAdmin()).catch(fail))));
+      c2.append(sel, why, row);
+      if (d.mutes.length) {
+        c2.append(el('h3', '', 'Hozir jim qilinganlar'));
+        d.mutes.forEach((m) => {
+          const r = el('div', 'admin-mute');
+          r.append(el('span', '', `${m.name} — yana ${Math.ceil(m.left)} daq. (${m.by}: ${m.reason})`),
+            btn('Ochish', 'btn--ghost', () => api('/api/admin/mute', { method: 'POST', body: { key: m.key, off: true } }).then(() => loadAdmin()).catch(fail)));
+          c2.append(r);
+        });
+      }
+      root.append(c1, c2);
+    };
+    Oyin.viewLoaders.admin = loadAdmin;
+  }
 
   // ================= 8. Baho berish =================
   const stars = (n) => '★★★★★'.slice(0, Math.round(n)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n));

@@ -2109,3 +2109,29 @@
     font-size: 14px;
   }
 }
+
+.admin-root {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+
+  textarea,
+  select,
+  input {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+}
+
+.admin-mute {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+
+  span {
+    flex: 1;
+    min-width: 0;
+  }
+}

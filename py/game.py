@@ -692,6 +692,7 @@ MENTION = lambda user, text, only=None: 0   # classroom.mention: chatdagi @eslat
 RACE_AREA_KEYS: set = set()  # poygadagilar — trassada yura oladi
 _teleports: dict = {}        # player_key -> (x, y, dir): keyingi sinxronda shu joyga ko'chiriladi
 PLAYER_EXTRA: dict = {}     # game_plus: o'yinchi haqida qo'shimcha (uy hayvoni darajasi, hiylasi)
+CHAT_GUARD = lambda key: None   # game_plus: chatda jim qilingan bo'lsa — xato matni
 ROOF_TOP = lambda x, y: 0   # game_plus: shu nuqtadagi osmono'par tomi balandligi (lift bilan chiqiladi)
 SYNC_HOOKS: list = []   # game_social qo'shadi: hook(db, key, row, now, response)
 LOOKS = {
@@ -961,6 +962,9 @@ def api_chat():
     text = game_trade.STICKERS[sticker] if sticker else " ".join(str(data.get("text") or "").split())
     if not text:
         return jsonify(error="Xabar bo'sh"), 400
+    muted = CHAT_GUARD(player_key(user))
+    if muted:
+        return jsonify(error=muted), 403
     channel = data.get("channel")
     channel = channel if channel in ("clan", "friends") else "all"
     msg = {"id": 0, "key": player_key(user), "name": user["name"], "avatar": user["avatar"],

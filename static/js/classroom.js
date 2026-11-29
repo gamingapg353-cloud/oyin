@@ -400,7 +400,7 @@
     root.append(card);
   }
 
-  if (isOwner || APP.admin) {
+  if (isOwner) {
     viewLoaders.attendance = () => {
       loadAttendance();
       Oyin.loadPeople?.();

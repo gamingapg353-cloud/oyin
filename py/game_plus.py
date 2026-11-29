@@ -17,7 +17,7 @@ import game_fun as gf
 import game_life as gl
 import game_social as gs
 import game_town as gt
-from core import current_user, get_db, login_required
+from core import current_user, get_db, login_required, staff_required
 
 bp = Blueprint("game_plus", __name__)
 
@@ -874,6 +874,88 @@ def api_weekly_top():
     people = gs._people(db)
     return jsonify(top={"week": r["week"], "name": people.get(r["user_key"], {}).get("name", "?"), "gift": r["gift"],
                         "me": r["user_key"] == _me()})
+
+
+# --------------------------------------------------------------------------- #
+#  🛡️ Admin: hammaga e'lon va o'yin chatida qoida buzganni vaqtincha jim qilish
+# --------------------------------------------------------------------------- #
+ANNOUNCE_GAP = 30 * 60      # admin har 30 daqiqada bitta e'lon
+MUTE_MINUTES = (5, 10, 30)
+_mutes: dict[str, dict] = {}     # player_key -> {"until", "by", "reason"}
+_announce_at: dict[str, float] = {}
+
+
+def chat_guard(key: str) -> str | None:
+    m = _mutes.get(key)
+    if not m or m["until"] <= time.time():
+        _mutes.pop(key, None)
+        return None
+    left = max(1, round((m["until"] - time.time()) / 60))
+    return f"Siz chatda {left} daqiqaga jim qilingansiz (admin: {m['by']}). Sabab: {m['reason']}"
+
+
+game.CHAT_GUARD = chat_guard
+
+
+def _admin_state(db) -> dict:
+    people = gs._people(db)
+    now = time.time()
+    return {"mutes": [{"key": k, "name": people.get(k, {}).get("name", "?"), "left": round((m["until"] - now) / 60, 1),
+                       "by": m["by"], "reason": m["reason"]} for k, m in _mutes.items() if m["until"] > now],
+            "next_announce": max(0, round(ANNOUNCE_GAP - (now - _announce_at.get(_me(), 0)))),
+            "minutes": MUTE_MINUTES}
+
+
+@bp.get("/api/admin")
+@staff_required
+def api_admin():
+    return jsonify(_admin_state(get_db()))
+
+
+@bp.post("/api/admin/announce")
+@staff_required
+def api_admin_announce():
+    user = current_user()
+    key = _me()
+    text = " ".join(str(_json().get("text") or "").split())[:200]
+    if len(text) < 5:
+        return _err("E'lon matnini yozing (kamida 5 harf)")
+    now = time.time()
+    if user["role"] != "owner" and now - _announce_at.get(key, 0) < ANNOUNCE_GAP:
+        return _err(f"Keyingi e'lon {round((ANNOUNCE_GAP - (now - _announce_at[key])) / 60)} daqiqadan keyin")
+    _announce_at[key] = now
+    import classroom
+    classroom.notify_all_users(f"📢 {user['name']} (admin): {text}", "/panel")
+    _announce("📢 E'lon", f"{user['name']}: {text}")
+    return jsonify(ok=True, **_admin_state(get_db()))
+
+
+@bp.post("/api/admin/mute")
+@staff_required
+def api_admin_mute():
+    user = current_user()
+    data = _json()
+    target = data.get("key")
+    db = get_db()
+    people = gs._people(db)
+    if not isinstance(target, str) or target not in people or target == "owner":
+        return _err("Kimni?")
+    if target == _me():
+        return _err("O'zingizni jim qila olmaysiz")
+    from core import admin_ids
+    if target.startswith("u") and target[1:].isdigit() and int(target[1:]) in admin_ids() and user["role"] != "owner":
+        return _err("Boshqa adminni jim qila olmaysiz")
+    if data.get("off"):
+        _mutes.pop(target, None)
+        return jsonify(ok=True, **_admin_state(db))
+    minutes = data.get("minutes")
+    if minutes not in MUTE_MINUTES:
+        return _err("Necha daqiqa?")
+    reason = " ".join(str(data.get("reason") or "").split())[:80] or "chat qoidasini buzdi"
+    _mutes[target] = {"until": time.time() + minutes * 60, "by": user["name"], "reason": reason}
+    gs._notify(target, f"🔇 Siz chatda {minutes} daqiqaga jim qilindingiz. Sabab: {reason}")
+    _announce("🛡️ Admin", f"{people[target]['name']} chatda {minutes} daqiqaga jim qilindi ({reason})")
+    return jsonify(ok=True, **_admin_state(db))
 
 
 def _tick(db) -> None:

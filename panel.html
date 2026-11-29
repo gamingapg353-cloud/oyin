@@ -36,7 +36,7 @@
         <a class="nav__link" href="#add-user" data-view="add-user">{{ icon('user-plus') }}<span>Odam qo'shish</span></a>
         <a class="nav__link" href="#attendance" data-view="attendance">{{ icon('star') }}<span>Ball berish</span></a>
         {% else %}
-        {% if is_admin %}<a class="nav__link" href="#attendance" data-view="attendance">{{ icon('star') }}<span>Ball berish</span></a>{% endif %}
+        {% if is_admin %}<a class="nav__link" href="#admin" data-view="admin">{{ icon('shield') }}<span>Admin</span></a>{% endif %}
         <a class="nav__link" href="#lesson" data-view="lesson">{{ icon('target') }}<span>Dars savollari</span></a>
         {% endif %}
         <a class="nav__link" href="#rating" data-view="rating">{{ icon('trophy') }}<span>Reyting</span></a>
@@ -280,8 +280,14 @@
         </section>
 
         {% endif %}
-        {% if is_owner or is_admin %}
-        <!-- Ball berish: davomat, dars savollari, uy vazifa holati (owner va admin) -->
+        {% if is_admin %}
+        <!-- Admin o'quvchi: e'lon va chat tartibi -->
+        <section class="view" data-view="admin" data-title="Admin" hidden>
+          <div class="admin-root" id="admin-root"></div>
+        </section>
+        {% endif %}
+        {% if is_owner %}
+        <!-- Ball berish: davomat, dars savollari, uy vazifa holati (faqat owner) -->
         <section class="view" data-view="attendance" data-title="Ball berish" hidden>
           <div class="att" id="att-root"></div>
           {% if is_owner %}
