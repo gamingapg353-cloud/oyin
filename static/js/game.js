@@ -262,16 +262,16 @@ import * as THREE from 'three';
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   const SKY = new THREE.Color('#9fd3f7');
   scene.background = SKY;
   scene.fog = new THREE.Fog(SKY, 1400, 3600);
 
-  const hemi = new THREE.HemisphereLight('#e0f2ff', '#4d7c3a', 1.15);
+  const hemi = new THREE.HemisphereLight('#e6f4ff', '#5b7f3a', 1.2);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff4d6', 2.3);
   sun.castShadow = true;
@@ -281,6 +281,49 @@ import * as THREE from 'three';
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.8;
   scene.add(sun, sun.target);
+  // Osmon gumbazi: tepasi to'q ko'k, ufqda och (tuman rangi bilan bir xil) — kun/tunga qarab o'zgaradi
+  const SKY_TOP = new THREE.Color('#2f7de1');
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: { top: { value: SKY_TOP }, bottom: { value: SKY } },
+    vertexShader: 'varying vec3 vP; void main() { vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main() { float h = clamp(vP.y * 1.5, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.65)), 1.0); #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }',
+  }));
+  skyDome.renderOrder = -1;
+  skyDome.frustumCulled = false;
+  scene.add(skyDome);
+  // Bulutlar: oq "paxta" to'dalari, sekin suzadi
+  const clouds = new THREE.Group();
+  {
+    const puff = new THREE.IcosahedronGeometry(1, 1);
+    const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true, transparent: true, opacity: 0.92 });
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 34; i += 1) {
+      const c = new THREE.Group();
+      const n = 4 + Math.floor(rnd() * 4);
+      for (let k = 0; k < n; k += 1) {
+        const m = new THREE.Mesh(puff, cloudMat);
+        const r = 50 + rnd() * 70;
+        m.scale.set(r * 1.3, r * 0.75, r);
+        m.position.set((k - n / 2) * 70 + rnd() * 30, rnd() * 30, rnd() * 60 - 30);
+        c.add(m);
+      }
+      c.position.set(-2500 + rnd() * 12500, 820 + rnd() * 380, -4000 + rnd() * 9500);
+      c.userData.v = 6 + rnd() * 10;
+      clouds.add(c);
+    }
+    scene.add(clouds);
+  }
+  function skyTick(dt) {
+    skyDome.position.copy(camera.position);
+    clouds.children.forEach((c) => {
+      c.position.x += c.userData.v * dt;
+      if (c.position.x > 10500) c.position.x = -2800;
+    });
+  }
   const SUN_DIR = new THREE.Vector3(-320, 700, -220).normalize().multiplyScalar(2200);
 
   const camera = new THREE.PerspectiveCamera(50, 1, 5, 12000);
@@ -5621,7 +5664,7 @@ import * as THREE from 'three';
         }
       }
     }
-    renderer.toneMappingExposure = now < weather.flashUntil ? 2.6 : 1.05;
+    renderer.toneMappingExposure = now < weather.flashUntil ? 2.6 : 1.1;
     sound.rain(rainOn ? weather.level : 0);
     // Qor
     const snowOn = weather.kind === 'snow' && weather.level > 0.02;
@@ -11667,6 +11710,8 @@ import * as THREE from 'three';
   const DAY_SKY = new THREE.Color('#9fd3f7');
   const NIGHT_SKY = new THREE.Color('#0a1330');
   const DUSK_SKY = new THREE.Color('#f4a37a');
+  const DAY_TOP = new THREE.Color('#2f7de1');
+  const NIGHT_TOP = new THREE.Color('#02050f');
   const SUN_DAY = new THREE.Color('#fff4d6');
   const SUN_DUSK = new THREE.Color('#ffb072');
   let lampMat = null;
@@ -11697,6 +11742,8 @@ import * as THREE from 'three';
       hemi.intensity *= 1 - cloud * 0.3;
       sun.intensity *= 1 - cloud * 0.65;
     }
+    SKY_TOP.copy(NIGHT_TOP).lerp(DAY_TOP, day).lerp(SKY, Math.min(1, cloud * 0.85 + dusk * 0.25));
+    clouds.visible = day > 0.15;
     nightGlow = (1 - day) * 1.15;
     litMaterials.forEach((m) => { m.emissiveIntensity = nightGlow; });
     if (lampMat) lampMat.emissiveIntensity = 0.15 + (1 - day) * 2.6;
@@ -13314,6 +13361,7 @@ import * as THREE from 'three';
     updateCamera(dt);
     checkNear(now);
     updateArrow();
+    skyTick(dt);
     renderer.render(scene, camera);
     drawMinimap(now);
     updateHud();
