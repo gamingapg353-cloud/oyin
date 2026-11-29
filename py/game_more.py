@@ -31,7 +31,7 @@ _me, _err, _json, _money, _live, _near, _announce, _econ, _pay, _today = (
 # --------------------------------------------------------------------------- #
 #  Xarita: yangi shaharning shimolida qishki hudud
 # --------------------------------------------------------------------------- #
-NORTH = {"x": 3500, "y": -3500, "w": 3220, "h": 1220}          # pastki 20 birligi yangi shahar bilan ustma-ust
+NORTH = {"x": 3500, "y": -3500, "w": 3220, "h": 1300}          # pastki 100 birligi yangi shahar bilan ustma-ust (chegarasiz o'tiladi)
 RINK = {"x": 3700, "y": -3080, "w": 760, "h": 420}             # muz maydoni
 COURT3 = {"x": 4700, "y": -3020, "w": 480, "h": 300,
           "hoops": [{"x": 4735, "y": -2870}, {"x": 5145, "y": -2870}]}
