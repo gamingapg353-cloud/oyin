@@ -878,3 +878,18 @@
   transform: translateX(-50%);
   animation: tg-in 0.2s ease;
 }
+
+.tg__link {
+  color: #6ab3f3;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+:root[data-theme="light"] .tg__link {
+  color: #168acd;
+}

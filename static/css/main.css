@@ -8738,6 +8738,21 @@ button.hud-online:hover {
   animation: tg-in 0.2s ease;
 }
 
+.tg__link {
+  color: #6ab3f3;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
+.tg__link:hover {
+  text-decoration-thickness: 2px;
+}
+
+:root[data-theme="light"] .tg__link {
+  color: #168acd;
+}
+
 :root {
   --grad: linear-gradient(135deg, #3b82f6 0%, #6366f1 55%, #a855f7 100%);
   --grad-gold: linear-gradient(135deg, #fbbf24, #f59e0b 60%, #f97316);

@@ -315,7 +315,7 @@
     if (m.kind === 'voice') b.append(voiceEl(m));
     else if (m.kind === 'photo') b.append(photoEl(m));
     else if (m.kind === 'video') b.append(roundEl(m));
-    else b.append(el('span', 'tg__text', m.text));
+    else b.append(linkify(m.text));
     const meta = el('span', 'tg__meta', hm(m.t));
     if (m.me && !m.group) meta.append(ticks(m));
     b.append(meta);
@@ -332,6 +332,32 @@
     }
     row.append(b);
     return row;
+  }
+
+  // ---------------- Havolalar: bosilsa Chrome'da yangi oynada (tab) ochiladi ----------------
+  const URL_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+\.[^\s<>"']+)/gi;
+  function linkify(text) {
+    const span = el('span', 'tg__text');
+    let last = 0;
+    text.replace(URL_RE, (raw, _m, at) => {
+      let url = raw.replace(/[.,!?;:)\]]+$/, '');   // oxiridagi tinish belgisi havolaga kirmaydi
+      if (at > last) span.append(document.createTextNode(text.slice(last, at)));
+      const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+      let ok = false;
+      try { ok = ['http:', 'https:'].includes(new URL(href).protocol); } catch { ok = false; }
+      if (ok) {
+        const a = el('a', 'tg__link', url);
+        a.href = href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.addEventListener('click', (e) => e.stopPropagation());
+        span.append(a);
+      } else span.append(document.createTextNode(url));
+      last = at + url.length;
+      return raw;
+    });
+    if (last < text.length) span.append(document.createTextNode(text.slice(last)));
+    return span;
   }
 
   // ---------------- Ovozli xabar: tinglash ----------------
