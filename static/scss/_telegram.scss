@@ -893,3 +893,591 @@
 :root[data-theme="light"] .tg__link {
   color: #168acd;
 }
+
+// ------------------------------------------------------------------
+//  Guruhlar, kanallar, stikerlar, reaksiyalar, qo'ng'iroq
+// ------------------------------------------------------------------
+.tg {
+  &__side-head strong {
+    flex: 1;
+  }
+
+  &__newbtn,
+  &__headbtn {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--tg-item-hover);
+    color: var(--text);
+    font-size: 17px;
+    transition: background-color 0.15s, transform 0.12s;
+
+    &:hover {
+      background: var(--tg-blue);
+      color: #ffffff;
+    }
+
+    &:active {
+      transform: scale(0.92);
+    }
+  }
+
+  &__headbtn {
+    margin-left: auto;
+  }
+
+  &__headbtn--call:hover {
+    background: #22c55e;
+  }
+
+  &__head-info.is-click {
+    cursor: pointer;
+  }
+
+  &__kindmark {
+    font-size: 12px;
+  }
+
+  &__av--group,
+  &__av--channel,
+  &__av--game {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-size: 24px;
+  }
+
+  &__av--group {
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+  }
+
+  &__av--channel {
+    background: linear-gradient(135deg, #6366f1, #a855f7);
+  }
+
+  &__av--game {
+    background: linear-gradient(135deg, #7bc862, #3fa857);
+  }
+
+  &__av--big {
+    width: 84px;
+    height: 84px;
+    font-size: 40px;
+  }
+
+  &__last.is-typing,
+  &__head-sub.is-typing {
+    color: var(--tg-blue);
+    font-style: italic;
+  }
+
+  &__item.is-on .tg__last.is-typing {
+    color: #ffffff;
+  }
+
+  &__slot {
+    position: relative;
+    display: grid;
+  }
+
+  &__readonly {
+    display: grid;
+    margin: 0 6% 14px;
+  }
+
+  &__readonly-btn {
+    padding: 13px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--tg-side);
+    color: var(--tg-blue);
+    font-weight: 700;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+
+    &:hover {
+      filter: brightness(1.1);
+    }
+  }
+
+  &__service {
+    align-self: center;
+    margin: 6px 0;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.3);
+    color: #ffffff;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  // Stikerlar
+  &__sticker {
+    display: inline-block;
+    font-size: 96px;
+    line-height: 1.1;
+    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35));
+    animation: tg-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+
+    &.is-bounce { animation: tg-bounce 1s ease-in-out infinite; }
+    &.is-spin { animation: tg-spin 2s linear infinite; }
+    &.is-pulse { animation: tg-pulse 1s ease-in-out infinite; }
+    &.is-shake { animation: tg-shake 0.6s ease-in-out infinite; }
+    &.is-float { animation: tg-float 2.4s ease-in-out infinite; }
+    &.is-wave { animation: tg-wave 1.4s ease-in-out infinite; transform-origin: 70% 80%; }
+  }
+
+  &__calltext {
+    font-weight: 600;
+  }
+
+  &__stickers {
+    position: absolute;
+    right: 6%;
+    bottom: calc(100% + 8px);
+    z-index: 8;
+    display: grid;
+    gap: 8px;
+    width: unquote("min(380px, 92%)");
+    padding: 10px;
+    border: 1px solid var(--tg-line);
+    border-radius: 18px;
+    background: var(--tg-side);
+    box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.55);
+    animation: tg-in 0.18s ease;
+  }
+
+  &__stabs {
+    display: flex;
+    gap: 6px;
+  }
+
+  &__stab {
+    flex: 1;
+    padding: 7px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--tg-item-hover);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+
+    &.is-on {
+      background: var(--tg-blue);
+      color: #ffffff;
+    }
+  }
+
+  &__sgrid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+
+  &__sbtn {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+
+    .tg__sticker {
+      font-size: 34px;
+      filter: none;
+    }
+
+    &:hover {
+      background: var(--tg-item-hover);
+    }
+  }
+
+  &__shint {
+    color: var(--tg-meta);
+    font-size: 12px;
+  }
+
+  // Reaksiyalar
+  &__reacts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 3px;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  &__react {
+    padding: 2px 8px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(51, 144, 236, 0.16);
+    color: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    transition: transform 0.12s;
+    animation: tg-pop 0.3s ease;
+
+    &.is-mine {
+      background: var(--tg-blue);
+      color: #ffffff;
+    }
+
+    &:active {
+      transform: scale(0.9);
+    }
+  }
+
+  // Menyu (sichqonchaning o'ng tugmasi) va oynalar
+  &__menu {
+    position: fixed;
+    z-index: 300;
+    display: grid;
+    min-width: 200px;
+    padding: 6px;
+    border: 1px solid var(--tg-line);
+    border-radius: 14px;
+    background: var(--tg-side);
+    color: var(--text);
+    box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.6);
+    animation: tg-in 0.14s ease;
+  }
+
+  &__menu-reacts {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 4px;
+    padding: 2px 2px 6px;
+    border-bottom: 1px solid var(--tg-line);
+  }
+
+  &__menu-r {
+    padding: 4px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    font-size: 22px;
+    transition: transform 0.12s;
+
+    &:hover {
+      transform: scale(1.3);
+    }
+  }
+
+  &__menu-item {
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    font-size: 14.5px;
+    text-align: left;
+
+    &:hover {
+      background: var(--tg-item-hover);
+    }
+
+    &.is-danger {
+      color: #ef4444;
+    }
+  }
+
+  &__modal-back {
+    position: fixed;
+    inset: 0;
+    z-index: 250;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: rgba(2, 6, 15, 0.6);
+    backdrop-filter: blur(4px);
+  }
+
+  &__modal {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: unquote("min(420px, 100%)");
+    max-height: calc(100vh - 32px);
+    border-radius: 20px;
+    background: var(--tg-side);
+    color: var(--text);
+    box-shadow: 0 40px 90px -20px rgba(0, 0, 0, 0.7);
+    animation: tg-pop 0.25s ease;
+  }
+
+  &__modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 18px 10px;
+
+    strong {
+      font-size: 18px;
+    }
+  }
+
+  &__modal-x {
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--tg-item-hover);
+    color: var(--text);
+  }
+
+  &__modal-body {
+    display: grid;
+    gap: 12px;
+    overflow-y: auto;
+    padding: 4px 18px 18px;
+  }
+
+  &__modal-note {
+    color: var(--tg-meta);
+    font-size: 13px;
+  }
+
+  &__modal-acts {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  &__field {
+    padding: 11px 14px;
+    border: 1px solid var(--tg-line);
+    border-radius: 12px;
+    outline: none;
+    background: var(--tg-item-hover);
+    color: var(--text);
+    font: inherit;
+
+    &:focus {
+      border-color: var(--tg-blue);
+    }
+  }
+
+  &__emos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  &__emo {
+    width: 40px;
+    height: 40px;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    background: var(--tg-item-hover);
+    font-size: 20px;
+
+    &.is-on {
+      border-color: var(--tg-blue);
+    }
+  }
+
+  &__pick {
+    display: grid;
+    gap: 2px;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+
+  &__pick-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--tg-item-hover);
+    }
+
+    > span:not(.tg__av-wrap):not(.avatar) {
+      flex: 1;
+    }
+  }
+
+  &__pick-av {
+    width: 38px;
+    height: 38px;
+    font-size: 16px;
+  }
+
+  &__role {
+    color: var(--tg-blue);
+    font-size: 12px;
+
+    &--x {
+      border: 0;
+      background: transparent;
+      color: #ef4444;
+      cursor: pointer;
+    }
+  }
+
+  &__info-head {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    text-align: center;
+
+    strong {
+      font-size: 19px;
+    }
+
+    small {
+      color: var(--tg-meta);
+    }
+  }
+
+  &__add summary {
+    color: var(--tg-blue);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  // Qo'ng'iroq oynasi
+  &__call {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 400;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: 260px;
+    padding: 22px 18px 18px;
+    border-radius: 24px;
+    background: linear-gradient(160deg, #1e3a8a, #0f172a 70%);
+    color: #ffffff;
+    box-shadow: 0 30px 70px -15px rgba(0, 0, 0, 0.75);
+    animation: tg-pop 0.3s ease;
+
+    strong {
+      font-size: 18px;
+    }
+  }
+
+  &__call-av {
+    width: 86px;
+    height: 86px;
+    font-size: 36px;
+    box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.08), 0 0 0 12px rgba(255, 255, 255, 0.04);
+    animation: tg-pulse 1.6s ease-in-out infinite;
+  }
+
+  &__call-status {
+    color: rgba(255, 255, 255, 0.75);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__call-btns {
+    display: flex;
+    gap: 18px;
+    margin-top: 8px;
+  }
+
+  &__cbtn {
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 22px;
+    transition: transform 0.12s, filter 0.15s;
+
+    &:hover {
+      filter: brightness(1.15);
+    }
+
+    &.is-off {
+      background: #ffffff;
+    }
+
+    &--end {
+      background: #ef4444;
+    }
+
+    &--ok {
+      background: #22c55e;
+      animation: tg-shake 1s ease-in-out infinite;
+    }
+  }
+}
+
+// Stiker va dumaloq video: pufakcha foni bo'lmaydi (o'zimnikida ham)
+.tg .tg__msg--sticker .tg__bubble {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.tg .tg__msg--sticker .tg__meta {
+  justify-self: end;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+}
+
+.tg .is-me .tg__react:not(.is-mine) {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+@keyframes tg-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes tg-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14%); }
+}
+
+@keyframes tg-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tg-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+@keyframes tg-shake {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-12deg); }
+  75% { transform: rotate(12deg); }
+}
+
+@keyframes tg-float {
+  0%, 100% { transform: translate(0, 0); }
+  33% { transform: translate(6%, -8%); }
+  66% { transform: translate(-6%, -4%); }
+}
+
+@keyframes tg-wave {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-16deg); }
+  40% { transform: rotate(14deg); }
+  60% { transform: rotate(-10deg); }
+}
+
+@include mq($bp-md) {
+  .tg__call {
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+  }
+}

@@ -430,6 +430,8 @@ def init_db() -> None:
         db.executescript(game_more.SCHEMA)
         import messenger
         messenger.upgrade(db)
+        import game_biz
+        db.executescript(game_biz.SCHEMA)
         # Eski bazada yangi ustunlar bo'lmasa — qo'shamiz
         columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
         if "score" not in columns:

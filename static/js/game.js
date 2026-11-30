@@ -9157,8 +9157,56 @@ import * as THREE from 'three';
     sound.ding();
     toast(`🏔️ Cho'qqidasiz!${r.bonus ? ` Manzara bonusi: +${formatNumber(r.bonus)} so'm.` : ''} Chetidan sakrang yoki P — parashyut, F — kanatkada pastga`, 'success');
   }
+
+  // ---- 🏁 Poyga ligasi: nazorat nuqtalari, vaqt; ⚽ chempionat o'yini kartochkasi ----
+  const rl = { run: null, busy: false, at: 0 };
+  async function rlStart() {
+    try {
+      const d = await api('/api/game/rleague/start', { method: 'POST' });
+      rl.run = { points: d.points, i: d.next, t0: performance.now() };
+      const p = d.points[d.next];
+      setGuide(p.x, p.y, `Liga: 1-nuqta`);
+      sound.ding();
+      toast('🏁 Poyga boshlandi! Ko\'k nur bo\'ylab haydang', 'success');
+    } catch (err) { said(err); }
+  }
+  function rlTick() {
+    const now = performance.now();
+    if (!rl.run) {
+      hudCard('rlCard', '', '', 0);
+      if (now - rl.at > 60000) { rl.at = now; api('/api/game/rleague').then((d) => { plus.rl = d; }).catch(() => {}); }
+    } else {
+      const r = rl.run;
+      const secs = (now - r.t0) / 1000;
+      hudCard('rlCard', `🏁 Liga: ${r.i - 1}/${r.points.length - 1} · ${mmssG(secs)}`, 'rgba(22,101,52,.92)', 220);
+      const p = r.points[r.i];
+      if (!rl.busy && p && Math.hypot(p.x - me.x, p.y - me.y) < 140) {
+        rl.busy = true;
+        api('/api/game/rleague/check', { method: 'POST' }).then((d) => {
+          if (d.done) {
+            rl.run = null;
+            setGuide();
+            localVersion += 1;
+            setEconomy(d.economy);
+            sound.cash();
+            toast(`🏁 Marra! ${d.time} s${d.record ? ' — shaxsiy rekord!' : ''}${d.place ? ` · ${d.place}-o'rin` : ''}${d.pay ? ` · +${formatNumber(d.pay)} so'm` : ''}`, 'success');
+          } else {
+            r.i = d.next;
+            const q = r.points[d.next];
+            setGuide(q.x, q.y, `Liga: ${d.next}-nuqta`);
+            sound.ding();
+          }
+        }).catch((err) => { said(err); }).finally(() => { rl.busy = false; });
+      }
+      if (secs > 900) { rl.run = null; setGuide(); api('/api/game/rleague/quit', { method: 'POST' }).catch(() => {}); }
+    }
+    const m = north.fmatch;
+    hudCard('fmCard', m ? `⚽ [${m.a.tag}] ${m.score[0]} : ${m.score[1]} [${m.b.tag}] · ${mmssG(m.left)}` : '', 'rgba(21,128,61,.92)', 264);
+  }
+  const mmssG = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function northTick(dt) {
     const N = TW() && TW().north;
+    if (me) rlTick();
     if (!N || !me) return;
     if (north.gondola) {
       const Bs = N.cable.base;
@@ -9707,6 +9755,10 @@ import * as THREE from 'three';
   function plusSpot(car, T) {
     const C = T.city;
     if (!C) return null;
+    if (car && !car.flies && plus.rl && !rl.run) {
+      const p0 = plus.rl.track.points[0];
+      if (twNear(p0, 150)) return { kind: 'fun', d: 0, text: `🏁 Poyga ligasi: «${plus.rl.track.name}» — boshlash`, act: rlStart };
+    }
     if (me.roofT && !car && me.roofT.id === 'peak') return { kind: 'fun', d: 0, text: '🚡 Kanatkada pastga tushish (P — parashyutda sakrash)', act: cableDown };
     if (me.roofT && !car) return { kind: 'fun', d: 0, text: '🛗 Lift bilan pastga tushish (P — parashyutda sakrash)', act: liftDown };
     const N = T.north;
@@ -10175,6 +10227,9 @@ import * as THREE from 'three';
     ny: (st) => twLoad(st, '/api/game/ny', (d) => { applyNy(d.ny); return d.ny; }),
     wall: (st) => twLoad(st, '/api/game/wall'),
     collection: (st) => twLoad(st, '/api/game/collection'),
+    company: (st) => twLoad(st, '/api/game/company'),
+    fleague: (st) => twLoad(st, '/api/game/fleague'),
+    rleague: (st) => twLoad(st, '/api/game/rleague'),
     drift: (st) => twLoad(st, '/api/game/drift'),
     site: (st) => twLoad(st, `/api/sites/${st.key}`),
     shop: (st) => twLoad(st, `/api/game/shops/${st.plot}`),
@@ -10229,6 +10284,114 @@ import * as THREE from 'three';
   }
 
   const TW_VIEWS = {
+
+    // ---- 🏢 Kompaniyam ----
+    company(body, st) {
+      const d = st.data;
+      setHead('building', '🏢 Kompaniya', "O'z biznesingizni oching, xodim yollang, oylik to'lang");
+      if (!d) return;
+      const post = (action, b) => api(`/api/game/company/${action}`, { method: 'POST', body: b || {} }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        TW_LOAD.company(st);
+      }).catch(said);
+      d.offers.forEach((o) => {
+        const r = row2(`📩 ${o.emoji} ${o.name} — ishga taklif`, `Egasi: ${o.owner} · oylik ${formatNumber(o.salary)} so'm / 10 daqiqa`,
+          sm('check', 'Qabul', () => post('join', { cid: o.cid })), sm('x', "Yo'q", () => post('decline', { cid: o.cid }), false));
+        body.append(r);
+      });
+      const c = d.company;
+      if (!c) {
+        if (IS_OWNER) { body.append(el('p', 'sheet-note', "Owner kompaniya ochmaydi — o'quvchilar ochadi.")); }
+        else {
+          body.append(el('p', 'sheet-note', `Kompaniya ochish — ${formatNumber(d.price)} so'm. Har 10 daqiqada kassaga daromad tushadi: o'zingiz yoki xodimlaringiz o'yinda bo'lsa. Faol xodimlarga oylik kassadan avtomatik to'lanadi.`));
+          let emoji = d.emojis[0];
+          const pick = el('div', 'chips');
+          const draw = () => pick.replaceChildren(...d.emojis.map((e) => { const b = el('button', `chip${e === emoji ? ' is-on' : ''}`, e); b.type = 'button'; b.addEventListener('click', () => { emoji = e; draw(); }); return b; }));
+          draw();
+          const name = el('input', 'input-plain');
+          name.placeholder = 'Kompaniya nomi (masalan: Pitsa Plus)';
+          name.maxLength = 30;
+          body.append(pick, name, priceButton('Kompaniya ochish', d.price, () => post('create', { name: name.value, emoji })));
+        }
+      } else {
+        const owner = c.role === 'owner';
+        body.append(el('h3', 'life-h3', `${c.emoji} ${c.name} · ${c.level}-daraja`));
+        const stats = el('div', 'bank-stats');
+        [['💰 Kassa', `${formatNumber(c.kassa)} so'm`], ['📈 Daromad', `${formatNumber(c.income)} / 10 daq`], ['💵 Oylik', `${formatNumber(c.salary)} so'm`], ['⏱️ Keyingisi', `${Math.ceil(c.next_pay / 60)} daq`]]
+          .forEach(([k, v]) => { const b = el('div', 'bank-stat'); b.append(el('small', '', k), el('strong', '', v)); stats.append(b); });
+        body.append(stats, el('p', 'sheet-note', `Egasi: ${c.owner} · jami ishlab topilgan: ${formatNumber(c.earned)} so'm. Daromad faqat kimdir o'yinda bo'lsa tushadi.`));
+        body.append(el('h3', 'life-h3', `👥 Xodimlar (${c.staff.length}/${c.staff_max})`));
+        if (!c.staff.length) body.append(el('p', 'sheet-note', "Hali xodim yo'q."));
+        c.staff.forEach((s) => {
+          const r = row2(`${s.active ? '🟢' : '⚪'} ${s.name}${s.me ? ' (siz)' : ''}`, `oylikdan olgani: ${formatNumber(s.got)} so'm`);
+          if (owner) r.append(sm('x', "Bo'shatish", () => post('fire', { key: s.key }), false));
+          body.append(r);
+        });
+        if (owner) {
+          const row = el('div', 'bank-actions');
+          const sal = el('input', 'input-plain');
+          sal.type = 'number';
+          sal.min = 0;
+          sal.max = d.salary_max;
+          sal.value = c.salary;
+          row.append(sal, sm('coins', 'Oylikni saqlash', () => post('salary', { amount: Number(sal.value) })));
+          body.append(row);
+          body.append(actionBtn('coins', `Kassadan olish (${formatNumber(c.kassa)} so'm)`, () => post('withdraw'), 'btn btn--primary btn--block'));
+          if (c.upgrade) body.append(priceButton(`Kengaytirish → ${c.level + 1}-daraja (+2 o'rin, ko'proq daromad)`, c.upgrade, () => post('upgrade')));
+          if (c.staff.length < c.staff_max && d.hire.length) {
+            body.append(el('h3', 'life-h3', '📩 Ishga taklif qilish'));
+            d.hire.slice(0, 12).forEach((h) => body.append(row2(`${h.online ? '🟢' : '⚪'} ${h.name}`, c.offers.some((o) => o.key === h.key) ? 'taklif yuborilgan' : '',
+              ...(c.offers.some((o) => o.key === h.key) ? [] : [sm('user-plus', 'Taklif', () => post('invite', { key: h.key }))]))));
+          }
+          body.append(actionBtn('trash', 'Kompaniyani yopish', () => { if (window.confirm("Kompaniyani yopasizmi? Kassadagi pul sizga qaytadi.")) post('close'); }, 'btn btn--ghost btn--block'));
+        } else body.append(actionBtn('x', 'Kompaniyadan ketish', () => post('leave'), 'btn btn--ghost btn--block'));
+      }
+      if (d.top.length) {
+        body.append(el('h3', 'life-h3', "🏆 Eng boy kompaniyalar"));
+        d.top.forEach((t, i) => body.append(row2(`${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${t.emoji} ${t.name}`, `${t.owner} · ${t.level}-daraja · ${t.staff} xodim · ${formatNumber(t.earned)} so'm`)));
+      }
+    },
+
+    // ---- ⚽ Klanlar chempionati ----
+    fleague(body, st) {
+      const d = st.data;
+      setHead('trophy', '⚽ Futbol chempionati', 'Klanlar 5×5 — haftalik jadval');
+      if (!d) return;
+      const post = (action, clan) => api(`/api/game/fleague/${action}`, { method: 'POST', body: { clan } }).then(() => TW_LOAD.fleague(st)).catch(said);
+      body.append(el('p', 'sheet-note', `Klan boshqa klanni o'yinga chaqiradi. Qabul qilinsa — ${d.minutes} daqiqalik o'yin futbol maydonida boshlanadi: chaqirgan klan chapda, qabul qilgan o'ngda. G'alaba — 3 ochko va har a'zoga +${formatNumber(d.win_bonus)} so'm, durang — 1 ochko. Hafta chempioni a'zolariga +${formatNumber(d.prize)} so'm (${d.days_left} kun qoldi).`));
+      if (d.match) {
+        const m = d.match;
+        body.append(el('p', 'kitchen__ok', `⚽ Hozir o'yin: [${m.a.tag}] ${m.score[0]} : ${m.score[1]} [${m.b.tag}] · ${Math.floor(m.left / 60)}:${String(m.left % 60).padStart(2, '0')}`));
+      }
+      body.append(actionBtn('navigation', "Futbol maydoniga yo'l", () => { const F = d.field; setGuide(F.x + F.w / 2, F.y + F.h / 2, 'Futbol maydoni'); closeSheet(); }, 'btn btn--ghost btn--block'));
+      if (!d.my_clan) body.append(el('p', 'sheet-note', "Siz klanda emassiz — Menyu → Klanlar bo'limidan klanga kiring."));
+      d.incoming.forEach((c) => body.append(row2(`📩 [${c.tag}] ${c.name} o'yinga chaqiryapti!`, "Qabul qilsangiz, o'yin darhol boshlanadi",
+        sm('check', 'Qabul', () => post('accept', c.id)), sm('x', 'Rad', () => post('decline', c.id), false))));
+      body.append(el('h3', 'life-h3', '📊 Jadval'));
+      if (!d.table.length) body.append(el('p', 'sheet-note', "Bu hafta hali o'yin bo'lmadi."));
+      d.table.forEach((t, i) => body.append(row2(`${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} [${t.tag}] ${t.name} — ${t.pts} ochko`,
+        `O' ${t.played} · G ${t.won} · D ${t.drawn} · M ${t.lost} · gollar ${t.gf}:${t.ga}`)));
+      if (d.my_clan) {
+        body.append(el('h3', 'life-h3', "Klanni o'yinga chaqirish"));
+        d.clans.filter((c) => c.id !== d.my_clan).forEach((c) => body.append(row2(`[${c.tag}] ${c.name}`, `${c.members} a'zo`,
+          ...(d.outgoing.includes(c.id) ? [el('span', 'chip', 'chaqirildi')] : [sm('trophy', 'Chaqirish', () => post('challenge', c.id))]))));
+      }
+    },
+
+    // ---- 🏁 Poyga ligasi ----
+    rleague(body, st) {
+      const d = st.data;
+      setHead('car', '🏁 Poyga ligasi', 'Har hafta yangi trassa — eng tez vaqt');
+      if (!d) return;
+      plus.rl = d;
+      body.append(el('p', 'sheet-note', `Bu hafta: «${d.track.name}» (${d.track.points.length - 1} nazorat nuqtasi). Mashinada start nuqtasiga boring va F bosing — keyin ko'k nurlar bo'ylab haydang. Har poyga +${formatNumber(d.run_pay)} so'm (bugun yana ${Math.max(0, d.runs_left)} marta). Hafta oxirida eng tez 3 kishiga: ${d.prizes.map((p) => formatNumber(p)).join(' / ')} so'm (${d.days_left} kun qoldi).`));
+      if (d.best) body.append(el('p', 'kitchen__ok', `Sizning eng yaxshi vaqtingiz: ${d.best} s`));
+      const p0 = d.track.points[0];
+      body.append(actionBtn('navigation', "Start chizig'iga yo'l", () => { setGuide(p0.x, p0.y, 'Poyga ligasi — start'); closeSheet(); }, 'btn btn--primary btn--block'));
+      body.append(el('h3', 'life-h3', '🏆 Hafta jadvali'));
+      if (!d.top.length) body.append(el('p', 'sheet-note', "Hali hech kim qatnashmadi — birinchi bo'ling!"));
+      d.top.forEach((t, i) => body.append(row2(`${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${t.name}`, `${t.best} s · ${t.runs} marta`)));
+    },
 
     // ---- 🎄 Yangi yil ----
     ny(body, st) {
@@ -10764,6 +10927,11 @@ import * as THREE from 'three';
       ]);
       const N2 = T.north;
       if (N2) {
+        sec('🏆 Biznes va ligalar', [
+          ['building', 'Kompaniyam', "O'z biznesingiz, xodimlar, oylik 🏢", () => openTw('company')],
+          ['trophy', 'Futbol chempionati', "Klanlar 5×5, haftalik jadval ⚽", () => openTw('fleague')],
+          ['car', 'Poyga ligasi', 'Har hafta yangi trassa 🏁', () => openTw('rleague')],
+        ]);
         sec('❄️ Qishki park (yangi shahar shimolida)', [
           ['navigation', "Kanatka va tog'", "Cho'qqiga chiqing, parashyutda tushing 🚡", go(N2.cable.base, 'Kanatka')],
           ['navigation', 'Muz maydoni', 'Konkida sirpaning — pul ⛸️', go({ x: N2.rink.x + N2.rink.w / 2, y: N2.rink.y + N2.rink.h + 40 }, 'Muz maydoni')],
@@ -12170,6 +12338,9 @@ import * as THREE from 'three';
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
     tile('message', 'Pochta qutisi', "Xat va sovg'a 📮", openMail);
     tile('coins', 'Sarmoya', "Biznesga pul tiking 💼", openInvest);
+    tile('building', 'Kompaniyam', "O'z biznesingiz, xodimlar 🏢", () => openTw('company'));
+    tile('trophy', 'Futbol chempionati', 'Klanlar 5×5 jadvali ⚽', () => openTw('fleague'));
+    tile('car', 'Poyga ligasi', 'Har hafta yangi trassa 🏁', () => openTw('rleague'));
     tile('home', 'Ijara haqi', "Uylaringizdan kunlik pul 🏠", claimRent);
     tile('store', 'Bozor rastasi', "Narsalarni sotish va olish 🛒", openMarket);
     tile('hammer', `Auksion${town.auctions ? ` (${town.auctions})` : ''}`, "Kim ko'p bersa — o'shaniki 🔨", () => openTw('auction'));
@@ -13252,6 +13423,7 @@ import * as THREE from 'three';
       toast(`🏀 O'yin tugadi: Ko'klar ${r.A} : ${r.B} Qizillar${r.win ? (r.win === data.b3.me ? ' — siz yutdingiz! 🏆' : '') : ' — durang'}`, 'success');
     }
     north.b3 = data.b3 || null;
+    north.fmatch = data.fmatch || null;
     setParties(data.parties || []);
     if (data.pet_ex) me.ex = { ...data.pet_ex, pt: data.pet_ex.pt || (me.ex && me.ex.pt) || null };
     if (data.pet_up) { sound.ding(); toast(`🐾 Uy hayvoningiz ${data.pet_up}-darajaga chiqdi! Yangi hiyla ochilgan bo'lishi mumkin`, 'success'); }
