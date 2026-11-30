@@ -85,7 +85,8 @@
   }
   function lastText(m) {
     if (!m) return '';
-    if (m.kind === 'voice') return `${m.me ? 'Siz: ' : ''}🎤 Ovozli xabar`;
+    const LBL = { voice: '🎤 Ovozli xabar', photo: '📷 Rasm', video: '🎥 Video xabar' };
+    if (LBL[m.kind]) return `${m.me ? 'Siz: ' : ''}${LBL[m.kind]}`;
     return `${m.me ? 'Siz: ' : ''}${m.text}`;
   }
   function chatItem(key, name, avatar, sub, time, unread, online, special) {
@@ -129,6 +130,7 @@
     st.readTo = 0;
     st.peer = null;
     stopRecording(true);
+    stopVideo(true);
     $('tg-root').classList.add('is-chat');
     renderList();
     renderChat();
@@ -140,6 +142,7 @@
     st.open = null;
     clearInterval(st.chatTimer);
     stopRecording(true);
+    stopVideo(true);
     $('tg-root').classList.remove('is-chat');
     st.built = false;
     build();
@@ -240,7 +243,28 @@
       sendText(text);
     });
     setBtn();
-    comp.append(input, sendBtn);
+    if (isGroup) comp.append(input, sendBtn);
+    else {
+      // Rasm biriktirish va dumaloq video
+      const attach = el('button', 'tg__tool');
+      attach.type = 'button';
+      attach.title = 'Rasm yuborish';
+      attach.setAttribute('aria-label', 'Rasm yuborish');
+      attach.append(icon('paperclip'));
+      const file = el('input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.hidden = true;
+      attach.addEventListener('click', () => file.click());
+      file.addEventListener('change', () => { if (file.files[0]) sendPhoto(file.files[0]); file.value = ''; });
+      const cam = el('button', 'tg__tool');
+      cam.type = 'button';
+      cam.title = 'Dumaloq video yozish';
+      cam.setAttribute('aria-label', 'Dumaloq video yozish');
+      cam.append(icon('video'));
+      cam.addEventListener('click', startVideo);
+      comp.append(attach, file, input, cam, sendBtn);
+    }
     main.append(head, msgs, comp);
     input.focus();
   }
@@ -279,7 +303,7 @@
     });
   }
   function messageEl(m) {
-    const row = el('div', `tg__msg${m.me ? ' is-me' : ''}`);
+    const row = el('div', `tg__msg${m.me ? ' is-me' : ''}${m.kind === 'video' ? ' tg__msg--video' : ''}${m.kind === 'photo' ? ' tg__msg--photo' : ''}`);
     row.dataset.id = m.id;
     if (m.group && !m.me) row.append(avatarEl(m.name, m.avatar, 'avatar tg__mav'));
     const b = el('div', 'tg__bubble');
@@ -289,6 +313,8 @@
       b.append(n);
     }
     if (m.kind === 'voice') b.append(voiceEl(m));
+    else if (m.kind === 'photo') b.append(photoEl(m));
+    else if (m.kind === 'video') b.append(roundEl(m));
     else b.append(el('span', 'tg__text', m.text));
     const meta = el('span', 'tg__meta', hm(m.t));
     if (m.me && !m.group) meta.append(ticks(m));
@@ -453,6 +479,220 @@
       const c = st.chats.find((x) => x.key === to);
       if (c) { c.last = d.message; renderList(); }
     } catch (err) { fail(err); }
+  }
+
+  // ---------------- Rasm ----------------
+  function photoEl(m) {
+    const img = el('img', 'tg__photo');
+    img.src = m.local || `/api/tg/file/${m.id}`;
+    img.alt = 'Rasm';
+    img.loading = 'lazy';
+    img.addEventListener('load', () => {
+      const box = $('tg-msgs');
+      if (box && box.scrollHeight - box.scrollTop - box.clientHeight < img.height + 160) box.scrollTop = box.scrollHeight;
+    });
+    img.addEventListener('click', () => {
+      const lb = el('div', 'tg__lightbox');
+      const big = el('img');
+      big.src = img.src;
+      big.alt = 'Rasm';
+      lb.append(big);
+      lb.addEventListener('click', () => lb.remove());
+      document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { lb.remove(); document.removeEventListener('keydown', esc); } });
+      document.body.append(lb);
+    });
+    return img;
+  }
+  // Katta rasmni yuborishdan oldin kichraytiramiz (1600 px, JPEG)
+  function shrink(file) {
+    return new Promise((resolve) => {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400 * 1024) { resolve(file); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob((b) => resolve(b && b.size < file.size ? b : file), 'image/jpeg', 0.86);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+  function pending(text) {
+    const box = $('tg-msgs');
+    if (!box) return { remove() {} };
+    const row = el('div', 'tg__msg is-me tg__pending');
+    const b = el('div', 'tg__bubble');
+    b.append(el('span', 'tg__text', text));
+    row.append(b);
+    box.append(row);
+    box.scrollTop = box.scrollHeight;
+    return row;
+  }
+  async function sendPhoto(file) {
+    if (!file.type.startsWith('image/')) { window.alert('Faqat rasm yuborish mumkin'); return; }
+    const to = st.open;
+    const wait = pending('📷 Rasm yuborilmoqda…');
+    try {
+      const blob = await shrink(file);
+      const form = new FormData();
+      form.append('to', to);
+      form.append('kind', 'photo');
+      form.append('file', blob, blob.type === 'image/jpeg' ? 'photo.jpg' : file.name);
+      const d = await api('/api/tg/media', { method: 'POST', form });
+      wait.remove();
+      pushMine(d.message, to);
+    } catch (err) { wait.remove(); fail(err); }
+  }
+  function pushMine(msg, to) {
+    if (st.open !== to) return;
+    st.msgs.push(msg);
+    st.lastId = Math.max(st.lastId, msg.id);
+    appendMessages([msg], false);
+    const c = st.chats.find((x) => x.key === to);
+    if (c) { c.last = msg; st.chats.sort((a, b) => (b.last ? b.last.t : 0) - (a.last ? a.last.t : 0)); renderList(); }
+  }
+
+  // ---------------- Dumaloq video: ko'rish ----------------
+  const RING = 2 * Math.PI * 118;
+  function ringSvg() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 240 240');
+    svg.classList.add('tg__ring');
+    const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', '120');
+    c.setAttribute('cy', '120');
+    c.setAttribute('r', '118');
+    c.style.strokeDasharray = String(RING);
+    c.style.strokeDashoffset = String(RING);
+    svg.append(c);
+    return { svg, set: (k) => { c.style.strokeDashoffset = String(RING * (1 - Math.max(0, Math.min(1, k)))); } };
+  }
+  function roundEl(m) {
+    const w = el('div', 'tg__round');
+    const v = el('video');
+    v.src = m.local || `/api/tg/file/${m.id}`;
+    v.muted = true;
+    v.loop = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.preload = 'metadata';
+    v.setAttribute('playsinline', '');
+    const ring = ringSvg();
+    const time = el('small', 'tg__round-time', mmss(m.dur || 0));
+    const sound = el('span', 'tg__round-mute', '🔇');
+    v.addEventListener('timeupdate', () => {
+      const d = Number.isFinite(v.duration) ? v.duration : (m.dur || 1);
+      if (!v.muted) { ring.set(v.currentTime / d); time.textContent = mmss(v.currentTime); }
+    });
+    v.addEventListener('ended', () => {
+      v.muted = true;
+      v.loop = true;
+      ring.set(0);
+      sound.hidden = false;
+      time.textContent = mmss(m.dur || 0);
+      v.play().catch(() => {});
+    });
+    w.addEventListener('click', () => {
+      if (v.muted) {
+        if (playing && playing !== v) playing.pause();
+        playing = v;
+        document.querySelectorAll('.tg__round video').forEach((o) => { if (o !== v && !o.muted) { o.muted = true; o.loop = true; } });
+        v.muted = false;
+        v.loop = false;
+        v.currentTime = 0;
+        sound.hidden = true;
+        v.play().catch(() => {});
+      } else if (v.paused) v.play().catch(() => {});
+      else v.pause();
+    });
+    w.append(v, ring.svg, sound, time);
+    return w;
+  }
+
+  // ---------------- Dumaloq video: yozib olish ----------------
+  async function startVideo() {
+    if (st.vrec || st.rec) return;
+    if (!navigator.mediaDevices || !window.MediaRecorder) { window.alert("Brauzeringiz video yozishni qo'llamaydi"); return; }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }, audio: true });
+    } catch {
+      window.alert('Kamera va mikrofonga ruxsat bering (manzil satridagi 🔒 belgisini bosing)');
+      return;
+    }
+    const to = st.open;
+    const box = el('div', 'tg__vrec');
+    const circle = el('div', 'tg__vrec-circle');
+    const v = el('video');
+    v.muted = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.srcObject = stream;
+    const ring = ringSvg();
+    circle.append(v, ring.svg);
+    const time = el('strong', 'tg__rec-time', '0:00');
+    const bar = el('div', 'tg__vrec-bar');
+    const cancel = el('button', 'tg__rec-cancel', 'Bekor qilish');
+    cancel.type = 'button';
+    cancel.addEventListener('click', () => stopVideo(true));
+    const send = el('button', 'tg__send');
+    send.type = 'button';
+    send.append(icon('send'));
+    send.setAttribute('aria-label', 'Videoni yuborish');
+    send.addEventListener('click', () => stopVideo(false));
+    const dot = el('i', 'tg__rec-dot');
+    bar.append(dot, time, cancel, send);
+    box.append(circle, bar);
+    $('tg-main').append(box);
+    const type = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 900000 });
+    const chunks = [];
+    rec.addEventListener('dataavailable', (e) => { if (e.data.size) chunks.push(e.data); });
+    st.vrec = { rec, stream, box, t0: performance.now(), cancel: false };
+    st.vrec.timer = setInterval(() => {
+      const s = (performance.now() - st.vrec.t0) / 1000;
+      time.textContent = mmss(s);
+      ring.set(s / 60);
+      if (s >= 60) stopVideo(false);
+    }, 100);
+    rec.addEventListener('stop', () => {
+      const r = st.vrec;
+      st.vrec = null;
+      clearInterval(r.timer);
+      stream.getTracks().forEach((t) => t.stop());
+      box.remove();
+      if (r.cancel) return;
+      const dur = (performance.now() - r.t0) / 1000;
+      if (dur < 1) return;
+      const blob = new Blob(chunks, { type: (rec.mimeType || 'video/webm').split(';')[0] });
+      sendVideo(blob, dur, to);
+    });
+    rec.start(500);
+  }
+  function stopVideo(cancel) {
+    if (!st.vrec) return;
+    st.vrec.cancel = cancel;
+    if (st.vrec.rec.state !== 'inactive') st.vrec.rec.stop();
+  }
+  async function sendVideo(blob, dur, to) {
+    const wait = pending('🎥 Video yuborilmoqda…');
+    const form = new FormData();
+    form.append('to', to);
+    form.append('kind', 'video');
+    form.append('dur', String(Math.round(dur * 10) / 10));
+    form.append('file', blob, blob.type === 'video/mp4' ? 'round.mp4' : 'round.webm');
+    try {
+      const d = await api('/api/tg/media', { method: 'POST', form });
+      wait.remove();
+      pushMine(d.message, to);
+    } catch (err) { wait.remove(); fail(err); }
   }
 
   // ---------------- Sahifa ochilganda ----------------

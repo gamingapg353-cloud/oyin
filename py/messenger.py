@@ -4,7 +4,7 @@ hamda o'yindagi umumiy chat. Shaxsiy xabarlar o'yindagi telefon bilan bir xil ja
 import time
 import uuid
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 
 import core
 import game
@@ -15,6 +15,14 @@ from core import current_user, get_db, login_required
 bp = Blueprint("messenger", __name__)
 
 VOICE_MAX = 2 * 1024 * 1024        # 2 MB — taxminan 2 daqiqa
+PHOTO_MAX = 8 * 1024 * 1024
+VIDEO_MAX = 20 * 1024 * 1024       # dumaloq video — 60 soniyagacha
+VIDEO_SECS = 60
+MIME_EXT = {"audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/webm": "webm",
+            "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+            "video/webm": "vwebm", "video/mp4": "mp4"}
+EXT_MIME = {v: k for k, v in MIME_EXT.items()}
+LABELS = {"voice": "🎤 Ovozli xabar", "photo": "📷 Rasm", "video": "🎥 Video xabar"}
 TEXT_MAX = 1000
 SEEN_SECS = 60
 _seen: dict[str, float] = {}       # Telegram sahifasini ochib turganlar
@@ -55,7 +63,7 @@ def _online(now: float) -> set:
 def _msg(r, key: str) -> dict:
     kind = r["kind"] if "kind" in r.keys() else "text"
     return {"id": r["id"], "me": r["a"] == key, "kind": kind, "text": r["text"] if kind == "text" else "",
-            "dur": r["dur"] if kind == "voice" else None, "t": r["t"], "seen": bool(r["seen"])}
+            "dur": r["dur"] if kind in ("voice", "video") else None, "t": r["t"], "seen": bool(r["seen"])}
 
 
 @bp.get("/api/tg/chats")
@@ -152,8 +160,7 @@ def api_voice():
         dur = max(0.0, min(float(request.form.get("dur") or 0), 600))
     except ValueError:
         dur = 0.0
-    ext = {"audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav"}.get(mime, "webm")
-    name = f"{uuid.uuid4().hex}.{ext}"
+    name = f"{uuid.uuid4().hex}.{MIME_EXT.get(mime, 'webm') if mime.startswith('audio/') else 'webm'}"
     (_voice_dir() / name).write_bytes(data)
     cur = db.execute("INSERT INTO game_pm (a, b, text, t, kind, audio, dur) VALUES (?, ?, ?, ?, 'voice', ?, ?)",
                      (key, to, "🎤 Ovozli xabar", time.time(), name, dur))
@@ -162,19 +169,58 @@ def api_voice():
     return jsonify(message=_msg(r, key))
 
 
+@bp.post("/api/tg/media")
+@login_required
+def api_media():
+    """Rasm (kind=photo) yoki dumaloq video (kind=video)."""
+    key = _me()
+    to = request.form.get("to")
+    kind = request.form.get("kind")
+    db = get_db()
+    if kind not in ("photo", "video"):
+        return jsonify(error="Nima yuboryapsiz?"), 400
+    if not _check_to(db, key, to):
+        return jsonify(error="Kimga yuborasiz?"), 400
+    file = request.files.get("file")
+    if file is None:
+        return jsonify(error="Fayl yuborilmadi"), 400
+    limit = PHOTO_MAX if kind == "photo" else VIDEO_MAX
+    data = file.read(limit + 1)
+    if not data:
+        return jsonify(error="Fayl bo'sh"), 400
+    if len(data) > limit:
+        return jsonify(error=f"Fayl juda katta ({limit // (1024 * 1024)} MB gacha)"), 400
+    mime = (file.mimetype or "").split(";")[0]
+    if not mime.startswith("image/" if kind == "photo" else "video/") or mime not in MIME_EXT:
+        return jsonify(error="Bu rasm emas (JPG, PNG, WEBP, GIF)" if kind == "photo" else "Bu video emas"), 400
+    dur = None
+    if kind == "video":
+        try:
+            dur = max(0.0, min(float(request.form.get("dur") or 0), VIDEO_SECS + 2))
+        except ValueError:
+            dur = 0.0
+    name = f"{uuid.uuid4().hex}.{MIME_EXT[mime]}"
+    (_voice_dir() / name).write_bytes(data)
+    cur = db.execute("INSERT INTO game_pm (a, b, text, t, kind, audio, dur) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     (key, to, LABELS[kind], time.time(), kind, name, dur))
+    db.commit()
+    r = db.execute("SELECT * FROM game_pm WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return jsonify(message=_msg(r, key))
+
+
+@bp.get("/api/tg/file/<int:mid>")
 @bp.get("/api/tg/voice/<int:mid>")
 @login_required
-def api_voice_get(mid: int):
+def api_file_get(mid: int):
     key = game.player_key(current_user())
-    r = get_db().execute("SELECT * FROM game_pm WHERE id = ? AND kind = 'voice'", (mid,)).fetchone()
+    r = get_db().execute("SELECT * FROM game_pm WHERE id = ? AND kind IN ('voice', 'photo', 'video')", (mid,)).fetchone()
     if not r or key not in (r["a"], r["b"]) or not r["audio"]:
         return jsonify(error="Topilmadi"), 404
     path = _voice_dir() / r["audio"]
     if not path.is_file():
         return jsonify(error="Topilmadi"), 404
-    ext = path.suffix[1:]
-    mime = {"ogg": "audio/ogg", "m4a": "audio/mp4", "mp3": "audio/mpeg", "wav": "audio/wav"}.get(ext, "audio/webm")
-    return Response(path.read_bytes(), mimetype=mime, headers={"Cache-Control": "private, max-age=86400"})
+    mime = EXT_MIME.get(path.suffix[1:], "audio/webm")
+    return send_file(path, mimetype=mime, conditional=True, max_age=86400)
 
 
 @bp.post("/api/tg/delete/<int:mid>")

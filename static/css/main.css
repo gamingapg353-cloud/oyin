@@ -8474,6 +8474,204 @@ button.hud-online:hover {
   background: rgba(239, 68, 68, 0.12);
 }
 
+.tg__tool {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tg-meta);
+  transition: color 0.15s, transform 0.12s;
+}
+
+.tg__tool:hover {
+  color: var(--tg-blue);
+}
+
+.tg__tool:active {
+  transform: scale(0.9);
+}
+
+.tg__tool:first-child {
+  margin-left: -10px;
+}
+
+.tg__msg--photo .tg__bubble {
+  padding: 4px;
+  overflow: hidden;
+}
+
+.tg__msg--photo .tg__meta {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+}
+
+.tg__msg--photo.is-me .tg__meta {
+  color: #ffffff;
+}
+
+.tg__photo {
+  display: block;
+  max-width: min(340px, 62vw);
+  max-height: 380px;
+  border-radius: 13px;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+
+.tg__msg--video .tg__bubble {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.tg__msg--video .tg__meta {
+  justify-self: end;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+}
+
+.tg__msg--video.is-me .tg__meta {
+  color: #ffffff;
+}
+
+.tg__round {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  cursor: pointer;
+}
+
+.tg__round video {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #000000;
+  object-fit: cover;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+}
+
+.tg__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.tg__ring circle {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.1s linear;
+}
+
+.tg__round-mute {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.tg__round-time {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #ffffff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+}
+
+.tg__pending {
+  opacity: 0.7;
+}
+
+.tg__vrec {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 22px;
+  background: rgba(5, 10, 20, 0.72);
+  backdrop-filter: blur(10px);
+  animation: tg-in 0.2s ease;
+}
+
+.tg__vrec-circle {
+  position: relative;
+  width: min(300px, 70vw);
+  aspect-ratio: 1;
+}
+
+.tg__vrec-circle video {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #000000;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.tg__vrec-circle .tg__ring circle {
+  stroke: var(--tg-blue);
+  stroke-width: 5;
+}
+
+.tg__vrec-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 999px;
+  background: var(--tg-side);
+  color: var(--text);
+}
+
+.tg__lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.86);
+  cursor: zoom-out;
+  animation: tg-in 0.18s ease;
+}
+
+.tg__lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 10px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
 @keyframes tg-in {
   from {
     opacity: 0;
@@ -8518,6 +8716,12 @@ button.hud-online:hover {
   .tg__composer, .tg__recbar {
     margin: 0 8px 10px;
   }
+}
+
+.tg .tg__msg--video .tg__bubble {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 :root {
