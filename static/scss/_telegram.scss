@@ -864,3 +864,17 @@
   background: transparent;
   box-shadow: none;
 }
+
+.tg__note {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  z-index: 6;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: 13px;
+  transform: translateX(-50%);
+  animation: tg-in 0.2s ease;
+}

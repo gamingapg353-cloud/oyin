@@ -8724,6 +8724,20 @@ button.hud-online:hover {
   box-shadow: none;
 }
 
+.tg__note {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  z-index: 6;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffffff;
+  font-size: 13px;
+  transform: translateX(-50%);
+  animation: tg-in 0.2s ease;
+}
+
 :root {
   --grad: linear-gradient(135deg, #3b82f6 0%, #6366f1 55%, #a855f7 100%);
   --grad-gold: linear-gradient(135deg, #fbbf24, #f59e0b 60%, #f97316);

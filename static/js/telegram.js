@@ -406,9 +406,9 @@
     }
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      window.alert('Mikrofonga ruxsat bering (manzil satridagi 🔒 belgisini bosing)');
+      stream = await getMedia(false);
+    } catch (err) {
+      window.alert(mediaError(err, false));
       return;
     }
     const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
@@ -615,17 +615,60 @@
     return w;
   }
 
+  // ---------------- Kamera/mikrofon: bir necha usulda urinib ko'ramiz, xatoni tushunarli aytamiz ----------------
+  async function getMedia(video) {
+    const tries = video
+      ? [{ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }, audio: true }, { video: true, audio: true }, { video: true }]
+      : [{ audio: true }];
+    let last = null;
+    for (const c of tries) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(c);
+      } catch (err) {
+        last = err;
+        if (err.name === 'NotAllowedError' || err.name === 'SecurityError') break; // ruxsat yo'q — boshqasini so'rash befoyda
+      }
+    }
+    throw last;
+  }
+  function mediaError(err, video) {
+    const what = video ? 'Kamera' : 'Mikrofon';
+    const name = err && err.name;
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+      return `${what}ga ruxsat berilmagan.
+
+Manzil satrining chap tomonidagi belgini (🔒 yoki ⚙️) bosing → «${video ? 'Kamera' : 'Mikrofon'}» → «Ruxsat berish». Keyin sahifani yangilang (F5) va qayta bosing.`;
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+      return video
+        ? 'Bu kompyuterda kamera topilmadi 📷\n\nDumaloq video uchun kamerasi bor noutbuk yoki telefondan kiring. Rasm va ovozli xabar yuborish ishlayveradi.'
+        : 'Bu kompyuterda mikrofon topilmadi 🎤\n\nQuloqchin yoki mikrofon ulang va qayta urining.';
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') {
+      return `${what} boshqa dasturda band (Zoom, Telegram, Kamera ilovasi yoki boshqa brauzer oynasi).
+
+O'shalarni yoping va qayta urining.`;
+    }
+    return `${what}ni yoqib bo'lmadi${name ? ` (${name})` : ''}. Sahifani yangilab, qayta urining.`;
+  }
+  function toast2(text) {
+    const t = el('div', 'tg__note', text);
+    $('tg-main')?.append(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+
   // ---------------- Dumaloq video: yozib olish ----------------
   async function startVideo() {
     if (st.vrec || st.rec) return;
     if (!navigator.mediaDevices || !window.MediaRecorder) { window.alert("Brauzeringiz video yozishni qo'llamaydi"); return; }
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }, audio: true });
-    } catch {
-      window.alert('Kamera va mikrofonga ruxsat bering (manzil satridagi 🔒 belgisini bosing)');
+      stream = await getMedia(true);
+    } catch (err) {
+      window.alert(mediaError(err, true));
       return;
     }
+    if (!stream.getAudioTracks().length) toast2('Mikrofon topilmadi — video ovozsiz yoziladi');
     const to = st.open;
     const box = el('div', 'tg__vrec');
     const circle = el('div', 'tg__vrec-circle');
