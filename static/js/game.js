@@ -647,138 +647,337 @@ import * as THREE from 'three';
     return { wheels, pods, r };
   }
 
-  // BMW M5 CS: oq sport sedan — silliq kuzov, qora karbon tom, katta buyrak panjara,
-  // burchakli faralar, L shaklidagi orqa chiroqlar, 4 ta quvur, qora disklar va oltin rang tormoz
+  // Ko'ndalang kesimlardan silliq kuzov ("loft"): stations — oldidan orqaga, section(st) — yopiq halqa
+  // (oldidan qaraganda soat miliga teskari). pick(i, j) — har bir bo'lakka material raqami.
+  function loft(stations, section, mats, pick = null) {
+    const rings = stations.map(section);
+    const n = rings[0].length;
+    const pos = [];
+    rings.forEach((ring, i) => ring.forEach(([x, y]) => pos.push(x, y, stations[i].z)));
+    const buckets = mats.map(() => []);
+    for (let i = 0; i < rings.length - 1; i += 1) {
+      for (let j = 0; j < n; j += 1) {
+        const a = i * n + j;
+        const b = i * n + ((j + 1) % n);
+        buckets[pick ? pick(i, j) : 0].push(a, a + n, b, b, a + n, b + n);
+      }
+    }
+    // Old va orqa qopqoqlar (alohida uchlar — tekis yorug'lik)
+    [[0, false], [rings.length - 1, true]].forEach(([i, flip]) => {
+      const base = pos.length / 3;
+      let cx = 0;
+      let cy = 0;
+      rings[i].forEach(([x, y]) => { cx += x; cy += y; });
+      pos.push(cx / n, cy / n, stations[i].z);
+      rings[i].forEach(([x, y]) => pos.push(x, y, stations[i].z));
+      for (let j = 0; j < n; j += 1) {
+        const a = base + 1 + j;
+        const b = base + 1 + ((j + 1) % n);
+        buckets[0].push(...(flip ? [base, b, a] : [base, a, b]));
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const idx = [];
+    buckets.forEach((bk, m) => { if (bk.length) { geo.addGroup(idx.length, bk.length, m); idx.push(...bk); } });
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mats.length > 1 ? mats : mats[0]);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+
+  // Yassi shakl (x, y nuqtalari) — qalinligi d, old tomoni +z
+  function slab(points, d, material) {
+    const shape = new THREE.Shape();
+    points.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false });
+    geo.translate(0, 0, -d / 2);
+    return mesh(geo, material, 0, 0, 0, false);
+  }
+
+  function roundRect(w, h, r) {
+    const s = new THREE.Shape();
+    const x = -w / 2;
+    const y = -h / 2;
+    s.moveTo(x + r, y);
+    s.lineTo(x + w - r, y);
+    s.quadraticCurveTo(x + w, y, x + w, y + r);
+    s.lineTo(x + w, y + h - r);
+    s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    s.lineTo(x + r, y + h);
+    s.quadraticCurveTo(x, y + h, x, y + h - r);
+    s.lineTo(x, y + r);
+    s.quadraticCurveTo(x, y, x + r, y);
+    return s;
+  }
+
+  // BMW M5 CS: oq sport sedan — silliq kuzov, karbon tom, buyrak panjara, sariq kunduzgi chiroqlar,
+  // L shaklidagi orqa chiroqlar, 4 ta quvur, qora Y-parrakli disklar, oltin rang tormoz kaliperlari
   function carBMW(color) {
     const g = new THREE.Group();
-    const paint = mat(color, { roughness: 0.18, metalness: 0.5 });
-    const black = mat('#0b0f17', { roughness: 0.4, metalness: 0.3 });
-    const gloss = mat('#05070b', { roughness: 0.12, metalness: 0.7 });
-    const carbon = mat('#15181e', { roughness: 0.22, metalness: 0.65 });
-    // Yumaloq qirrali yon profil
-    const soft = (points, width, material, bev = 1.4) => {
-      const shape = new THREE.Shape();
-      points.forEach(([z, y], i) => (i ? shape.lineTo(z, y) : shape.moveTo(z, y)));
-      shape.closePath();
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: width - bev * 2, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: 3, curveSegments: 4 });
-      geo.translate(0, 0, -(width - bev * 2) / 2);
-      geo.rotateY(-Math.PI / 2);
-      return mesh(geo, material);
+    const paint = mat(color, { roughness: 0.2, metalness: 0.35 });
+    const black = mat('#07090d', { roughness: 0.25, metalness: 0.4 });
+    const matte = mat('#0d1015', { roughness: 0.75 });
+    const carbon = mat('#1a1d23', { roughness: 0.3, metalness: 0.55 });
+    const glass = mat('#2d4057', { roughness: 0.05, metalness: 0.35 });
+    const chrome = mat('#cbd5e1', { roughness: 0.25, metalness: 0.6 });
+    const at = (arr, z, k) => {
+      if (z >= arr[0].z) return arr[0][k];
+      for (let i = 0; i < arr.length - 1; i += 1) {
+        const A = arr[i];
+        const B = arr[i + 1];
+        if (z <= A.z && z >= B.z) return A[k] + ((B[k] - A[k]) * (A.z - z)) / (A.z - B.z);
+      }
+      return arr[arr.length - 1][k];
     };
-    // Kuzov: uzun kapot, past burun, qisqa yukxona
-    g.add(soft([[37.2, 4.5], [38.4, 8.5], [37.6, 11.6], [35, 13.4], [24, 15], [14, 16.2],
-      [-24, 17.6], [-33, 17.8], [-35.6, 18.6], [-37.4, 15.5], [-38, 8], [-36.5, 4.5]], 34, paint, 1.8));
-    // Oynalar (qora ramka bilan) va karbon tom
-    g.add(soft([[14.5, 16], [8, 21.5], [3, 24.6], [-11, 25], [-18, 22.5], [-25.5, 17.5]], 29.5, gloss, 1.6));
-    g.add(soft([[3.4, 24.4], [-11.4, 24.8], [-11, 25.7], [3, 25.4]], 26, carbon, 0.6));
-    // B-ustun va oyna chiziqlari
+    // Detalni joyiga qo'yadi va yuzini (nx, ny, nz) tomonga buradi
+    const put = (o, x, y, z, nx = 0, ny = 0, nz = 1) => {
+      o.position.set(x, y, z);
+      o.lookAt(x + nx, y + ny, z + nz);
+      g.add(o);
+      return o;
+    };
+
+    // ---- Kuzov: past, uzun kapot, keng g'ildirak arkalari, qisqa yukxona "o'rdak dumi" bilan
+    const BODY = [
+      { z: 39.0, yb: 5.4, yt: 11.4, w: 12.8 },
+      { z: 38.6, yb: 4.6, yt: 12.9, w: 15.0 },
+      { z: 37.6, yb: 4.0, yt: 13.8, w: 16.3 },
+      { z: 35.4, yb: 3.8, yt: 14.8, w: 16.9 },
+      { z: 30, yb: 3.7, yt: 15.7, w: 17.2 },
+      { z: 24, yb: 3.9, yt: 16.4, w: 17.6 },
+      { z: 18, yb: 3.7, yt: 17.0, w: 17.2 },
+      { z: 14, yb: 3.6, yt: 17.4, w: 17.0 },
+      { z: 0, yb: 3.5, yt: 18.1, w: 16.9 },
+      { z: -14, yb: 3.5, yt: 18.6, w: 17.1 },
+      { z: -23, yb: 3.9, yt: 19.0, w: 17.7 },
+      { z: -29, yb: 4.0, yt: 19.2, w: 17.3 },
+      { z: -33.5, yb: 4.2, yt: 19.4, w: 16.9 },
+      { z: -36.4, yb: 4.5, yt: 19.8, w: 16.3 },
+      { z: -37.6, yb: 5.0, yt: 18.2, w: 15.7 },
+      { z: -38.5, yb: 5.8, yt: 15.6, w: 14.6 },
+    ];
+    const bodyHalf = ({ yb, yt, w }) => {
+      const h = yt - yb;
+      return [[0, yb], [w - 2, yb], [w - 0.5, yb + 0.7], [w, yb + 2.2], [w + 0.25, yb + h * 0.58],
+        [w - 0.3, yt - Math.min(2.6, h * 0.22)], [w - 1.6, yt - 0.7], [w - 4, yt - 0.1], [0, yt + 0.4]];
+    };
+    const mirror = (R) => [...R, ...R.slice(1, -1).reverse().map(([x, y]) => [-x, y])];
+    g.add(loft(BODY, (st) => mirror(bodyHalf(st)), [paint]));
+    const bodyAt = (z) => ({ yb: at(BODY, z, 'yb'), yt: at(BODY, z, 'yt'), w: at(BODY, z, 'w') });
+
+    // ---- Oynalar bloki: qora ramka, shisha, karbon tom
+    const GH = [
+      { z: 15.2, yb: 17.1, yt: 17.4, wb: 14.8, wt: 13.6 },
+      { z: 10, yb: 17.4, yt: 21.2, wb: 15.1, wt: 12.8 },
+      { z: 5.2, yb: 17.6, yt: 24.3, wb: 15.2, wt: 12.0 },
+      { z: 1.5, yb: 17.8, yt: 25.2, wb: 15.25, wt: 11.8 },
+      { z: -1.4, yb: 17.9, yt: 25.5, wb: 15.3, wt: 11.7 },
+      { z: -3, yb: 17.95, yt: 25.6, wb: 15.3, wt: 11.7 },
+      { z: -8, yb: 18.1, yt: 25.7, wb: 15.3, wt: 11.7 },
+      { z: -12.5, yb: 18.3, yt: 25.2, wb: 15.3, wt: 11.8 },
+      { z: -17, yb: 18.5, yt: 23.7, wb: 15.1, wt: 12.2 },
+      { z: -21.5, yb: 18.7, yt: 21.8, wb: 14.8, wt: 12.8 },
+      { z: -27.6, yb: 19.0, yt: 19.3, wb: 14.2, wt: 13.4 },
+    ];
+    const ghHalf = ({ yb, yt, wb, wt }) => {
+      const h = yt - yb;
+      return [[0, yb], [wb, yb], [wb - (wb - wt) * 0.5, yb + h * 0.55], [wt + 0.3, yt - Math.min(1.2, h * 0.3)], [wt - 1.4, yt - 0.1], [0, yt + 0.3]];
+    };
+    // j: 1,2,7,8 — yon; 3,6 — tom qirrasi; 4,5 — tom o'rtasi. i: oraliqlar (oldidan orqaga)
+    g.add(loft(GH, (st) => mirror(ghHalf(st)), [black, glass, carbon], (i, j) => {
+      if (j === 0 || j === 9) return 0;
+      if ([1, 2, 7, 8].includes(j)) return [1, 2, 3, 5, 6, 7].includes(i) ? 1 : 0;
+      if (i >= 2 && i <= 6) return 2;
+      return j === 4 || j === 5 ? 1 : 0;
+    }));
+    // "Akula suzgichi" antenna
+    const fin = slab([[0, 0], [3.2, 0], [2.6, 1.6]], 1, black);
+    fin.rotation.y = Math.PI / 2;
+    fin.position.set(0, 25.5, -9);
+    g.add(fin);
+
+    // ---- Old: buyrak panjara (qo'sh qovurg'ali)
+    const slat = mat('#2b3038', { roughness: 0.3, metalness: 0.5 });
     [-1, 1].forEach((s2) => {
-      g.add(box(0.4, 7, 1.4, black, s2 * 14.85, 20.5, -2.5));
-      g.add(box(0.4, 0.5, 38, mat('#1f2937', { roughness: 0.3 }), s2 * 15.2, 16.9, -5));
+      const k = new THREE.Group();
+      const outer = roundRect(6, 4, 1.1);
+      outer.holes.push(roundRect(5, 3, 0.7));
+      const fr = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.8, bevelEnabled: false }), black);
+      fr.position.z = -0.2;
+      const inner = new THREE.Mesh(new THREE.ShapeGeometry(roundRect(5.1, 3.1, 0.7)), matte);
+      inner.position.z = -0.1;
+      k.add(fr, inner);
+      for (let i = -1.5; i <= 1.5; i += 1) {
+        k.add(box(0.22, 3, 0.5, slat, i * 1.15 - 0.17, 0, 0.1), box(0.22, 3, 0.5, slat, i * 1.15 + 0.17, 0, 0.1));
+      }
+      put(k, s2 * 3.55, 10.9, 39.2, 0, 0.3, 1);
     });
-    // Kapotdagi ikki qovurg'a
+
+    // ---- Faralar: burchakli, ichida ikki "L" sariq kunduzgi chiroq (CS'ga xos)
     [-1, 1].forEach((s2) => {
-      const rib = box(1.6, 0.8, 20, paint, s2 * 6, 15, 25);
-      rib.rotation.x = 0.09;
-      g.add(rib);
+      const L = new THREE.Group();
+      const sx = (pts) => pts.map(([x, y]) => [x * s2, y]);
+      L.add(slab(sx([[-5, -1.3], [4.2, -1.7], [5.3, 0.5], [4.4, 1.6], [-4.6, 1.3], [-5.3, 0.1]]), 0.6, black));
+      [-2.2, 1.4].forEach((px) => {
+        L.add(box(1.8, 0.35, 0.3, glow('#fde047', 2.2), s2 * px, 0.85, 0.35));
+        L.add(box(0.35, 1.7, 0.3, glow('#fde047', 2.2), s2 * (px + 0.9), 0.1, 0.35));
+        L.add(cyl(0.5, 0.5, 0.3, glow('#e2e8f0', 1.1), s2 * (px - 0.2), -0.25, 0.4, 12).rotateX(Math.PI / 2));
+      });
+      put(L, s2 * 11.3, 11.7, 38.55, s2 * 0.3, 0.35, 1);
     });
-    // Old: katta buyrak panjara
+
+    // ---- Bamper: yon havo olgichlar, markaziy havo olgich, karbon lip, raqam
     [-1, 1].forEach((s2) => {
-      const x = s2 * 3.7;
-      const frame = new THREE.Group();
-      frame.add(box(6, 5.4, 1.2, mat('#2a2a2e', { metalness: 0.85, roughness: 0.25 }), 0, 0, 0));
-      frame.add(box(4.9, 4.3, 1.4, black, 0, 0, 0.2));
-      for (let i = -1; i <= 1; i++) frame.add(box(0.35, 4.2, 1.5, mat('#1f2937', { metalness: 0.6, roughness: 0.3 }), i * 1.2, 0, 0.25));
-      frame.position.set(x, 11, 38.3);
-      frame.rotation.x = -0.18;
-      g.add(frame);
+      put(slab([[-2.6, -1.7], [2.4, -1.7], [2.9, 0.4], [2.1, 1.9], [-2.9, 1.3]].map(([x, y]) => [x * s2, y]), 0.5, matte), s2 * 9.9, 7.2, 39.05, s2 * 0.2, 0, 1);
+      put(box(4.4, 0.35, 0.4, carbon, s2 * 0.1, 0, 0), s2 * 9.9, 7.1, 39.3, s2 * 0.2, 0, 1);
     });
-    // Faralar: burchakli, ichida ikkita "L" kunduzgi chiroq
+    put(slab([[-7.5, -0.9], [7.5, -0.9], [6.6, 0.9], [-6.6, 0.9]], 0.6, matte), 0, 5.6, 39.1);
+    g.add(loft([{ z: 39.8, w: 13 }, { z: 39.2, w: 15.4 }, { z: 37.5, w: 16.6 }, { z: 36.5, w: 16.8 }],
+      ({ w }) => [[0, 3.5], [w, 3.5], [w, 4.2], [0, 4.2], [-w, 4.2], [-w, 3.5]], [carbon]));
+    put(signPlane('01 A 777 AA', 7.8, 1.8, '#f8fafc', '#0f172a'), 0, 7.6, 39.2, 0, 0.15, 1);
+
+    // ---- Yon: karbon ostona, eshik chiziqlari, tutqichlar, havo teshigi, karbon ko'zgular
     [-1, 1].forEach((s2) => {
-      const head = new THREE.Group();
-      head.add(box(10.5, 3, 1, gloss, 0, 0, 0));
-      head.add(box(3.4, 1.8, 1.1, glow('#f8fafc', 1.4), s2 * -3, 0.1, 0.1), box(3.4, 1.8, 1.1, glow('#f8fafc', 1.4), s2 * 1, 0.1, 0.1));
-      head.add(box(8.5, 0.45, 1.2, glow('#fde68a', 1.6), s2 * -0.6, -1.2, 0.15));   // kunduzgi chiroq (CS sariq)
-      head.add(box(0.45, 1.8, 1.2, glow('#fde68a', 1.6), s2 * 3.8, -0.4, 0.15));
-      head.position.set(s2 * 12.4, 12.4, 36.5);
-      head.rotation.set(-0.25, s2 * 0.18, s2 * -0.1);
-      g.add(head);
-    });
-    // Pastki havo olgichlar va karbon lip
-    [-1, 1].forEach((s2) => {
-      const side = box(8, 4.6, 1.2, black, s2 * 11.5, 7, 37.6);
-      side.rotation.z = s2 * 0.12;
-      g.add(side, box(1.2, 3.6, 1.4, paint, s2 * 7.3, 7, 37.8));
-    });
-    g.add(box(12.4, 2.4, 1.2, black, 0, 7.6, 38.1));
-    g.add(box(35, 0.9, 4, carbon, 0, 4.1, 36.6));
-    const plateF = signPlane('01 A 777 AA', 9.6, 2.2, '#f8fafc', '#0f172a');
-    plateF.position.set(0, 5.4, 38.8);
-    g.add(plateF);
-    // Yon: qora ostona, eshik chiziqlari, tutqichlar, karbon ko'zgular, M havo teshigi
-    [-1, 1].forEach((s2) => {
-      const x = s2 * 17.05;
-      g.add(box(1, 2.6, 34, carbon, s2 * 16.9, 5.6, 0));
-      [10.5, -5.5, -20].forEach((z) => g.add(box(0.25, 10, 0.35, black, x, 11, z)));
-      [3, -13].forEach((z) => g.add(box(0.5, 0.7, 3.6, mat('#d1d5db', { metalness: 0.8, roughness: 0.3 }), x, 14.6, z)));
-      const gill = box(0.4, 1.5, 6, gloss, x, 12.6, 21);
-      gill.rotation.x = -0.25;
+      g.add(loft([{ z: 16.5, w: 17.1 }, { z: 15, w: 17.3 }, { z: -14, w: 17.4 }, { z: -15.5, w: 17.2 }], ({ w }) => {
+        const pts = [[w - 1.2, 3.2], [w + 0.1, 3.3], [w + 0.15, 5], [w - 1.2, 5]].map(([x, y]) => [x * s2, y]);
+        return s2 > 0 ? pts : pts.reverse();
+      }, [carbon]));
+      // Eshik chiziqlari: kesim bo'ylab ingichka chiziq
+      [14.2, -1.8, -15.6].forEach((z) => {
+        const pts = bodyHalf(bodyAt(z)).slice(2, 7);
+        for (let i = 0; i < pts.length - 1; i += 1) {
+          const [x1, y1] = pts[i];
+          const [x2, y2] = pts[i + 1];
+          const ln = box(0.12, Math.hypot(x2 - x1, y2 - y1), 0.22, black, s2 * ((x1 + x2) / 2 + 0.04), (y1 + y2) / 2, z);
+          ln.rotation.z = -s2 * Math.atan2(x2 - x1, y2 - y1);
+          g.add(ln);
+        }
+      });
+      // Tutqichlar
+      [2.5, -12.5].forEach((z) => {
+        const b = bodyAt(z);
+        g.add(box(0.45, 0.6, 3.2, chrome, s2 * (b.w - 0.05), b.yt - 2.4, z));
+      });
+      // Old qanotdagi havo teshigi (gill)
+      const gb = bodyAt(16.5);
+      const gill = new THREE.Group();
+      gill.add(box(0.3, 1.6, 4.6, black, 0, 0, 0), box(0.4, 0.3, 4.2, chrome, s2 * 0.1, 0, 0));
+      gill.position.set(s2 * (gb.w + 0.15), gb.yb + (gb.yt - gb.yb) * 0.62, 16.5);
       g.add(gill);
+      // Ko'zgular (M uslubidagi, karbon)
       const mir = new THREE.Group();
-      mir.add(box(4.2, 2.6, 2.6, carbon, s2 * 2, 0, 0), box(1.2, 0.8, 1.6, carbon, 0, -1, 0.5));
-      mir.position.set(s2 * 15.6, 18.6, 11.5);
+      mir.add(box(1.8, 1.2, 2.4, carbon, s2 * 0.6, 0, 0.4));
+      const cap = box(3.6, 2.2, 2, carbon, s2 * 2.4, 0.8, 0);
+      cap.rotation.y = s2 * 0.12;
+      mir.add(cap, box(3.1, 1.7, 0.2, glass, s2 * 2.4, 0.8, -1.02));
+      mir.position.set(s2 * 14.9, 17.9, 12.4);
       g.add(mir);
     });
-    // Orqa: L shaklidagi chiroqlar, karbon spoyler, diffuzor, 4 ta quvur
+
+    // ---- G'ildirak arkalari: qora "quduq" va bo'yalgan qirra
+    const WHEELS = [[-1, 24], [1, 24], [-1, -23], [1, -23]];
+    const R0 = 6.6;
+    const archGeo = new THREE.CircleGeometry(7.5, 28, -0.42, Math.PI + 0.84);
+    const lipGeo = new THREE.TorusGeometry(7.55, 0.32, 6, 28, Math.PI + 0.5);
+    WHEELS.forEach(([s2, z]) => {
+      const wz = at(BODY, z, 'w') + 0.32;
+      const well = new THREE.Mesh(archGeo, mat('#030407', { roughness: 1, side: THREE.DoubleSide }));
+      well.position.set(s2 * wz, R0, z);
+      well.rotation.y = Math.PI / 2;
+      const edge = new THREE.Mesh(lipGeo, paint);
+      edge.position.set(s2 * (wz - 0.15), R0, z);
+      edge.rotation.set(0, Math.PI / 2, -0.25);
+      g.add(well, edge);
+    });
+
+    // ---- Orqa: L shaklidagi chiroqlar, karbon spoyler, diffuzor, 4 ta quvur, raqam
     [-1, 1].forEach((s2) => {
-      const tl = new THREE.Group();
-      tl.add(box(11, 3.4, 1, mat('#3f0a0a', { roughness: 0.2, metalness: 0.4 }), 0, 0, 0));
-      tl.add(box(9.4, 0.7, 1.1, glow('#ef4444', 1.6), s2 * -0.4, 0.9, -0.1));
-      tl.add(box(0.7, 2.8, 1.1, glow('#ef4444', 1.6), s2 * 4.6, -0.1, -0.1));
-      tl.add(box(7, 0.4, 1.1, glow('#f87171', 0.9), s2 * -1, -0.6, -0.1));
-      tl.position.set(s2 * 11.8, 15.4, -37.6);
-      tl.rotation.y = s2 * -0.12;
-      g.add(tl);
-      [6.2, 10.2].forEach((px) => {
-        const pipe = cyl(1.55, 1.55, 3.2, mat('#6b7280', { metalness: 0.95, roughness: 0.25 }), s2 * px, 5.4, -38, 14);
+      const T = new THREE.Group();
+      const sx = (pts) => pts.map(([x, y]) => [x * s2, y]);
+      T.add(slab(sx([[-5.6, -0.4], [3.6, -1.5], [5, -0.5], [4.7, 1.4], [-5.7, 0.9]]), 0.6, mat('#4a0a0e', { roughness: 0.1, metalness: 0.3 })));
+      T.add(box(9, 0.45, 0.3, glow('#ff2d2d', 2), s2 * -0.8, 0.55, 0.35));
+      T.add(box(0.45, 2.2, 0.3, glow('#ff2d2d', 2), s2 * 4.1, -0.1, 0.35));
+      T.add(box(3, 0.35, 0.3, glow('#ff2d2d', 2), s2 * 2.6, -0.95, 0.35));
+      T.add(box(4, 0.3, 0.3, glow('#fecaca', 0.9), s2 * -2.6, -0.4, 0.35));
+      put(T, s2 * 10.6, 16.6, -38.0, s2 * 0.32, 0.5, -1);
+      put(box(2.6, 0.5, 0.3, glow('#b91c1c', 0.6), 0, 0, 0), s2 * 13, 8.4, -38.55, s2 * 0.4, 0, -1);
+      [6.2, 9.6].forEach((px) => {
+        const pipe = cyl(1.35, 1.35, 2.6, mat('#4b5563', { metalness: 0.7, roughness: 0.25 }), s2 * px, 5.7, -39.1, 18);
         pipe.rotation.x = Math.PI / 2;
-        g.add(pipe, cyl(1.05, 1.05, 0.4, mat('#020617'), s2 * px, 5.4, -39.6, 12).rotateX(Math.PI / 2));
+        const hole = cyl(1.0, 1.0, 0.3, mat('#020305'), s2 * px, 5.7, -40.35, 14);
+        hole.rotation.x = Math.PI / 2;
+        g.add(pipe, hole);
       });
     });
-    g.add(soft([[-31, 17.6], [-35.8, 18.6], [-36.4, 20], [-33, 19]], 30, carbon, 0.5));   // yukxona spoyleri
-    g.add(box(22, 3.4, 2.4, carbon, 0, 4.8, -37.6));                                         // diffuzor
-    for (let i = -2; i <= 2; i++) g.add(box(0.5, 3, 3, carbon, i * 2.6, 4.8, -38.4));
-    const plate = signPlane('01 A 777 AA', 9.6, 2.2, '#f8fafc', '#0f172a');
-    plate.position.set(0, 10.6, -38.1);
-    plate.rotation.y = Math.PI;
-    const badge = signPlane('M5 CS', 5, 1.4, '#05070b', '#e5e7eb');
-    badge.position.set(9.5, 12.8, -38.0);
-    badge.rotation.y = Math.PI;
-    g.add(plate, badge);
-    // G'ildirak ostidagi qora arka (g'ildirak ichkariroq ko'rinadi)
-    const arch = new THREE.CircleGeometry(8.6, 24);
-    [[-1, 24], [1, 24], [-1, -23], [1, -23]].forEach(([s2, z]) => {
-      const m2 = new THREE.Mesh(arch, mat('#05070b', { roughness: 1 }));
-      m2.position.set(s2 * 17.1, 7.4, z);
-      m2.rotation.y = s2 * Math.PI / 2;
-      g.add(m2);
-    });
-    g.userData = { ...addWheels(g, [[-16.4, 24], [16.4, 24], [-16.4, -23], [16.4, -23]], 7.4, 5.6), roof: 26 };
-    // Qora ko'p parrakli disklar, oltin rang tormoz kaliperlari
-    const rimMat = mat('#111318', { metalness: 0.8, roughness: 0.3 });
-    const spokeMat = mat('#1f2329', { metalness: 0.85, roughness: 0.25 });
-    g.userData.wheels.forEach((spin, i) => {
-      const s2 = g.userData.pods[i].position.x < 0 ? -1 : 1;
-      spin.traverse((o) => { if (o.isMesh && o.userData.rim) o.material = rimMat; });
-      for (let k = 0; k < 10; k++) {
-        const sp = box(0.5, 5.2, 0.6, spokeMat, s2 * 3.05, 0, 0);
-        sp.geometry.translate(0, 2.6, 0);
-        sp.rotation.x = (k / 10) * Math.PI * 2 + (k % 2 ? 0.12 : -0.12);
-        spin.add(sp);
+    // Yukxona qopqog'idagi karbon spoyler
+    g.add(loft([{ z: -35.4, h: 0 }, { z: -36.6, h: 0.7 }, { z: -37.2, h: 0.5 }],
+      ({ h }) => [[0, 19.8], [12.2, 19.4], [12.2, 19.5 + h * 0.6], [0, 20 + h * 0.6], [-12.2, 19.5 + h * 0.6], [-12.2, 19.4]], [carbon]));
+    // Diffuzor (qovurg'alari bilan)
+    g.add(loft([{ z: -37.4, w: 15 }, { z: -38.7, w: 14.4 }],
+      ({ w }) => [[0, 3.6], [w, 4.4], [w, 7.6], [0, 7.6], [-w, 7.6], [-w, 4.4]], [carbon]));
+    for (let i = -1; i <= 1; i += 1) g.add(box(0.35, 1.8, 1.2, carbon, i * 2.4, 5.2, -39));
+    put(signPlane('01 A 777 AA', 8.6, 2, '#f8fafc', '#0f172a'), 0, 10.8, -38.6, 0, 0, -1);
+    put(signPlane('M5 CS', 3.6, 1, color, '#111827'), -8.6, 13.6, -38.56, 0, 0, -1);
+
+    // ---- G'ildiraklar: rezina, qora Y-parrakli disk, tormoz diski, oltin kaliper
+    const TW = 5.4;
+    const tireGeo = new THREE.LatheGeometry([[4.5, -2.5], [5.4, -2.75], [6.2, -2.65], [6.6, -2.1], [6.6, 2.1], [6.2, 2.65], [5.4, 2.75], [4.5, 2.5]]
+      .map(([r, y]) => new THREE.Vector2(r, y)), 32);
+    tireGeo.rotateZ(Math.PI / 2);
+    const tireMat = mat('#15171b', { roughness: 0.92, side: THREE.DoubleSide });
+    const barrelGeo = new THREE.CylinderGeometry(4.5, 4.5, TW - 0.6, 28, 1, true);
+    barrelGeo.rotateZ(Math.PI / 2);
+    const lipRing = new THREE.TorusGeometry(4.5, 0.28, 8, 32);
+    lipRing.rotateY(Math.PI / 2);
+    const backGeo = new THREE.CircleGeometry(4.5, 20);
+    backGeo.rotateY(Math.PI / 2);
+    const capGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.7, 10);
+    capGeo.rotateZ(Math.PI / 2);
+    const rimMat = mat('#30343c', { metalness: 0.6, roughness: 0.32 });
+    const inside = mat('#050608', { roughness: 0.7, side: THREE.DoubleSide });
+    const wheels = [];
+    const pods = [];
+    WHEELS.forEach(([s2, z]) => {
+      const pod = new THREE.Group();
+      pod.position.set(s2 * 15.6, R0, z);
+      const spin = new THREE.Group();
+      const face = s2 * (TW / 2 - 0.25);
+      spin.add(mesh(tireGeo, tireMat), mesh(barrelGeo, inside, 0, 0, 0, false), mesh(backGeo, inside, -s2 * 0.6, 0, 0, false));
+      const disc = cyl(3.7, 3.7, 0.35, mat('#6b7280', { metalness: 0.8, roughness: 0.45 }), s2 * 0.9, 0, 0, 24);
+      disc.rotation.z = Math.PI / 2;
+      spin.add(disc);
+      const rimParts = [mesh(lipRing, rimMat, face, 0, 0, false)];
+      for (let k = 0; k < 5; k += 1) {
+        const a = (k / 5) * Math.PI * 2;
+        const stem = box(0.55, 1.6, 1.15, rimMat, face, 0, 0);
+        stem.geometry.translate(0, 1.95, 0);
+        stem.rotation.x = a;
+        rimParts.push(stem);
+        [-0.2, 0.2].forEach((da) => {
+          const br = box(0.5, 2.1, 0.62, rimMat, face, 0, 0);
+          br.geometry.translate(0, 3.45, 0);
+          br.rotation.x = a + da;
+          rimParts.push(br);
+        });
       }
-      spin.add(cyl(1.1, 1.1, 0.6, mat('#d1d5db', { metalness: 0.9, roughness: 0.2 }), s2 * 3.2, 0, 0, 10).rotateZ(Math.PI / 2));
-      g.userData.pods[i].add(box(0.3, 2.6, 3.4, mat('#c9a227', { metalness: 0.6, roughness: 0.35 }), s2 * 2.9, 2.6, 0));
+      const hub = cyl(1.3, 1.3, 0.6, rimMat, face, 0, 0, 16);
+      hub.rotation.z = Math.PI / 2;
+      rimParts.push(hub);
+      rimParts.forEach((o) => { o.userData.rim = true; spin.add(o); }); // tyuning: disk rangi
+      spin.add(mesh(capGeo, chrome, face + s2 * 0.1, 0, 0, false));
+      pod.add(spin);
+      const cal = box(0.7, 2.6, 3, mat('#c9a227', { metalness: 0.55, roughness: 0.35 }), s2 * 1.35, 2.3, -1.9);
+      cal.rotation.x = -0.6;
+      pod.add(cal);
+      g.add(pod);
+      wheels.push(spin);
+      pods.push(pod);
     });
+    g.userData = { wheels, pods, r: R0, roof: 27 };
     return g;
   }
 
@@ -2678,6 +2877,17 @@ import * as THREE from 'three';
       wantZ = dz * speed;
       me.dir = Math.atan2(dz, dx);
     }
+    if (car && car.speed > 2 && me.h < 5) {
+      // Tez mashina: joyidan sekin qo'zg'aladi, asta-sekin tezlashadi; gaz qo'yib yuborilsa — sekinlashib to'xtaydi
+      const top = Math.hypot(wantX, wantZ);
+      const cur = me.cs || 0;
+      const full = walkSpeed * car.speed * tuneSpeed(me.car);
+      const up = (full / (2 + car.speed * 0.3)) * (cur < full * 0.3 ? 0.7 : 1);
+      const lim = top > cur ? Math.min(top, cur + up * dt) : Math.max(top, cur - (full / 1.6) * dt);
+      const d = top > 0 ? [wantX / top, wantZ / top] : [Math.cos(me.dir), Math.sin(me.dir)];
+      wantX = d[0] * lim;
+      wantZ = d[1] * lim;
+    }
     // Yomg'ir/qorda yo'l sirpanchiq: mashina doim biroz sirpanadi, drift esa ancha oson
     const grip = roadGrip();
     if (!car && me.h < 5 && inRink()) {
@@ -2689,17 +2899,6 @@ import * as THREE from 'three';
       const k = Math.min(1, dt * (drifting() ? grip.drift : grip.base));
       me.vx += (wantX - me.vx) * k;
       me.vz += (wantZ - me.vz) * k;
-    } else if (car && car.speed > 2) {
-      // Tez mashina: joyidan sekin qo'zg'aladi, asta-sekin tezlashadi
-      const top = Math.hypot(wantX, wantZ);
-      const cur = me.cs || 0;
-      const full = walkSpeed * car.speed * tuneSpeed(me.car);
-      const up = full / (2 + car.speed * 0.4);
-      const down = full / 1.6;
-      me.cs = top > cur ? Math.min(top, cur + up * dt * (cur < full * 0.3 ? 0.7 : 1)) : Math.max(top, cur - down * dt);
-      const d = top > 0 ? [wantX / top, wantZ / top] : [Math.cos(me.dir), Math.sin(me.dir)];
-      me.vx = d[0] * me.cs;
-      me.vz = d[1] * me.cs;
     } else {
       me.vx = wantX;
       me.vz = wantZ;
