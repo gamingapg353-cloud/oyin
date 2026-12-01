@@ -647,24 +647,61 @@ import * as THREE from 'three';
     return { wheels, pods, r };
   }
 
+  // BMW M5: oq sport sedan — qora tom, buyrak panjara, L shaklidagi orqa chiroqlar, 4 ta quvur, qora disklar
   function carBMW(color) {
     const g = new THREE.Group();
-    const paint = mat(color, { roughness: 0.3, metalness: 0.5 });
-    g.add(profile([[34, 6], [34, 13], [16, 16], [-24, 17], [-34, 16], [-34, 6]], 32, paint));
-    g.add(profile([[16, 16], [6, 25], [-12, 25], [-24, 17]], 28, DARK_GLASS()));
-    g.add(box(27, 1.2, 17, paint, 0, 25.3, -3));
-    [-1, 1].forEach((s) => {
-      g.add(box(5.8, 5.4, 0.6, CHROME(), s * 3.4, 11, 34.1), box(5, 4.6, 1, mat('#0f172a'), s * 3.4, 11, 34.3)); // panjara
-      g.add(box(8, 2.4, 1, glow('#e0f2fe', 0.9), s * 11, 12.4, 34.3));     // faralar
-      g.add(box(9, 2.6, 1, glow('#ef4444', 0.6), s * 10.5, 13.5, -34.3));  // orqa chiroqlar
-      g.add(box(3, 2, 3, paint, s * 16.5, 17.5, 10));                      // oynalar
-      [6, 9].forEach((x) => {
-        const pipe = cyl(1.2, 1.2, 2, CHROME(), s * x, 7, -34.6, 10);
+    const paint = mat(color, { roughness: 0.22, metalness: 0.55 });
+    const black = mat('#0b0f17', { roughness: 0.35, metalness: 0.4 });
+    const carbon = mat('#111318', { roughness: 0.25, metalness: 0.6 });
+    // Kuzov: past va uzun, old qismi pastga egilgan
+    g.add(profile([[36, 5.5], [36, 11], [33, 13.5], [26, 15], [13, 16.5], [-25, 17.6], [-33, 17], [-36, 15], [-36, 5.5]], 33, paint));
+    g.add(profile([[13, 16.5], [4, 24.6], [-13, 25], [-25, 17.6]], 29, DARK_GLASS()));
+    g.add(box(25, 1.2, 15, carbon, 0, 25.4, -4));                       // qora tom (karbon)
+    g.add(box(33.4, 2.6, 66, black, 0, 5.6, 0));                         // pastki qora yubka
+    // Old: buyrak panjara, burchakli faralar, katta havo olgich
+    [-1, 1].forEach((s2) => {
+      g.add(box(6.6, 5.4, 0.8, CHROME(), s2 * 3.6, 11.2, 36.1), box(5.6, 4.4, 1, black, s2 * 3.6, 11.2, 36.4));
+      const lamp = box(9.5, 2.2, 1, glow('#f0f9ff', 1.1), s2 * 11.5, 12.6, 35.6);
+      lamp.rotation.z = s2 * -0.12;
+      g.add(lamp, box(7, 0.6, 1, glow('#93c5fd', 1.4), s2 * 11.5, 11.2, 35.8));   // kunduzgi chiroq chizig'i
+      g.add(box(7, 3.6, 1, black, s2 * 11, 7.4, 36.2));                            // yon havo olgichlar
+    });
+    g.add(box(14, 3.6, 1, black, 0, 7, 36.4), box(34, 1, 4, carbon, 0, 4.2, 35));  // markaziy havo olgich va lip
+    // Yon: eshik chiziqlari, tutqichlar, havo teshigi, oynalar
+    [-1, 1].forEach((s2) => {
+      const x = s2 * 16.6;
+      [9, -9].forEach((z) => g.add(box(0.3, 9, 0.4, black, x, 12, z)));
+      [3, -14].forEach((z) => g.add(box(0.6, 0.8, 3.4, CHROME(), x, 15, z)));
+      const gill = box(0.5, 1.2, 6, black, x, 13, 22);
+      gill.rotation.x = -0.35;
+      g.add(gill, box(3.4, 2.2, 3, black, s2 * 16.6, 18.2, 11));                // ko'zgular
+    });
+    // Orqa: L shaklidagi chiroqlar, sariq chiziq, spoyler, diffuzor, 4 ta quvur, raqam
+    [-1, 1].forEach((s2) => {
+      g.add(box(10, 2.6, 1, glow('#ef4444', 1.1), s2 * 11, 14.2, -36.2));
+      g.add(box(2.6, 4.4, 1, glow('#ef4444', 1.1), s2 * 15.2, 12.4, -36.2));
+      g.add(box(8, 0.5, 1, glow('#facc15', 1.2), s2 * 11, 12.6, -36.4));
+      [5.5, 9].forEach((px) => {
+        const pipe = cyl(1.5, 1.5, 3, mat('#4b5563', { metalness: 0.9, roughness: 0.3 }), s2 * px, 5.8, -36.6, 12);
         pipe.rotation.x = Math.PI / 2;
-        g.add(pipe);
+        g.add(pipe, box(2.2, 2.2, 0.4, mat('#020617'), s2 * px, 5.8, -38.1));
       });
     });
-    g.userData = { ...addWheels(g, [[-16, 21], [16, 21], [-16, -21], [16, -21]], 6.5, 5), roof: 26 };
+    g.add(box(30, 1, 3, carbon, 0, 17.9, -34.6));                       // qopqoqdagi spoyler
+    g.add(box(24, 3, 2, black, 0, 4.6, -36.4));                          // diffuzor
+    const plate = signPlane('01 A 777 AA', 10, 2.4, '#f8fafc', '#0f172a');
+    plate.position.set(0, 10.4, -36.8);
+    plate.rotation.y = Math.PI;
+    const plate2 = signPlane('01 A 777 AA', 10, 2.4, '#f8fafc', '#0f172a');
+    plate2.position.set(0, 8.2, 37);
+    const badge = signPlane('M5', 4, 1.6, '#0b0f17', '#93c5fd');
+    badge.position.set(8, 15.6, -36.5);
+    badge.rotation.y = Math.PI;
+    g.add(plate, plate2, badge);
+    g.userData = { ...addWheels(g, [[-16.2, 23], [16.2, 23], [-16.2, -22], [16.2, -22]], 7, 5.4), roof: 26 };
+    // Qora ko'p parrakli disklar va tormoz disklari
+    const rimMat = mat('#1f2937', { metalness: 0.7, roughness: 0.3 });
+    g.traverse((o) => { if (o.isMesh && o.userData.rim) o.material = rimMat; });
     return g;
   }
 
@@ -2461,6 +2498,33 @@ import * as THREE from 'three';
     return Math.min(world.fly_height, Math.max(car.cruise || world.fly_cruise, top + 40));
   }
 
+
+  // Spidometr: mashinada ekran tepasida tezlik (km/soat)
+  const speedo = { el: null, num: null, bar: null, shown: '' };
+  function stepSpeedo() {
+    if (!speedo.el) {
+      speedo.el = el('div', 'speedo');
+      speedo.num = el('strong', 'speedo__num', '0');
+      speedo.bar = el('i', 'speedo__bar');
+      const track = el('span', 'speedo__track');
+      track.append(speedo.bar);
+      speedo.el.append(speedo.num, el('small', 'speedo__unit', 'km/soat'), track);
+      speedo.el.hidden = true;
+      document.body.append(speedo.el);
+    }
+    const car = me && me.car && !me.seat ? carInfo() : null;
+    if (!car) { if (!speedo.el.hidden) speedo.el.hidden = true; return; }
+    speedo.el.hidden = false;
+    const kmh = Math.round(Math.hypot(me.vx || 0, me.vz || 0) * 0.15);
+    const text = String(kmh);
+    if (speedo.shown !== text) {
+      speedo.shown = text;
+      speedo.num.textContent = text;
+      speedo.bar.style.width = `${Math.min(100, kmh / 3.5)}%`;
+      speedo.el.classList.toggle('is-fast', kmh > 200);
+    }
+  }
+
   function step(dt) {
     if (me.seat) {
       // Do'stning mashinasida: haydovchi bilan birga yuramiz, o'zimiz ko'rinmaymiz
@@ -2565,6 +2629,7 @@ import * as THREE from 'three';
       me.moving = true;
     }
     driftFx(dt, car);
+    stepSpeedo();
     arenaTick(dt);
     factorySmoke(dt);
     northTick(dt);

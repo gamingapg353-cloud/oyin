@@ -3293,3 +3293,69 @@ button.hud-online {
   gap: 10px;
   margin: 6px 0;
 }
+
+
+// Spidometr
+.speedo {
+  position: absolute;
+  top: 74px;
+  left: 50%;
+  z-index: 11;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 6px;
+  min-width: 150px;
+  padding: 6px 18px 10px;
+  border: 1px solid var(--glass-line, rgba(255, 255, 255, 0.1));
+  border-radius: 18px;
+  background: var(--glass-bg, rgba(15, 23, 42, 0.65));
+  backdrop-filter: blur(16px);
+  color: #ffffff;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.6);
+
+  &__num {
+    justify-self: end;
+    font-size: 30px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  &__unit {
+    justify-self: start;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  &__track {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    height: 5px;
+    margin-top: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+  }
+
+  &__bar {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #22c55e, #facc15, #ef4444);
+    transition: width 0.15s linear;
+  }
+
+  &.is-fast .speedo__num {
+    color: #fca5a5;
+    text-shadow: 0 0 12px rgba(239, 68, 68, 0.8);
+  }
+
+  @media (max-width: 560px) {
+    top: 124px;
+  }
+}
