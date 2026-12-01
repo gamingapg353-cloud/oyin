@@ -3,13 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kirish — O'yin</title>
+  <title>{{ site_name }} — o'quvchilar uchun 3D o'yin va dasturlash platformasi</title>
+  <meta name="description" content="{{ site_description }}">
+  <link rel="canonical" href="{{ site_url }}/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:title" content="{{ site_name }} — 3D o'yin va dasturlash platformasi">
+  <meta property="og:description" content="{{ site_description }}">
+  <meta property="og:url" content="{{ site_url }}/">
+  <meta property="og:image" content="{{ site_url }}/static/icons/icon-512.png">
+  {% if google_verify %}<meta name="google-site-verification" content="{{ google_verify }}">{% endif %}
+  <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": site_name, "alternateName": "Oyin", "url": site_url ~ "/", "description": site_description}|tojson }}</script>
   <script>try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{{ asset('css/main.css') }}">
-  <link rel="icon" href="{{ asset('favicon.svg') }}">
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <link rel="icon" href="/static/icons/icon-192.png" type="image/png" sizes="192x192">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="{{ asset('icons/apple-180.png') }}">
   <meta name="theme-color" content="#0a1020">

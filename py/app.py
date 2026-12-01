@@ -143,7 +143,46 @@ def user_total(user_id: int) -> int:
 def login_page():
     if current_user():
         return redirect(url_for("panel"))
-    return render_template("index.html")
+    return render_template("index.html", site_name=config.SITE_NAME, site_description=config.SITE_DESCRIPTION,
+                           site_url=_site_root(), google_verify=config.GOOGLE_SITE_VERIFICATION)
+
+
+# --------------------------------------------------------------------------- #
+#  Qidiruv tizimlari (Google): robots.txt, sitemap.xml, favicon
+# --------------------------------------------------------------------------- #
+def _site_root() -> str:
+    """Saytning to'liq manzili. PythonAnywhere da sayt faqat https orqali ochiladi."""
+    root = request.url_root.rstrip("/")
+    if not request.host.startswith(("localhost", "127.0.0.1")):
+        root = root.replace("http://", "https://", 1)
+    return root
+
+
+@app.get("/robots.txt")
+def robots_txt():
+    root = _site_root()
+    lines = ["User-agent: *", "Allow: /$", "Disallow: /api/", "Disallow: /panel", "Disallow: /game", "",
+             f"Sitemap: {root}/sitemap.xml"]
+    return app.response_class("\n".join(lines) + "\n", mimetype="text/plain")
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    root = _site_root()
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+             f"  <url><loc>{root}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>", "</urlset>"]
+    return app.response_class("\n".join(lines) + "\n", mimetype="application/xml")
+
+
+@app.get(f"/{config.GOOGLE_VERIFY_FILE}")
+def google_verify_file():
+    # Google Search Console shu faylni ochib, sayt egasi ekanligingizni tekshiradi — o'chirmang
+    return app.response_class(f"google-site-verification: {config.GOOGLE_VERIFY_FILE}", mimetype="text/html")
+
+
+@app.get("/favicon.ico")
+def favicon_ico():
+    return app.send_static_file("icons/icon-192.png")
 
 
 @app.get("/panel")

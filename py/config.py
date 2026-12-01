@@ -38,6 +38,13 @@ PORT = 5000
 # API kalit .env faylidan olinadi:  GEMINI_API_KEY=...
 # Kalit bo'lmasa ham sayt ishlaydi — topshiriqlarni owner o'zi baholaydi.
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+# Google Search Console tasdiqlash kodi (meta teg "content" qiymati) — maxfiy emas, hamma ko'radi
+GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "")
+# Google Search Console: "HTML-fayl" usuli bilan tasdiqlash fayli nomi (maxfiy emas)
+GOOGLE_VERIFY_FILE = "googlea2132fe7a0fe357d.html"
+SITE_NAME = "O'yin"
+SITE_DESCRIPTION = ("O'yin — o'quvchilar uchun 3D o'yin va dasturlash platformasi: do'stlar bilan shahar o'yini, "
+                    "uy vazifalari, testlar, reyting, Telegram chat va kod muharriri.")
 
 AI_MODEL = "gemini-3.8-flash"
 # Asosiy model band (503) yoki topilmasa — navbat bilan shular sinaladi
