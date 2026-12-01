@@ -432,6 +432,8 @@ def init_db() -> None:
         messenger.upgrade(db)
         import game_biz
         db.executescript(game_biz.SCHEMA)
+        import game_world2
+        db.executescript(game_world2.SCHEMA)
         # Eski bazada yangi ustunlar bo'lmasa — qo'shamiz
         columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
         if "score" not in columns:
@@ -509,7 +511,7 @@ def init_db() -> None:
         # Eski mashinalar (Jajji, Shamol, Chaqmoq, Bo'ron) -> yangilari (BMW, Mercedes, Lamborghini)
         old_cars = {"jajji": "bmw", "shamol": "mercedes", "chaqmoq": "lambo", "boron": "lambo"}
         known = {"bmw", "mercedes", "lambo", "tesla", "jiguli", "damas", "range", "porsche", "bugatti", "plane", "bus", "bike", "skate",
-                 "carpet", "horse", "heli", "cyber", "ferrari", "mclaren", "rolls", "koenig",
+                 "carpet", "horse", "heli", "camel", "kitcar", "cyber", "ferrari", "mclaren", "rolls", "koenig",
                  "maybach", "phantom", "revuelto", "pagani", "bolide", "kamaz"}
         for key, cars_json in db.execute("SELECT player_key, cars FROM game_players").fetchall():
             cars = json.loads(cars_json or "[]")

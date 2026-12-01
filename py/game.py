@@ -918,7 +918,7 @@ def api_sync():
                       "car": car, "t": now, "name": user["name"], "avatar": user["avatar"],
                       "looks": looks, "clan": clan, "pose": pose,
                       "drift": bool(data.get("drift")) and bool(car),
-                      "tune": {k: v for k, v in tuning.get(car, {}).items() if k in ("color", "neon", "rims", "tint")} if car else None}
+                      "tune": {k: v for k, v in tuning.get(car, {}).items() if k in ("color", "neon", "rims", "tint", "kit", "finish", "underglow", "exhaust")} if car else None}
         passengers, players, ride = _passenger_list(), _others(key, now), _ride_json(key)
         gifts = _gifts.pop(key, [])
         chat_since, voice_since = _int(data.get("chat_since")), _int(data.get("voice_since"))
@@ -1601,7 +1601,7 @@ def api_upgrade(plot_id: int):
 def api_buy_car(car_id: str):
     key = player_key(current_user())
     car = CARS_BY_ID.get(car_id)
-    if car is None:
+    if car is None or car.get("hidden"):   # "hidden" — sotilmaydi (masalan, ustaxonada yig'iladigan mashina)
         return jsonify(error="Bunday mashina yo'q"), 404
     now = time.time()
     with _lock:

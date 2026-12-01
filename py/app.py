@@ -34,6 +34,7 @@ import game_plus
 import game_more
 import messenger
 import game_biz
+import game_world2
 import learn
 import portal
 import tts
@@ -84,6 +85,7 @@ app.register_blueprint(game.bp)
 app.register_blueprint(game_more.bp)
 app.register_blueprint(messenger.bp)
 app.register_blueprint(game_biz.bp)
+app.register_blueprint(game_world2.bp)
 app.register_blueprint(game_social.bp)
 app.register_blueprint(game_fun.bp)
 app.register_blueprint(classroom.bp)

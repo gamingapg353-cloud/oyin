@@ -918,6 +918,21 @@ import * as THREE from 'three';
         else if (tune.tint && (o.material === glassA || o.material === glassB)) o.material = mat('#020617', { roughness: 0.05, metalness: 0.7 });
       });
     }
+    if (tune && tune.finish) {
+      const paint = new THREE.Color((tune && tune.color) || info.color).getHexString();
+      const chrome = mat((tune && tune.color) || info.color, { roughness: 0.05, metalness: 1 });
+      car.traverse((o) => { if (o.isMesh && o.material && o.material.color && !o.material.emissiveIntensity && o.material.color.getHexString() === paint) o.material = chrome; });
+    }
+    if (tune && tune.kit) {
+      [-1, 1].forEach((s2) => car.add(box(3, 4, 70, mat('#111827', { roughness: 0.4 }), s2 * 21, 5, 0)));
+      car.add(box(44, 4, 4, mat('#111827'), 0, 5, 46), box(40, 3, 10, mat('#111827'), 0, 30, -46));
+    }
+    if (tune && tune.underglow) {
+      const ug = new THREE.Mesh(new THREE.PlaneGeometry(90, 130), new THREE.MeshBasicMaterial({ color: tune.neon || '#22d3ee', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+      ug.rotation.x = -Math.PI / 2;
+      ug.position.y = 1.2;
+      car.add(ug);
+    }
     return car;
   }
 
@@ -1105,6 +1120,7 @@ import * as THREE from 'three';
     if (rig.emoteSprite) rig.emoteSprite.position.y = rig.label.position.y + 34;
     updateBoat(rig, p);
     updatePet(rig, p, dt);
+    w2RigFx(rig, p);
   }
 
   function removeRig(rig) {
@@ -2578,7 +2594,7 @@ import * as THREE from 'three';
         me.h = Math.min(floor, me.h + 420 * dt);
         me.vh = 0;
       } else {
-        me.vh -= GRAVITY * dt;
+        me.vh -= GRAVITY * gravK() * dt;
         me.h = Math.max(floor, me.h + me.vh * dt);
         if (me.h === floor) me.vh = 0;
       }
@@ -2591,14 +2607,14 @@ import * as THREE from 'three';
         me.vh = 0;
         toast("Tomdan sakradingiz — parashyut ochildi! 🪂", 'success');
       } else {
-        me.vh -= GRAVITY * dt;
+        me.vh -= GRAVITY * gravK() * dt;
         me.h = Math.max(floor, me.h + me.vh * dt);
         if (me.h === floor) me.vh = 0;
         if (!floor && me.h === 0) me.roofT = null;
       }
     } else if (me.h > 0 || me.vh > 0) {
       // Sakrash: tepaga tezlik, keyin tortishish pastga tushiradi
-      me.vh -= GRAVITY * dt;
+      me.vh -= GRAVITY * gravK() * dt;
       me.h = Math.max(0, me.h + me.vh * dt);
       if (me.h === 0) me.vh = 0;
     }
@@ -3319,7 +3335,7 @@ import * as THREE from 'three';
       body.append(box2);
     }
     const list = el('div', 'car-list');
-    catalog.cars.forEach((car) => {
+    catalog.cars.filter((c) => !c.hidden || economy.cars.includes(c.id)).forEach((car) => {
       const owned = economy.cars.includes(car.id);
       const row = el('div', owned ? 'car-row is-owned' : 'car-row');
       const swatch = el('span', 'car-row__swatch');
@@ -4031,6 +4047,8 @@ import * as THREE from 'three';
       toggleMap();
     } else if (e.code === 'KeyG' || ch === 'g' || ch === 'п') {
       toggleDance();
+    } else if (e.code === 'KeyN' || ch === 'n' || ch === 'т') {
+      nitro();
     } else if (e.code === 'KeyP' || ch === 'p' || ch === 'з') {
       jumpParachute();
     } else if (e.code === 'KeyT' || ch === 't' || ch === 'е') {
@@ -4949,7 +4967,10 @@ import * as THREE from 'three';
   let myTuning = {};
   const tuneOf = (id) => (id && myTuning[id] && (myTuning[id].color || myTuning[id].neon)
     ? { color: myTuning[id].color || null, neon: myTuning[id].neon || null } : null);
-  const tuneSpeed = (id) => 1 + 0.08 * Math.min(3, (id && myTuning[id] && myTuning[id].speed) || 0);
+  const tuneSpeed = (id) => {
+    const t = (id && myTuning[id]) || {};
+    return (1 + 0.08 * Math.min(3, t.speed || 0)) * (1 + 0.06 * Math.min(3, t.turbo || 0)) * (t.nitro && typeof w2 !== 'undefined' && performance.now() < w2.nitroUntil ? 1.5 : 1);
+  };
 
   async function loadTuning() {
     try {
@@ -5619,7 +5640,7 @@ import * as THREE from 'three';
 
   function stepWeather(dt, now) {
     if (!rainView) return;
-    const want = weatherAt(Date.now());
+    const want = plus.wforce && plus.wforce.until * 1000 > Date.now() ? plus.wforce.kind : weatherAt(Date.now());
     // Almashish: avval eskisi to'xtaydi, keyin yangisi asta boshlanadi
     if (want !== weather.kind) {
       weather.level = Math.max(0, weather.level - dt / 6);
@@ -8864,6 +8885,7 @@ import * as THREE from 'three';
     }
     if (C.factory) buildFactory(C.factory);
     if (TW().north) buildNorth(TW().north);
+    if (TW().world2) buildWorld2(TW().world2);
   }
 
   // 🏭 Zavod: sex binosi, mo'rilar (tutun), ombor qutilari, KAMAZ darvozasi
@@ -9206,7 +9228,7 @@ import * as THREE from 'three';
   const mmssG = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function northTick(dt) {
     const N = TW() && TW().north;
-    if (me) rlTick();
+    if (me) { rlTick(); w2Tick(dt); }
     if (!N || !me) return;
     if (north.gondola) {
       const Bs = N.cable.base;
@@ -9257,6 +9279,358 @@ import * as THREE from 'three';
     }
     factoryView.extra = g;
     scene.add(g);
+  }
+
+
+  // ===================== Yangi dunyolar: kosmos, cho'l, suv osti, vulqon; NPC va kod uylar =====================
+  const w2 = { items: {}, itemViews: new Map(), at: 0, cwAt: 0, npcs: new Map(), houses: new Map(), nitroUntil: 0, nitroReady: 0,
+    flames: [], story: null, storyAt: 0, kase: null, fish: [] };
+  const W2 = () => TW() && TW().world2;
+  const inRect = (r, pad = 0) => Boolean(r && me && me.x > r.x - pad && me.x < r.x + r.w + pad && me.y > r.y - pad && me.y < r.y + r.h + pad);
+  const gravK = () => (W2() && inRect(W2().space) ? 0.22 : 1);
+  function buildWorld2(W) {
+    const g = new THREE.Group();
+    const ground = (r, color, y = 0.2) => g.add(flat(r.w, r.h, mat(color, { roughness: 1 }), r.x + r.w / 2, r.y + r.h / 2, y));
+    // Uzoqdagi hududlar atrofi: kosmos — qora, suv osti — chuqur suv, vulqon — dengiz (yashil maysa ko'rinmasin)
+    const skirt = (r, color, y) => g.add(flat(r.w + 1200, r.h + 1200, mat(color, { roughness: 1 }), r.x + r.w / 2, r.y + r.h / 2, y));
+    skirt(W.space, '#03050c', 0.13);
+    skirt(W.under, '#06304a', 0.14);
+    skirt(W.volcano, '#0369a1', 0.15);
+    // 🚀 Kosmos: qorong'i zamin, yulduzlar, stansiya halqasi, Yer shari
+    const S = W.space;
+    ground(S, '#0b1020');
+    const starGeo = new THREE.BufferGeometry();
+    const pts = [];
+    for (let i = 0; i < 600; i += 1) pts.push(S.x - 600 + Math.random() * (S.w + 1200), 300 + Math.random() * 900, S.y - 600 + Math.random() * (S.h + 1200));
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    g.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 4, sizeAttenuation: true })));
+    const scx = S.x + S.w / 2;
+    const scz = S.y + S.h / 2;
+    const ring = mesh(new THREE.TorusGeometry(380, 22, 10, 60), mat('#cbd5e1', { metalness: 0.7, roughness: 0.3 }), scx, 30, scz);
+    ring.rotation.x = Math.PI / 2;
+    g.add(ring, cyl(60, 60, 120, mat('#e2e8f0', { metalness: 0.6, roughness: 0.3 }), scx, 60, scz, 16));
+    [0, 1, 2, 3].forEach((k) => { const a = (k / 4) * Math.PI * 2; g.add(box(300, 6, 70, mat('#1d4ed8', { metalness: 0.5, roughness: 0.2, emissive: '#1e3a8a', emissiveIntensity: 0.4 }), scx + Math.cos(a) * 560, 40, scz + Math.sin(a) * 560)); });
+    const earth = mesh(new THREE.SphereGeometry(260, 32, 20), mat('#2563eb', { roughness: 0.6, emissive: '#1e40af', emissiveIntensity: 0.25 }), scx + 900, 700, S.y - 500);
+    g.add(earth, mesh(new THREE.SphereGeometry(120, 24, 16), mat('#16a34a'), scx + 820, 780, S.y - 420));
+    g.add(placeSign('🚀 KOSMIK STANSIYA — vaznsizlik!', 360, 40, '#1e293b', scx, 160, S.y + S.h - 60));
+    // 🏜️ Cho'l: qum, tepaliklar, voha, qadimiy shahar
+    const D = W.desert;
+    ground(D, '#e3c27a');
+    for (let i = 0; i < 18; i += 1) {
+      const dx = D.x + 100 + ((i * 337) % (D.w - 200));
+      const dz = D.y + 100 + ((i * 521) % (D.h - 200));
+      if (dx > W.oasis.x - 100 && dx < W.oasis.x + W.oasis.w + 100 && dz > W.oasis.y - 100 && dz < W.oasis.y + W.oasis.h + 100) continue;
+      if (dx > W.ruins.x - 60 && dx < W.ruins.x + W.ruins.w + 60 && dz > W.ruins.y - 60 && dz < W.ruins.y + W.ruins.h + 60) continue;
+      const dune = mesh(new THREE.SphereGeometry(90, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#d6b06a', { roughness: 1 }), dx, 0, dz);
+      dune.scale.set(1.6, 0.35, 1);
+      g.add(dune);
+    }
+    const O = W.oasis;
+    g.add(flat(O.w, O.h, mat('#0ea5e9', { roughness: 0.1, metalness: 0.2 }), O.x + O.w / 2, O.y + O.h / 2, 0.5));
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const px = O.x + O.w / 2 + sx * (O.w / 2 + 30);
+      const pz = O.y + O.h / 2 + sz * (O.h / 2 + 30);
+      g.add(cyl(4, 6, 90, mat('#92400e'), px, 45, pz, 6));
+      for (let k = 0; k < 5; k += 1) { const lf = box(70, 3, 14, mat('#15803d'), px + Math.cos(k * 1.26) * 30, 90, pz + Math.sin(k * 1.26) * 30); lf.rotation.y = k * 1.26; lf.rotation.z = 0.3; g.add(lf); }
+    });
+    const R = W.ruins;
+    const tile = mat('#c2410c', { roughness: 0.8 });
+    const blue = mat('#0ea5e9', { roughness: 0.3, metalness: 0.2 });
+    [0, 1, 2].forEach((k) => {
+      const bx = R.x + 80 + k * 180;
+      const bz = R.y + 120;
+      g.add(box(130, 110, 90, tile, bx, 55, bz), box(70, 80, 4, mat('#1e3a8a'), bx, 50, bz + 46));
+      g.add(mesh(new THREE.SphereGeometry(42, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), blue, bx, 110, bz));
+      [-1, 1].forEach((s) => g.add(cyl(9, 11, 170, tile, bx + s * 70, 85, bz - 40, 10), mesh(new THREE.SphereGeometry(11, 10, 8), blue, bx + s * 70, 175, bz - 40)));
+    });
+    g.add(placeSign("🏜️ QADIMIY SHAHAR", 300, 40, '#92400e', R.x + R.w / 2, 210, R.y + R.h + 20));
+    // 🐠 Suv osti shahri: gumbaz, marjonlar, baliqlar
+    const U = W.under;
+    ground(U, '#0c4a6e');
+    const ucx = U.x + U.w / 2;
+    const ucz = U.y + U.h / 2;
+    g.add(mesh(new THREE.SphereGeometry(560, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#67e8f9', transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }), ucx, 0, ucz));
+    for (let i = 0; i < 26; i += 1) {
+      const a = i * 2.4;
+      const r2 = 150 + (i * 53) % 380;
+      const c = ['#f43f5e', '#f97316', '#a855f7', '#facc15', '#22c55e'][i % 5];
+      g.add(mesh(new THREE.ConeGeometry(10 + (i % 3) * 6, 30 + (i % 4) * 15, 6), glow(c, 0.5), ucx + Math.cos(a) * r2, 18, ucz + Math.sin(a) * r2));
+    }
+    for (let i = 0; i < 14; i += 1) {
+      const f = box(16, 8, 6, mat(['#facc15', '#fb923c', '#38bdf8'][i % 3]), ucx, 60 + (i % 5) * 25, ucz);
+      g.add(f);
+      w2.fish.push({ m: f, a: i * 0.45, r: 160 + (i * 37) % 300, s: 0.25 + (i % 4) * 0.08, cx: ucx, cz: ucz });
+    }
+    g.add(placeSign('🐠 SUV OSTI SHAHRI', 300, 40, '#0e7490', ucx, 140, U.y + U.h - 60));
+    // 🌋 Vulqon oroli: konus, krater, lava daryolari
+    const V = W.volcano;
+    ground(V, '#44403c');
+    const vcx = V.x + V.w / 2;
+    const vcz = V.y + 380;
+    g.add(mesh(new THREE.CylinderGeometry(90, 330, 360, 18), mat('#292524', { roughness: 1 }), vcx, 180, vcz));
+    g.add(mesh(new THREE.CylinderGeometry(85, 85, 6, 18), glow('#f97316', 1.8), vcx, 362, vcz));
+    W.lava.forEach((l) => g.add(flat(l.w, l.h, glow('#ea580c', 1.4), l.x + l.w / 2, l.y + l.h / 2, 0.6)));
+    g.add(placeSign('🌋 VULQON OROLI — lavaga tegmang!', 360, 40, '#7f1d1d', vcx, 120, V.y + V.h - 60));
+    // 🌦️ Ob-havo stansiyasi
+    const WS = W.weather;
+    g.add(cyl(10, 14, 160, mat('#e5e7eb'), WS.x, 80, WS.y - 40, 10), mesh(new THREE.SphereGeometry(30, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat('#f8fafc'), WS.x, 160, WS.y - 40));
+    g.add(placeSign('🌦️ OB-HAVO STANSIYASI', 260, 32, '#0369a1', WS.x, 60, WS.y + 10));
+    // Qaytish portallari (hududlarga kelish joyi)
+    [S, U, V].forEach((r) => g.add(mesh(new THREE.TorusGeometry(40, 5, 8, 24), glow('#22d3ee', 1.4), r.x + r.w / 2, 40, r.y + r.h - 120)));
+    scene.add(g);
+  }
+
+  // Yig'iladigan narsalar
+  const ITEM_LOOK = { space: ['#facc15', 'oct'], under: ['#f8fafc', 'ball'], volcano: ['#c084fc', 'oct'], desert: ['#b45309', 'pot'] };
+  function setW2Items(items) {
+    w2.items = items || {};
+    const want = new Set();
+    Object.entries(w2.items).forEach(([place, list]) => list.forEach((it) => {
+      const id = `${place}:${it.i}`;
+      want.add(id);
+      if (w2.itemViews.has(id)) return;
+      const [c, shape] = ITEM_LOOK[place];
+      const geo = shape === 'oct' ? new THREE.OctahedronGeometry(12) : shape === 'ball' ? new THREE.SphereGeometry(9, 12, 10) : new THREE.CylinderGeometry(6, 10, 22, 10);
+      const m = mesh(geo, glow(c, 0.9), it.x, 22, it.y, false);
+      scene.add(m);
+      w2.itemViews.set(id, { m, place, it });
+    }));
+    w2.itemViews.forEach((v, id) => { if (!want.has(id)) { scene.remove(v.m); w2.itemViews.delete(id); } });
+  }
+
+  // NPC: "dastur" — yur, buril, ayt, kut, sakra, raqs
+  function setCodeWorld(d) {
+    const seen = new Set();
+    (d.npcs || []).forEach((n) => {
+      seen.add(n.key);
+      let v = w2.npcs.get(n.key);
+      const sig = JSON.stringify([n.prog, n.x, n.y, n.name, n.color]);
+      if (v && v.sig === sig) return;
+      if (v) { scene.remove(v.root); }
+      const root = new THREE.Group();
+      const human = makeHuman(`npc-${n.key}`, n.color || '#22d3ee');
+      root.add(human);
+      const label = makeLabel(`🤖 ${n.name} · ${n.owner}`, 'rgba(8,145,178,.9)');
+      label.position.y = 82;
+      root.add(label);
+      root.position.set(n.x, 0, n.y);
+      scene.add(root);
+      w2.npcs.set(n.key, { root, label, n, sig, i: 0, t: 0, x: n.x, y: n.y, dir: 0, say: null, sayLabel: null, jump: 0 });
+    });
+    w2.npcs.forEach((v, k) => { if (!seen.has(k)) { scene.remove(v.root); w2.npcs.delete(k); } });
+    const hs = new Set();
+    (d.houses || []).forEach((h) => {
+      hs.add(h.key);
+      const sig = JSON.stringify(h.spec);
+      const old = w2.houses.get(h.key);
+      if (old && old.sig === sig) return;
+      if (old) scene.remove(old.g);
+      const g = codeHouse(h.spec, h.owner);
+      g.position.set(h.x, 0, h.y);
+      scene.add(g);
+      w2.houses.set(h.key, { g, sig });
+    });
+    w2.houses.forEach((v, k) => { if (!hs.has(k)) { scene.remove(v.g); w2.houses.delete(k); } });
+  }
+  function codeHouse(sp, name) {
+    const g = new THREE.Group();
+    const fh = 14;
+    const wall = mat(sp.rang, { roughness: 0.7 });
+    for (let f = 0; f < sp.qavat; f += 1) {
+      g.add(box(40, fh, 34, wall, 0, fh / 2 + f * fh, 0));
+      for (let w = 0; w < sp.deraza; w += 1) g.add(box(5, 6, 1, glow('#fde68a', 0.5), -15 + (30 / Math.max(1, sp.deraza - 1 || 1)) * w, fh / 2 + f * fh, 17.6));
+    }
+    const top = sp.qavat * fh;
+    const roof = mat(sp.tomrang, { roughness: 0.6 });
+    if (sp.tom === 'uchburchak') { const r = mesh(new THREE.ConeGeometry(30, 18, 4), roof, 0, top + 9, 0); r.rotation.y = Math.PI / 4; g.add(r); }
+    else if (sp.tom === 'gumbaz') g.add(mesh(new THREE.SphereGeometry(18, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), roof, 0, top, 0));
+    else g.add(box(44, 3, 38, roof, 0, top + 1.5, 0));
+    g.add(box(8, 11, 1, mat(sp.eshik), 0, 5.5, 17.6));
+    if (sp.bayroq) g.add(cyl(0.8, 0.8, 22, mat('#334155'), 16, top + 11, 0, 6), box(10, 6, 0.6, mat(sp.bayroq), 21, top + 18, 0));
+    const lb = makeLabel(`🏗️ ${name}ning kod uyi`, 'rgba(15,23,42,.8)', null, true);
+    lb.position.y = top + 34;
+    lb.scale.multiplyScalar(0.6);
+    g.add(lb);
+    return g;
+  }
+  function stepNpcs(dt) {
+    w2.npcs.forEach((v) => {
+      const prog = v.n.prog;
+      if (!prog || !prog.length) return;
+      if (me && Math.hypot(v.x - me.x, v.y - me.y) > 3000) return;
+      const [cmd, arg] = prog[v.i % prog.length];
+      v.t += dt;
+      let done = false;
+      if (cmd === 'yur') {
+        const total = Math.abs(arg) / 80;
+        const sgn = Math.sign(arg) || 1;
+        v.x += Math.cos(v.dir) * 80 * dt * sgn;
+        v.y += Math.sin(v.dir) * 80 * dt * sgn;
+        done = v.t >= total;
+        if (Math.hypot(v.x - v.n.x, v.y - v.n.y) > 320) { v.x = v.n.x; v.y = v.n.y; }
+      } else if (cmd === 'buril') { v.dir += (arg * Math.PI) / 180; done = true; }
+      else if (cmd === 'ayt') {
+        if (!v.sayLabel) { v.sayLabel = makeLabel(`💬 ${arg}`, 'rgba(255,255,255,.95)', null, false, '#0f172a'); v.sayLabel.position.y = 104; v.root.add(v.sayLabel); }
+        done = v.t >= 2.5;
+        if (done) { v.root.remove(v.sayLabel); v.sayLabel = null; }
+      } else if (cmd === 'kut') done = v.t >= arg;
+      else if (cmd === 'sakra') { v.root.position.y = Math.sin(Math.min(1, v.t / 0.6) * Math.PI) * 40; done = v.t >= 0.6; }
+      else if (cmd === 'raqs') { v.root.rotation.y += dt * 8; done = v.t >= 2; }
+      if (done) { v.i += 1; v.t = 0; v.root.position.y = 0; }
+      v.root.position.x = v.x;
+      v.root.position.z = v.y;
+      if (cmd !== 'raqs') v.root.rotation.y = -v.dir + Math.PI / 2;
+    });
+  }
+
+  // Bola (oila) va tug'ilgan kun sharlari — boshqa o'yinchilarda ham ko'rinadi
+  function w2RigFx(rig, p) {
+    const ex = p.ex || {};
+    const ch = ex.ch;
+    const chKey = ch ? `${ch[0]}|${ch[1]}` : '';
+    if ((rig.childKey || '') !== chKey) {
+      if (rig.childView) { scene.remove(rig.childView); rig.childView = null; }
+      rig.childKey = chKey;
+      if (ch) {
+        const g = new THREE.Group();
+        const h = makeHuman(`child-${ch[0]}`, '#f472b6');
+        const s = 0.45 + Math.min(ch[1], 14) * 0.03;
+        h.scale.set(s, s, s);
+        g.add(h);
+        const lb = makeLabel(`👶 ${ch[0]}`, 'rgba(219,39,119,.85)');
+        lb.position.y = 50;
+        lb.scale.multiplyScalar(0.6);
+        g.add(lb);
+        scene.add(g);
+        rig.childView = g;
+      }
+    }
+    if (rig.childView) {
+      rig.childView.visible = rig.root.visible && !p.car;
+      const side = rig.heading + Math.PI / 2;
+      const tx = rig.root.position.x + Math.sin(side) * 26;
+      const tz = rig.root.position.z + Math.cos(side) * 26;
+      rig.childView.position.x += (tx - rig.childView.position.x) * 0.15;
+      rig.childView.position.z += (tz - rig.childView.position.z) * 0.15;
+      rig.childView.rotation.y = rig.heading;
+    }
+    const bd = Boolean(ex.bd);
+    if (Boolean(rig.balloons) !== bd) {
+      if (rig.balloons) { rig.root.remove(rig.balloons); rig.balloons = null; }
+      if (bd) {
+        const g = new THREE.Group();
+        ['#ef4444', '#facc15', '#3b82f6'].forEach((c, i) => {
+          g.add(mesh(new THREE.SphereGeometry(7, 12, 10), glow(c, 0.4), (i - 1) * 10, 112 + i * 4, -6, false));
+          g.add(cyl(0.3, 0.3, 40, mat('#e5e7eb'), (i - 1) * 5, 90, -4, 4));
+        });
+        rig.root.add(g);
+        rig.balloons = g;
+      }
+    }
+  }
+
+  // Nitro: N tugmasi
+  function nitro() {
+    const t = me && me.car && myTuning[me.car];
+    if (!t || !t.nitro) { toast("Nitro yo'q — Ustaxona 2.0 dan o'rnating 🔥", 'warn'); return; }
+    const now = performance.now();
+    if (now < w2.nitroReady) { toast(`Nitro tayyorlanmoqda: ${Math.ceil((w2.nitroReady - now) / 1000)} s`, 'warn'); return; }
+    w2.nitroUntil = now + 3000;
+    w2.nitroReady = now + 20000;
+    sound.whoosh(true);
+    toast('🔥 NITRO!', 'success');
+  }
+  const nitroOn = () => performance.now() < w2.nitroUntil;
+  function stepFlames(dt) {
+    const t = me && me.car && myTuning[me.car];
+    if (me && me.car && t && t.exhaust && (nitroOn() || (me.moving && Math.random() < 0.15))) {
+      const back = me.dir + Math.PI;
+      const m = new THREE.Mesh(smokeGeo, new THREE.MeshBasicMaterial({ color: nitroOn() ? '#60a5fa' : '#f97316', transparent: true, opacity: 0.9, depthWrite: false }));
+      m.position.set(me.x + Math.cos(back) * 50, 10 + (me.h || 0), me.y + Math.sin(back) * 50);
+      m.scale.setScalar(0.8);
+      scene.add(m);
+      w2.flames.push({ m, t: 0 });
+    }
+    for (let i = w2.flames.length - 1; i >= 0; i -= 1) {
+      const f = w2.flames[i];
+      f.t += dt;
+      f.m.scale.setScalar(0.8 + f.t * 3);
+      f.m.material.opacity = Math.max(0, 0.9 - f.t * 3);
+      if (f.t > 0.3) { scene.remove(f.m); f.m.material.dispose(); w2.flames.splice(i, 1); }
+    }
+  }
+
+  function w2Tick(dt) {
+    if (!me || !W2()) return;
+    const now = performance.now();
+    if (now - w2.at > 60000) {
+      w2.at = now;
+      api('/api/game/w2').then((d) => { setW2Items(d.items); }).catch(() => {});
+      api('/api/game/story').then((d) => { w2.story = d; }).catch(() => {});
+      api('/api/game/detective').then((d) => { w2.kase = d; }).catch(() => {});
+    }
+    if (now - w2.cwAt > 60000) { w2.cwAt = now; api('/api/game/codeworld').then(setCodeWorld).catch(() => {}); }
+    w2.itemViews.forEach((v) => { v.m.rotation.y += dt * 1.5; v.m.position.y = 22 + Math.sin(now / 400 + v.it.i) * 4; });
+    w2.fish.forEach((f) => { f.a += dt * f.s; f.m.position.x = f.cx + Math.cos(f.a) * f.r; f.m.position.z = f.cz + Math.sin(f.a) * f.r; f.m.rotation.y = -f.a; });
+    stepNpcs(dt);
+    stepFlames(dt);
+  }
+
+  // F tugmasi — yangi dunyolardagi joylar
+  function w2Spot(car) {
+    const W = W2();
+    if (!W) return null;
+    const NAMES = { space: "🚀 Kosmik stansiyaga uchish (5 000 so'm)", under: "🐠 Suv osti shahriga tushish (3 000 so'm)", volcano: "🌋 Vulqon oroliga kema (3 000 so'm)" };
+    for (const [k, pt] of Object.entries(W.from)) {
+      if (!pt) continue;
+      const r = W[k];
+      const arrive = { x: r.x + r.w / 2, y: r.y + r.h - 120 };
+      if (!car && twNear(pt, 150)) return { kind: 'fun', d: 0, text: NAMES[k], act: () => w2Go(k, false) };
+      if (inRect(r) && twNear(arrive, 140)) return { kind: 'fun', d: 0, text: "🌍 Shaharga qaytish", act: () => w2Go(k, true) };
+    }
+    if (!car) {
+      for (const v of w2.itemViews.values()) if (twNear(v.it, 80)) return { kind: 'fun', d: 0, text: `Olish: ${{ space: '⭐ yulduz', under: '🦪 marvarid', volcano: '💎 kristall', desert: '🏺 qadimiy buyum' }[v.place]}`, act: () => w2Pick(v.place, v.it.i) };
+      if (twNear(W.weather, 160)) return { kind: 'fun', d: 1, text: '🌦️ Ob-havo stansiyasi', act: () => openTw('weather') };
+      const s = w2.story;
+      if (s && s.chapter && twNear(s.chapter, 170)) return { kind: 'fun', d: 0, text: `📖 Hikoya: «${s.chapter.t}» — davom etish`, act: storyNext };
+      const k2 = w2.kase;
+      if (k2 && !k2.done) for (const sp of k2.spots) if (!sp.found && twNear(sp, 140)) return { kind: 'fun', d: 0, text: `🔎 Dalil izlash (${sp.name})`, act: () => clue(sp.i) };
+      for (const [key, o] of others.entries()) {
+        if (o.ex && o.ex.bd && Math.hypot(o.x - me.x, o.y - me.y) < 120) return { kind: 'fun', d: 0, text: `🎂 ${o.name}ni tug'ilgan kuni bilan tabriklash`, act: () => twPost('/api/game/bday/congrats', { key }, () => { sound.ding(); toast(`🎉 Tabrikladingiz! ${o.name}ga +500 so'm, sizga +100`, 'success'); }) };
+      }
+    }
+    return null;
+  }
+  async function w2Go(k, back) {
+    try {
+      const d = await api(`/api/game/w2/go/${k}`, { method: 'POST', body: { back } });
+      if (d.economy) { localVersion += 1; setEconomy(d.economy); }
+      if (me.car) setCar(null);
+      me.x = d.x;
+      me.y = d.y;
+      document.body.classList.add('is-fade');
+      setTimeout(() => document.body.classList.remove('is-fade'), 900);
+      sound.whoosh(true);
+      if (!back) toast({ space: "🚀 Kosmosdasiz! Bu yerda sakrash juda baland (Probel). ⭐ Yulduzlarni yig'ing", under: "🐠 Suv osti shahri! 🦪 Marvaridlarni yig'ing", volcano: "🌋 Vulqon oroli! 💎 Kristallarni yig'ing, lavaga tegmang" }[k], 'success');
+    } catch (err) { said(err); }
+  }
+  function w2Pick(place, i) {
+    twPost(`/api/game/w2/pick/${place}/${i}`, {}, (d) => { sound.cash(); toast(`+${formatNumber(d.pay)} so'm`, 'success'); setW2Items({ ...w2.items, [place]: d.left }); });
+  }
+  function storyNext() {
+    twPost('/api/game/story/next', {}, (d) => {
+      sound.ding();
+      api('/api/game/story').then((x) => { w2.story = x; }).catch(() => {});
+      openTw('story', { lastText: d.text, lastPay: d.pay });
+      if (d.next) setGuide(d.next.x, d.next.y, `Hikoya: ${d.next.t}`); else setGuide();
+    });
+  }
+  function clue(i) {
+    twPost('/api/game/detective/clue', { i }, (d) => {
+      sound.ding();
+      toast(`🔎 ${d.clue} (${d.found}/3)`, 'success');
+      api('/api/game/detective').then((x) => { w2.kase = x; }).catch(() => {});
+    });
   }
 
   function buildTown() {
@@ -9419,7 +9793,7 @@ import * as THREE from 'three';
   }
   const townAreas = () => {
     const T = TW();
-    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : [])] : [];
+    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano] : [])] : [];
   };
 
   // ---- Shahar holati (haykal, reyting, klan uylari, bezaklar, hududlar) — har daqiqada ----
@@ -9755,6 +10129,8 @@ import * as THREE from 'three';
   function plusSpot(car, T) {
     const C = T.city;
     if (!C) return null;
+    const w2s = w2Spot(car);
+    if (w2s) return w2s;
     if (car && !car.flies && plus.rl && !rl.run) {
       const p0 = plus.rl.track.points[0];
       if (twNear(p0, 150)) return { kind: 'fun', d: 0, text: `🏁 Poyga ligasi: «${plus.rl.track.name}» — boshlash`, act: rlStart };
@@ -10228,6 +10604,20 @@ import * as THREE from 'three';
     wall: (st) => twLoad(st, '/api/game/wall'),
     collection: (st) => twLoad(st, '/api/game/collection'),
     company: (st) => twLoad(st, '/api/game/company'),
+    story: (st) => twLoad(st, '/api/game/story'),
+    detective: (st) => twLoad(st, '/api/game/detective'),
+    clanwar: (st) => twLoad(st, '/api/game/clanwar'),
+    typing: (st) => twLoad(st, '/api/game/typing'),
+    royale: (st) => { const pull = () => api('/api/game/royale').then((d) => { st.data = d.royale; twRe(st); }).catch(() => {}); pull(); twPoll(st, pull, 1000); },
+    codeworld: (st) => twLoad(st, '/api/game/codeworld'),
+    sitemarket: (st) => twLoad(st, '/api/game/sitemarket'),
+    bugbounty: (st) => twLoad(st, '/api/game/bugbounty'),
+    ts: (st) => twLoad(st, '/api/game/ts'),
+    family: (st) => twLoad(st, '/api/game/family'),
+    restaurant: (st) => twLoad(st, '/api/game/restaurant'),
+    workshop: (st) => twLoad(st, '/api/game/workshop'),
+    pethotel: (st) => { api('/api/game/pethotel/status', { method: 'POST' }).then((d) => { st.data = d; twRe(st); }).catch(said); },
+    moviequiz: (st) => twLoad(st, '/api/game/moviequiz'),
     fleague: (st) => twLoad(st, '/api/game/fleague'),
     rleague: (st) => twLoad(st, '/api/game/rleague'),
     drift: (st) => twLoad(st, '/api/game/drift'),
@@ -10284,6 +10674,408 @@ import * as THREE from 'three';
   }
 
   const TW_VIEWS = {
+
+    // ===================== Yangi o'yinlar markazi =====================
+    w2hub(body) {
+      setHead('sparkles', '🌟 Yangi sarguzashtlar', "Yangi joylar, o'yinlar va kasblar");
+      const grid = el('div', 'hub');
+      const W = W2();
+      const go = (pt, label) => () => { setGuide(pt.x, pt.y, label); closeSheet(); };
+      [
+        ['map', '🚀 Kosmos', "Raketa yonidan uching — vaznsizlik", go(W.from.space, 'Kosmodrom')],
+        ['map', "🏜️ Cho'l", "Tog'ning g'arbida — tuya, voha, qadimiy shahar", go({ x: W.desert.x + W.desert.w - 150, y: W.desert.y + 400 }, "Cho'l")],
+        ['map', '🐠 Suv osti', "Plyajdagi suv osti kemasi yonidan", go(W.from.under, "Suv osti kemasi")],
+        ['map', '🌋 Vulqon', "Portdagi ko'prikdan kema", go(W.from.volcano, 'Port')],
+        ['sparkles', '🌦️ Ob-havo', "Shahar ob-havosini tanlang", () => openTw('weather')],
+        ['book', '📖 Hikoya', '10 bobli sirli kvest', () => openTw('story')],
+        ['target', '🕵️ Detektiv', "Kunlik o'g'irlikni oching", () => openTw('detective')],
+        ['trophy', '💰 Kim millioner?', '15 savol, 3 yordam', () => openTw('millioner')],
+        ['shield', '⚔️ Klanlar urushi', 'Hududlar uchun haftalik jang', () => openTw('clanwar')],
+        ['file', '⌨️ Tez yozish', "Kim tezroq va xatosiz yozadi", () => openTw('typing')],
+        ['bot', '👑 Kod Battle Royale', 'Xato qilgan chiqib ketadi', () => openTw('royale')],
+        ['bot', '🤖 Kod olami', "O'z NPC'ing va kod bilan uy", () => openTw('codeworld')],
+        ['store', '🛒 Sayt bozori', 'Saytingizni soting', () => openTw('sitemarket')],
+        ['alert', '🐞 Bug bounty', "O'yindagi xatoni toping — mukofot", () => openTw('bugbounty')],
+        ['book', '📘 TypeScript', 'Kunlik 5 ta TS savoli', () => openTw('ts')],
+        ['home', '👨‍👩‍👦 Oila', 'Farzand asrab olish', () => openTw('family')],
+        ['coffee', '🍽️ Restoranlar', 'Restoran oching yoki ovqatlaning', () => openTw('restaurant')],
+        ['car', '🔧 Ustaxona 2.0', 'Turbo, nitro, mashina yig\'ish', () => openTw('workshop')],
+        ['home', '🐾 Hayvon mehmonxonasi', "Hayvoningizni qoldiring", () => openTw('pethotel')],
+        ['hammer', '👷 Kasblar', "O'qituvchi, shifokor, quruvchi", () => openTw('jobs')],
+        ['star', '🎬 Kino savollari', "Filmni ko'rib, javob bering", () => openTw('moviequiz')],
+      ].forEach(([ic, t, sub, fn]) => {
+        const b = el('button', 'hub__tile');
+        b.type = 'button';
+        const i = el('span', 'hub__icon');
+        i.append(icon(ic));
+        b.append(i, el('strong', '', t), el('small', '', sub));
+        b.addEventListener('click', fn);
+        grid.append(b);
+      });
+      body.append(grid);
+    },
+
+    weather(body, st) {
+      setHead('sparkles', '🌦️ Ob-havo stansiyasi', "10 daqiqaga shahar ob-havosini o'zingiz tanlaysiz — 5 000 so'm");
+      const cur = plus.wforce;
+      body.append(el('p', 'sheet-note', cur ? `Hozir: ${cur.kind} (${cur.by} buyurgan, ${Math.ceil(cur.left / 60)} daqiqa qoldi)` : "Hozir ob-havo tabiiy. Stansiya 30 daqiqada bir marta ishlaydi."));
+      const row = el('div', 'chips');
+      [['clear', '☀️ Quyosh'], ['rain', "🌧️ Yomg'ir"], ['snow', '❄️ Qor'], ['storm', "⛈️ Bo'ron"]].forEach(([k, label]) => {
+        const b = el('button', 'chip', label);
+        b.type = 'button';
+        b.addEventListener('click', () => twPost('/api/game/weather', { kind: k }, (d) => { plus.wforce = d.weather; toast(`${label} buyurildi!`, 'success'); closeSheet(); }));
+        row.append(b);
+      });
+      body.append(row);
+    },
+
+    story(body, st) {
+      const d = st.data;
+      setHead('book', "📖 Hikoya: «Yo'qolgan kalit»", d ? `${d.i}/${d.total} bob` : '');
+      if (st.lastText) body.append(el('p', 'kitchen__ok', `${st.lastText}${st.lastPay ? ` (+${formatNumber(st.lastPay)} so'm)` : ''}`));
+      if (!d) return;
+      if (d.done) { body.append(el('p', 'kitchen__ok', "🎉 Hikoyani oxirigacha o'tdingiz!")); return; }
+      body.append(el('h3', 'life-h3', `${d.i + 1}-bob: ${d.chapter.t}`),
+        el('p', 'sheet-note', `Ko'k nur bo'yicha boring va F bosing. Har bob — +${formatNumber(d.pay)} so'm, oxirida — +${formatNumber(d.final)} so'm.`),
+        actionBtn('navigation', "Yo'lni ko'rsatish", () => { setGuide(d.chapter.x, d.chapter.y, `Hikoya: ${d.chapter.t}`); closeSheet(); }, 'btn btn--primary btn--block'));
+    },
+
+    detective(body, st) {
+      const d = st.data;
+      setHead('target', '🕵️ Detektiv', d ? `Bugun o'g'irlandi: ${d.item}` : '');
+      if (!d) return;
+      if (d.done) { body.append(el('p', d.done === 'win' ? 'kitchen__ok' : 'sheet-note', d.done === 'win' ? "✅ Ish ochildi! Ertaga yangi ish." : "❌ Bugun xato odamni aybladingiz. Ertaga yana urinib ko'ring.")); return; }
+      body.append(el('p', 'sheet-note', `3 ta joyda dalil bor — borib F bosing. Keyin gumondorlardan birini ayblang. To'g'ri topsangiz +${formatNumber(d.pay)} so'm.`));
+      d.spots.forEach((s) => body.append(row2(`${s.found ? '✅' : '🔎'} ${s.name}`, s.found ? 'dalil topildi' : "dalil izlanmagan", ...(s.found ? [] : [sm('navigation', "Yo'l", () => { setGuide(s.x, s.y, `Dalil: ${s.name}`); closeSheet(); })]))));
+      if (d.clues.length) { body.append(el('h3', 'life-h3', '📋 Dalillar')); d.clues.forEach((c) => body.append(el('p', 'sheet-note', `• ${c}`))); }
+      body.append(el('h3', 'life-h3', '👥 Gumondorlar'));
+      d.people.forEach((p, i) => body.append(row2(p.name, `${p.hat}, ${p.shirt} ko'ylak, ${p.glasses}`,
+        ...(d.clues.length === 3 ? [sm('target', 'Ayblash', () => api('/api/game/detective/accuse', { method: 'POST', body: { who: i } }).then((x) => {
+          if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+          toast(x.right ? `✅ To'g'ri! O'g'ri — ${x.thief}. +${formatNumber(x.pay)} so'm` : `❌ Xato. O'g'ri ${x.thief} edi`, x.right ? 'success' : 'warn');
+          TW_LOAD.detective(st);
+        }).catch(said))] : []))));
+    },
+
+    millioner(body, st) {
+      const g = st.game;
+      setHead('trophy', '💰 Kim millioner?', g ? `${g.n + 1}-savol · ${formatNumber(g.ladder[g.n])} so'm uchun` : "15 savol — 100 000 so'mgacha (kuniga 1 marta)");
+      const post = (action, b) => api(`/api/game/millioner/${action}`, { method: 'POST', body: b || {} }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        if (x.over) { st.game = null; st.end = x.win ? `🎉 Yutuq: ${formatNumber(x.win)} so'm` : "😔 Afsus, javob xato. Ertaga yana!"; if (x.win) sound.cash(); }
+        else { st.game = x.game; st.end = null; if (x.ok) sound.ding(); }
+        twRe(st);
+      }).catch(said);
+      if (st.end) body.append(el('p', 'kitchen__ok', st.end));
+      if (!g) { body.append(actionBtn('trophy', "O'yinni boshlash", () => post('start'), 'btn btn--primary btn--block')); return; }
+      const ladder = el('div', 'chips');
+      g.ladder.forEach((v, i) => ladder.append(el('span', `chip${i === g.n ? ' is-on' : ''}`, `${i + 1}. ${formatNumber(v)}`)));
+      body.append(ladder, el('h3', 'life-h3', g.question));
+      if (g.hint) body.append(el('p', 'sheet-note', g.hint));
+      g.options.forEach((o, i) => { if (!g.hidden.includes(i)) body.append(actionBtn('check', `${'ABCD'[i]}) ${o}`, () => post('answer', { answer: i }), 'btn btn--ghost btn--block')); });
+      const lifes = el('div', 'bank-actions');
+      [['50', '50/50'], ['phone', "📞 Do'st"], ['hall', '👥 Zal']].forEach(([k, label]) => { if (g.life.includes(k)) lifes.append(sm('sparkles', label, () => post('life', { what: k }), false)); });
+      if (g.n) lifes.append(sm('coins', `Pulni olib ketish (${formatNumber(g.ladder[g.n - 1])})`, () => post('take')));
+      body.append(lifes);
+    },
+
+    clanwar(body, st) {
+      const d = st.data;
+      setHead('shield', '⚔️ Klanlar urushi', 'Hududni ushlab turgan har daqiqa — ochko');
+      if (!d) return;
+      body.append(el('p', 'sheet-note', `Klan a'zolari hududlarda turib uni egallaydi. Hafta oxirida eng ko'p ochko yig'gan klanning har bir a'zosi +${formatNumber(d.prize)} so'm oladi.`));
+      body.append(el('h3', 'life-h3', '🚩 Hududlar'));
+      d.all_zones.forEach((z) => { const own = d.zones.find((x) => x.zone === z.id); body.append(row2(`🚩 ${z.name}`, own && own.clan ? `Egasi: [${own.clan}]` : "Bo'sh", sm('navigation', "Yo'l", () => { setGuide(z.x, z.y, z.name); closeSheet(); }))); });
+      body.append(el('h3', 'life-h3', '📊 Hafta jadvali'));
+      if (!d.table.length) body.append(el('p', 'sheet-note', "Hali ochko yo'q."));
+      d.table.forEach((t, i) => body.append(row2(`${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} [${t.tag}] ${t.name}`, `${t.pts} ochko`)));
+    },
+
+    typing(body, st) {
+      const d = st.data;
+      setHead('file', '⌨️ Tez yozish', d ? `Bugun yana ${Math.max(0, d.runs_left)} marta mukofotli` : '');
+      if (!d) return;
+      if (st.res) body.append(el('p', 'kitchen__ok', `⏱️ ${st.res.secs} s · ${st.res.wpm} so'z/daq · aniqlik ${st.res.acc}%${st.res.pay ? ` · +${formatNumber(st.res.pay)} so'm` : ''}`));
+      body.append(el('p', 'sheet-note', 'Matnni xatosiz va tez yozing (aniqlik 90% dan yuqori bo\'lsa — pul):'), el('h3', 'life-h3', d.text));
+      const ta = el('textarea', 'input-plain');
+      ta.rows = 3;
+      ta.spellcheck = false;
+      ta.placeholder = 'Shu yerga yozing...';
+      ta.addEventListener('paste', (e) => e.preventDefault());
+      body.append(ta, actionBtn('check', 'Tayyor', () => api('/api/game/typing', { method: 'POST', body: { typed: ta.value } }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        st.res = x;
+        if (x.pay) sound.cash();
+        TW_LOAD.typing(st);
+      }).catch(said), 'btn btn--primary btn--block'));
+      setTimeout(() => ta.focus(), 50);
+      if (d.top.length) { body.append(el('h3', 'life-h3', '🏆 Bugungi eng tezlar')); d.top.forEach((t, i) => body.append(row2(`${i + 1}. ${t.name}`, `${t.wpm} so'z/daq`))); }
+    },
+
+    royale(body, st) {
+      const r = st.data;
+      setHead('bot', '👑 Kod Battle Royale', r ? `${r.round}/${r.rounds}-raund · sovrin ${formatNumber(r.prize)} so'm` : '');
+      if (!r) return;
+      const post = (b) => api('/api/game/royale', { method: 'POST', body: b }).then((x) => { st.data = x.royale; twRe(st); }).catch(said);
+      if (r.phase === 'lobby') {
+        body.append(el('p', 'sheet-note', "Har raundda bitta savol, 20 soniya. Xato javob bergan yoki javob bermagan chiqib ketadi. Oxirgi qolgan — g'olib!"));
+        body.append(el('p', 'sheet-note', `O'yinchilar: ${r.players.map((p) => p.name).join(', ') || "hali yo'q"}`));
+        body.append(r.joined ? actionBtn('trophy', "Boshlash (kamida 2 kishi)", () => post({ action: 'start' }), 'btn btn--primary btn--block') : actionBtn('user-plus', "Qo'shilish", () => post({ action: 'join' }), 'btn btn--primary btn--block'));
+      } else if (r.phase === 'play') {
+        body.append(el('p', 'sheet-note', `⏱️ ${r.left} s · tirik: ${r.players.filter((p) => p.alive).map((p) => p.name).join(', ')}`));
+        if (!r.joined || !r.alive) body.append(el('p', 'sheet-note', r.joined ? "Siz chiqib ketdingiz — tomosha qiling 👀" : "Tomosha qilyapsiz"));
+        body.append(el('h3', 'life-h3', r.question));
+        r.options.forEach((o, i) => body.append(actionBtn('check', o, () => post({ action: 'answer', answer: i }), `btn ${r.answered ? 'btn--ghost' : 'btn--primary'} btn--block`)));
+        if (r.answered) body.append(el('p', 'sheet-note', 'Javob qabul qilindi — raund tugashini kuting'));
+      } else if (r.result) body.append(el('p', 'kitchen__ok', `👑 G'olib: ${r.result.winners.join(', ')} (+${formatNumber(r.result.share)} so'm)`));
+    },
+
+    codeworld(body, st) {
+      setHead('bot', '🤖 Kod olami', "Buyruqlar yozing — NPC yuradi, uy quriladi");
+      const d = st.data;
+      if (!d) return;
+      const mineN = d.npcs.find((n) => n.me);
+      const mineH = d.houses.find((h) => h.me);
+      body.append(el('h3', 'life-h3', '🤖 Mening NPC robotim'), el('p', 'sheet-note', "Buyruqlar: yur(100) — oldinga, buril(90) — burilish, ayt(\"Salom\") — gapirish, kut(2) — kutish, sakra(), raqs(). Dastur aylanib takrorlanadi. Robot turgan joyingizda paydo bo'ladi."));
+      const nm = el('input', 'input-plain');
+      nm.placeholder = 'Robot ismi';
+      nm.value = mineN ? mineN.name : 'Robo';
+      const ta = el('textarea', 'input-plain code-area');
+      ta.rows = 6;
+      ta.spellcheck = false;
+      ta.value = mineN ? mineN.code : 'ayt("Salom! Men robotman")\nyur(150)\nburil(90)\nyur(150)\nburil(90)\nraqs()';
+      body.append(nm, ta, actionBtn('check', 'Robotni ishga tushirish', () => api('/api/game/codeworld/npc', { method: 'POST', body: { code: ta.value, name: nm.value } }).then(() => {
+        toast('🤖 Robot ishga tushdi!', 'success'); w2.cwAt = 0; TW_LOAD.codeworld(st);
+      }).catch(said), 'btn btn--primary btn--block'));
+      body.append(el('h3', 'life-h3', '🏗️ Kod bilan uy maketi'), el('p', 'sheet-note', `Buyruqlar: qavat(3), rang(ko'k), tom(uchburchak | tekis | gumbaz), tomrang(qizil), deraza(4), eshik(jigarrang), bayroq(yashil). Ranglar: ${d.colors.join(', ')}. Maket hovlingiz darvozasi yonida turadi.`));
+      const th = el('textarea', 'input-plain code-area');
+      th.rows = 6;
+      th.spellcheck = false;
+      th.value = mineH ? mineH.code : "qavat(3)\nrang(oq)\ntom(gumbaz)\ntomrang(ko'k)\nderaza(3)\nbayroq(yashil)";
+      body.append(th, actionBtn('home', 'Uyni qurish', () => api('/api/game/codeworld/house', { method: 'POST', body: { code: th.value } }).then(() => {
+        toast("🏗️ Uy maketi qurildi — hovlingizga qarang!", 'success'); w2.cwAt = 0; TW_LOAD.codeworld(st);
+      }).catch(said), 'btn btn--primary btn--block'));
+      body.append(el('p', 'sheet-note', `Shaharda: ${d.npcs.length} ta robot, ${d.houses.length} ta kod uy.`));
+    },
+
+    sitemarket(body, st) {
+      const d = st.data;
+      setHead('store', '🛒 Sayt bozori', "Mashqlardagi saytingizni sotuvga qo'ying");
+      if (!d) return;
+      const post = (action, b) => api(`/api/game/sitemarket/${action}`, { method: 'POST', body: b || {} }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        TW_LOAD.sitemarket(st);
+      }).catch(said);
+      body.append(el('p', 'sheet-note', "Saytingizni bozorga qo'ysangiz, boshqalar uning nusxasini sotib oladi (o'z saytining o'rniga). Pul sizga tushadi."));
+      if (d.has_site) {
+        const row = el('div', 'bank-actions');
+        const pr = el('input', 'input-plain');
+        pr.type = 'number';
+        pr.placeholder = 'Narx (100 — 100 000)';
+        row.append(pr, sm('store', 'Sotuvga qo\'yish', () => post('list', { price: Number(pr.value) })));
+        body.append(row);
+      } else body.append(el('p', 'sheet-note', "Sizda hali sayt yo'q — panel → Mashqlar → Saytlar ko'chasi."));
+      d.listing.forEach((l) => body.append(row2(`${l.emoji || '🌐'} ${l.title}`, `${l.name} · ${formatNumber(l.price)} so'm · ${l.sold} marta sotilgan`,
+        l.me ? sm('x', 'Olib qo\'yish', () => post('unlist'), false) : priceButton('Nusxa olish', l.price, () => { if (window.confirm("Sizning saytingiz shu saytning nusxasiga almashadi. Davom etasizmi?")) post('buy', { key: l.key }); }, 'btn--sm'))));
+      if (!d.listing.length) body.append(el('p', 'sheet-note', "Bozorda hali sayt yo'q."));
+    },
+
+    bugbounty(body, st) {
+      const d = st.data;
+      setHead('alert', '🐞 Bug bounty', "O'yindagi haqiqiy xatoni toping — owner mukofot beradi");
+      if (!d) return;
+      if (!d.owner) {
+        const t = el('input', 'input-plain');
+        t.placeholder = 'Qisqa sarlavha (masalan: mashina devordan o\'tib ketadi)';
+        const x = el('textarea', 'input-plain');
+        x.rows = 4;
+        x.placeholder = "Nima qildingiz? Nima bo'ldi? Nima bo'lishi kerak edi?";
+        body.append(t, x, actionBtn('send', 'Yuborish', () => api('/api/game/bugbounty/report', { method: 'POST', body: { title: t.value, text: x.value } }).then(() => { toast('Rahmat! Owner tekshiradi 🐞', 'success'); TW_LOAD.bugbounty(st); }).catch(said), 'btn btn--primary btn--block'));
+      }
+      body.append(el('h3', 'life-h3', d.owner ? 'Kelgan xabarlar' : 'Mening xabarlarim'));
+      if (!d.reports.length) body.append(el('p', 'sheet-note', "Hali xabar yo'q."));
+      d.reports.forEach((r) => {
+        const st2 = { new: '⏳ tekshirilmoqda', paid: `✅ +${formatNumber(r.reward)} so'm`, rejected: '❌ xato emas' }[r.status];
+        const row = row2(`${r.title}`, `${d.owner ? `${r.name} · ` : ''}${st2} — ${r.text.slice(0, 120)}`);
+        if (d.owner && r.status === 'new') {
+          const amt = el('input', 'input-plain');
+          amt.type = 'number';
+          amt.value = 5000;
+          amt.style.width = '90px';
+          row.append(amt, sm('coins', 'Mukofot', () => api('/api/game/bugbounty/reward', { method: 'POST', body: { id: r.id, amount: Number(amt.value) } }).then(() => TW_LOAD.bugbounty(st)).catch(said)),
+            sm('x', 'Rad', () => api('/api/game/bugbounty/reject', { method: 'POST', body: { id: r.id } }).then(() => TW_LOAD.bugbounty(st)).catch(said), false));
+        }
+        body.append(row);
+      });
+    },
+
+    ts(body, st) {
+      const d = st.data;
+      setHead('book', '📘 TypeScript mashqlari', d ? `Har to'g'ri javob — +${formatNumber(d.pay)} so'm` : '');
+      if (!d) return;
+      d.questions.forEach((q) => {
+        body.append(el('h3', 'life-h3', `${q.done === 'ok' ? '✅' : q.done === 'no' ? '❌' : '❓'} ${q.q}`));
+        if (q.done) return;
+        const row = el('div', 'chips');
+        q.options.forEach((o, i) => { const b = el('button', 'chip', o); b.type = 'button'; b.addEventListener('click', () => api('/api/game/ts', { method: 'POST', body: { qi: q.qi, answer: i } }).then((x) => {
+          if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+          toast(x.ok ? "To'g'ri! ✅" : `Xato. To'g'ri javob: ${x.answer}`, x.ok ? 'success' : 'warn');
+          TW_LOAD.ts(st);
+        }).catch(said)); row.append(b); });
+        body.append(row);
+      });
+    },
+
+    family(body, st) {
+      const d = st.data;
+      setHead('home', '👨‍👩‍👦 Oila', d && d.spouse ? `Turmush o'rtog'ingiz: ${d.spouse}` : '');
+      if (!d) return;
+      if (!d.married) { body.append(el('p', 'sheet-note', "Farzand asrab olish uchun avval to'y qiling (💍 odamlar ro'yxatidan taklif)." )); return; }
+      if (!d.child) {
+        body.append(el('p', 'sheet-note', "Farzand asrab oling — u siz bilan yuradi, o'sadi va har kuni maktabga boradi (10 000 so'm)."));
+        const n = el('input', 'input-plain');
+        n.placeholder = 'Farzand ismi';
+        body.append(n, actionBtn('home', 'Asrab olish', () => twPost('/api/game/family/adopt', { name: n.value }, () => { TW_LOAD.family(st); }), 'btn btn--primary btn--block'));
+        return;
+      }
+      const c = d.child;
+      body.append(el('h3', 'life-h3', `👶 ${c.name} — ${c.age} kunlik, ${c.stage}`), el('p', 'sheet-note', `Bilim: ${'⭐'.repeat(Math.min(10, c.smart)) || "hali yo'q"} (${c.smart})`));
+      if (d.homework) {
+        body.append(el('p', 'sheet-note', `📚 Bugungi uy vazifasi — farzandingizga yordam bering (+1 500 so'm):`), el('h3', 'life-h3', d.homework.question));
+        d.homework.options.forEach((o, i) => body.append(actionBtn('check', o, () => twPost('/api/game/family/school', { answer: i }, (x) => { toast(x.ok ? `To'g'ri! ${c.name} aqlliroq bo'ldi ⭐` : "Xato... ertaga yana", x.ok ? 'success' : 'warn'); TW_LOAD.family(st); }), 'btn btn--ghost btn--block')));
+      } else body.append(el('p', 'kitchen__ok', "Bugungi dars tugadi ✅"));
+    },
+
+    restaurant(body, st) {
+      const d = st.data;
+      setHead('coffee', '🍽️ Restoranlar', "O'z restoraningiz yoki boshqalarnikida ovqatlaning");
+      if (!d) return;
+      const post = (action, b) => api(`/api/game/restaurant/${action}`, { method: 'POST', body: b || {} }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        if (x.text) { sound.cash(); toast(x.text, 'success'); }
+        TW_LOAD.restaurant(st);
+      }).catch(said);
+      if (d.mine) {
+        body.append(el('h3', 'life-h3', `🍽️ ${d.mine.name} · ${d.mine.served} mehmon`), actionBtn('coins', `Kassadan olish (${formatNumber(d.mine.kassa)} so'm)`, () => post('withdraw'), 'btn btn--primary btn--block'));
+        body.append(el('p', 'sheet-note', "Menyu (6 tagacha). Taom ko'p bo'lsa — mehmon ko'p keladi; har 10 daqiqada kassaga daromad tushadi:"));
+        const pick = new Set(d.mine.menu);
+        const chips = el('div', 'chips');
+        Object.entries(d.dishes).forEach(([k, v]) => { const b = el('button', `chip${pick.has(k) ? ' is-on' : ''}`, `${v.name} ${formatNumber(v.price)}`); b.type = 'button'; b.addEventListener('click', () => { if (pick.has(k)) pick.delete(k); else pick.add(k); b.classList.toggle('is-on'); }); chips.append(b); });
+        body.append(chips, sm('check', 'Menyuni saqlash', () => post('menu', { menu: [...pick] })));
+      } else if (!IS_OWNER) {
+        const n = el('input', 'input-plain');
+        n.placeholder = 'Restoran nomi';
+        body.append(n, priceButton('Restoran ochish', d.price, () => post('open', { name: n.value })));
+      }
+      body.append(el('h3', 'life-h3', '🍴 Shahar restoranlari'));
+      if (!d.list.length) body.append(el('p', 'sheet-note', "Hali restoran yo'q."));
+      d.list.forEach((r) => {
+        body.append(el('p', 'sheet-note', `🍽️ ${r.name} — ${r.oname} · ${r.served} mehmon`));
+        if (r.me) return;
+        const row = el('div', 'chips');
+        r.menu.forEach((k) => { const v = d.dishes[k]; const b = el('button', 'chip', `${v.name} — ${formatNumber(v.price)}`); b.type = 'button'; b.addEventListener('click', () => post('eat', { owner: r.owner, dish: k })); row.append(b); });
+        body.append(row);
+      });
+    },
+
+    workshop(body, st) {
+      const d = st.data;
+      setHead('car', '🔧 Ustaxona 2.0', 'Mashinani kuchaytiring yoki qismlardan yig\'ing');
+      if (!d) return;
+      const post = (action, b) => api(`/api/game/workshop/${action}`, { method: 'POST', body: b || {} }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        st.data = x;
+        sound.cash();
+        loadTuning();
+        twRe(st);
+      }).catch(said);
+      body.append(el('h3', 'life-h3', "🏎️ Qismlardan mashina yig'ish"));
+      if (d.has_kit) body.append(el('p', 'kitchen__ok', "✅ Yig'ma mashinangiz bor (2.0 tezlik) — E bilan o'tiring!"));
+      else {
+        Object.entries(d.parts).forEach(([k, p]) => body.append(row2(p.name, p.have ? 'bor ✓' : '', ...(p.have ? [] : [priceButton('Olish', p.price, () => post('part', { part: k }), 'btn--sm')]))));
+        if (Object.values(d.parts).every((p) => p.have)) body.append(actionBtn('hammer', "Mashinani yig'ish!", () => post('build'), 'btn btn--primary btn--block'));
+      }
+      body.append(el('h3', 'life-h3', '⚡ Kuchaytirish'));
+      if (!d.cars.length) { body.append(el('p', 'sheet-note', "Kuchaytirish uchun mashina kerak (Avtosalon)")); return; }
+      if (!st.car || !d.cars.some((c) => c.id === st.car)) st.car = d.cars[0].id;
+      const sel = el('select', 'input-plain');
+      d.cars.forEach((c) => { const o = el('option', '', c.name); o.value = c.id; o.selected = c.id === st.car; sel.append(o); });
+      sel.addEventListener('change', () => { st.car = sel.value; twRe(st); });
+      body.append(sel);
+      const car = d.cars.find((c) => c.id === st.car);
+      Object.entries(d.upgrades).forEach(([k, u]) => {
+        const lvl = car.t[k] || 0;
+        const maxed = lvl >= u.prices.length;
+        body.append(row2(`${u.name}${u.prices.length > 1 ? ` (${lvl}/${u.prices.length})` : lvl ? ' ✓' : ''}`, u.about,
+          ...(maxed ? [el('span', 'chip', 'bor ✓')] : [priceButton(lvl ? 'Oshirish' : "O'rnatish", u.prices[lvl], () => post('upgrade', { car: car.id, up: k }), 'btn--sm')])));
+      });
+      body.append(el('p', 'sheet-note', '🔥 Nitro: mashinada N tugmasini bosing (20 soniyada bir marta).'));
+    },
+
+    pethotel(body, st) {
+      const d = st.data;
+      setHead('home', '🐾 Uy hayvonlari mehmonxonasi', d ? `Kuniga ${formatNumber(d.price)} so'm` : '');
+      if (!d) return;
+      const post = (a) => api(`/api/game/pethotel/${a}`, { method: 'POST' }).then((x) => { if (x.economy) { localVersion += 1; setEconomy(x.economy); } if (x.days) toast(`🐾 Hayvoningiz qaytdi! ${x.days} kun dam oldi, +${x.xp} tajriba`, 'success'); TW_LOAD.pethotel(st); }).catch(said);
+      if (d.hotel) body.append(el('p', 'kitchen__ok', `🐾 Hayvoningiz mehmonxonada — to'q, xursand va o'ynayapti`), actionBtn('home', 'Olib ketish', () => post('out'), 'btn btn--primary btn--block'));
+      else if (d.pet) body.append(el('p', 'sheet-note', "Uzoq vaqt o'ynamasangiz, hayvonni qoldiring — u och qolmaydi va har kuni +10 tajriba oladi."), actionBtn('home', 'Mehmonxonaga qoldirish', () => post('in'), 'btn btn--primary btn--block'));
+      else body.append(el('p', 'sheet-note', "Sizda uy hayvoni yo'q."));
+    },
+
+    jobs(body, st) {
+      setHead('hammer', '👷 Kasblar', "Har to'g'ri javob — 800 so'm (har kasbda kuniga 15 marta)");
+      const pick = el('div', 'chips');
+      [['teacher', "👩‍🏫 O'qituvchi"], ['doctor', '🩺 Shifokor'], ['builder', '👷 Quruvchi']].forEach(([k, label]) => {
+        const b = el('button', `chip${st.job === k ? ' is-on' : ''}`, label);
+        b.type = 'button';
+        b.addEventListener('click', () => { st.job = k; st.res = null; api(`/api/game/job2/${k}`, { method: 'POST', body: {} }).then((x) => { st.task = x; twRe(st); }).catch(said); });
+        pick.append(b);
+      });
+      body.append(pick);
+      if (st.res) body.append(el('p', st.res.ok ? 'kitchen__ok' : 'sheet-note', st.res.ok ? `✅ To'g'ri! +${formatNumber(st.res.pay)} so'm (bugun yana ${st.res.left})` : '❌ Xato'));
+      const t = st.task;
+      if (!t) { body.append(el('p', 'sheet-note', 'Kasbni tanlang.')); return; }
+      body.append(el('p', 'sheet-note', t.task.title), el('h3', 'life-h3', t.task.q));
+      t.task.options.forEach((o, i) => body.append(actionBtn('check', o, () => api(`/api/game/job2/${st.job}`, { method: 'POST', body: { answer: i } }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        st.res = x;
+        if (x.ok) sound.cash();
+        return api(`/api/game/job2/${st.job}`, { method: 'POST', body: {} });
+      }).then((x) => { st.task = x; twRe(st); }).catch(said), 'btn btn--ghost btn--block')));
+    },
+
+    moviequiz(body, st) {
+      const d = st.data;
+      setHead('star', '🎬 Kino savollari', d && d.movie ? `«${d.movie.title || 'Film'}»` : '');
+      if (!d) return;
+      if (d.owner) {
+        body.append(el('p', 'sheet-note', "Owner: hozirgi film uchun savollar yozing. Har savoldan keyin javoblarni vergul bilan, BIRINCHISI — to'g'ri javob."));
+        const ta = el('textarea', 'input-plain');
+        ta.rows = 6;
+        ta.placeholder = "Oy nima?\nYo'ldosh, Yulduz, Sayyora\nQuyosh qanday?\nYulduz, Sayyora, Yo'ldosh";
+        body.append(ta, actionBtn('check', 'Savollarni saqlash', () => {
+          const lines = ta.value.split('\n').map((x) => x.trim()).filter(Boolean);
+          const items = [];
+          for (let i = 0; i + 1 < lines.length; i += 2) items.push({ q: lines[i], options: lines[i + 1].split(',').map((x) => x.trim()) });
+          api('/api/game/moviequiz', { method: 'POST', body: { items } }).then(() => toast('Saqlandi! Hammaga e\'lon qilindi 🎬', 'success')).catch(said);
+        }, 'btn btn--primary btn--block'));
+        return;
+      }
+      if (!d.questions) { body.append(el('p', 'sheet-note', "Hozir kino uchun savollar yo'q. Kinoteatrda film qo'yilganda, owner savollar qo'shadi.")); return; }
+      if (d.done) { body.append(el('p', 'kitchen__ok', `Javob bergansiz: ${d.done.right}/${d.done.total} ✅`)); return; }
+      st.ans = st.ans || [];
+      d.questions.forEach((q, qi) => {
+        body.append(el('h3', 'life-h3', q.q));
+        const row = el('div', 'chips');
+        [...q.options].sort().forEach((o) => { const b = el('button', `chip${st.ans[qi] === o ? ' is-on' : ''}`, o); b.type = 'button'; b.addEventListener('click', () => { st.ans[qi] = o; twRe(st); }); row.append(b); });
+        body.append(row);
+      });
+      body.append(actionBtn('check', 'Javoblarni yuborish', () => api('/api/game/moviequiz', { method: 'POST', body: { answers: st.ans } }).then((x) => {
+        if (x.economy) { localVersion += 1; setEconomy(x.economy); }
+        toast(`${x.right}/${x.total} to'g'ri${x.pay ? ` · +${formatNumber(x.pay)} so'm` : ''}`, 'success');
+        TW_LOAD.moviequiz(st);
+      }).catch(said), 'btn btn--primary btn--block'));
+    },
 
     // ---- 🏢 Kompaniyam ----
     company(body, st) {
@@ -12338,6 +13130,8 @@ import * as THREE from 'three';
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
     tile('message', 'Pochta qutisi', "Xat va sovg'a 📮", openMail);
     tile('coins', 'Sarmoya', "Biznesga pul tiking 💼", openInvest);
+    tile('sparkles', '🌟 Yangi sarguzashtlar', 'Kosmos, cho\'l, millioner, kasblar va yana 15 ta', () => openTw('w2hub'));
+    tile('car', 'Ustaxona 2.0', 'Turbo, nitro, mashina yig\'ish 🔧', () => openTw('workshop'));
     tile('building', 'Kompaniyam', "O'z biznesingiz, xodimlar 🏢", () => openTw('company'));
     tile('trophy', 'Futbol chempionati', 'Klanlar 5×5 jadvali ⚽', () => openTw('fleague'));
     tile('car', 'Poyga ligasi', 'Har hafta yangi trassa 🏁', () => openTw('rleague'));
@@ -13424,6 +14218,9 @@ import * as THREE from 'three';
     }
     north.b3 = data.b3 || null;
     north.fmatch = data.fmatch || null;
+    plus.wforce = data.weather_force || null;
+    if (data.lava) toast('🔥 Lavaga tegdingiz! Boshlanish joyiga qaytdingiz', 'warn');
+    if (data.bday_me && !plus.bdayShown) { plus.bdayShown = true; sound.ding(); toast("🎂 Tug'ilgan kuningiz bilan! Atrofingizda sharlar — do'stlar tabriklasa, pul olasiz 🎉", 'success'); }
     setParties(data.parties || []);
     if (data.pet_ex) me.ex = { ...data.pet_ex, pt: data.pet_ex.pt || (me.ex && me.ex.pt) || null };
     if (data.pet_up) { sound.ding(); toast(`🐾 Uy hayvoningiz ${data.pet_up}-darajaga chiqdi! Yangi hiyla ochilgan bo'lishi mumkin`, 'success'); }
