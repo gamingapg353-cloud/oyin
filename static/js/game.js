@@ -2882,7 +2882,7 @@ import * as THREE from 'three';
       const top = Math.hypot(wantX, wantZ);
       const cur = me.cs || 0;
       const full = walkSpeed * car.speed * tuneSpeed(me.car);
-      const up = (full / (2 + car.speed * 0.3)) * (cur < full * 0.3 ? 0.7 : 1);
+      const up = (full / (1.2 + car.speed * 0.15)) * (cur < full * 0.3 ? 0.8 : 1);
       const lim = top > cur ? Math.min(top, cur + up * dt) : Math.max(top, cur - (full / 1.6) * dt);
       const d = top > 0 ? [wantX / top, wantZ / top] : [Math.cos(me.dir), Math.sin(me.dir)];
       wantX = d[0] * lim;
