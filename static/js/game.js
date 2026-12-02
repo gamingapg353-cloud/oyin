@@ -2877,17 +2877,6 @@ import * as THREE from 'three';
       wantZ = dz * speed;
       me.dir = Math.atan2(dz, dx);
     }
-    if (car && car.speed > 2 && me.h < 5) {
-      // Tez mashina: joyidan sekin qo'zg'aladi, asta-sekin tezlashadi; gaz qo'yib yuborilsa — sekinlashib to'xtaydi
-      const top = Math.hypot(wantX, wantZ);
-      const cur = me.cs || 0;
-      const full = walkSpeed * car.speed * tuneSpeed(me.car);
-      const up = (full / (1.2 + car.speed * 0.15)) * (cur < full * 0.3 ? 0.8 : 1);
-      const lim = top > cur ? Math.min(top, cur + up * dt) : Math.max(top, cur - (full / 1.6) * dt);
-      const d = top > 0 ? [wantX / top, wantZ / top] : [Math.cos(me.dir), Math.sin(me.dir)];
-      wantX = d[0] * lim;
-      wantZ = d[1] * lim;
-    }
     // Yomg'ir/qorda yo'l sirpanchiq: mashina doim biroz sirpanadi, drift esa ancha oson
     const grip = roadGrip();
     if (!car && me.h < 5 && inRink()) {
@@ -2915,7 +2904,6 @@ import * as THREE from 'three';
       else me.vz *= -0.2;
       me.moving = true;
     }
-    me.cs = Math.hypot(me.vx, me.vz);
     driftFx(dt, car);
     stepSpeedo();
     arenaTick(dt);
