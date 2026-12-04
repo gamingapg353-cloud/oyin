@@ -358,6 +358,7 @@
   // =====================================================================
   const AI_KEY = 'sx-ai-chat';
   let aiMsgs = JSON.parse(sessionStorage.getItem(AI_KEY) || '[]');
+  let aiChat = Number(sessionStorage.getItem(`${AI_KEY}-id`)) || null; // hozirgi suhbat (serverda saqlanadi)
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function md(text) {
     // Oddiy markdown: kod bloklari, **qalin**, `kod`, ro'yxatlar, sarlavhalar (avval hammasi xavfsiz qilinadi)
@@ -395,6 +396,7 @@
     for (let i = keep.length - 1; i >= 0; i -= 1) {
       if (keep[i].img && (pics += 1) > 2) keep[i] = { ...keep[i], img: undefined, text: keep[i].text || '📷 (rasm)' };
     }
+    try { if (aiChat) sessionStorage.setItem(`${AI_KEY}-id`, aiChat); else sessionStorage.removeItem(`${AI_KEY}-id`); } catch { /* */ }
     try { sessionStorage.setItem(AI_KEY, JSON.stringify(keep)); } catch { try { sessionStorage.removeItem(AI_KEY); } catch { /* */ } }
   }
   function dataFile(url) {
@@ -531,8 +533,9 @@
       try {
         const history = aiMsgs.slice(-12).map((m) => ({ role: m.role, text: m.text || (m.img ? '(rasm yubordim)' : '') }));
         history[history.length - 1].text = text;
-        const r = await api('/api/study/ai', { method: 'POST', body: { messages: history, image } });
+        const r = await api('/api/study/ai', { method: 'POST', body: { messages: history, image, chat: aiChat } });
         aiMsgs.push({ role: 'ai', text: r.text, actions: r.actions || [] });
+        if (r.chat) { aiChat = r.chat.id; loadChats(); }
         if (r.auto) setTimeout(() => runAiAction({ type: 'go', hash: r.auto }), 1200);
         if (r.left != null) left.textContent = `Bugun yana ${r.left} ta savol bera olasiz`;
       } catch (err) {
@@ -549,11 +552,85 @@
     });
     t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
     t.addEventListener('input', () => { t.style.height = 'auto'; t.style.height = `${Math.min(160, t.scrollHeight)}px`; });
+    // Chap tomonda: oldingi suhbatlar ro'yxati (Claude/ChatGPT kabi)
+    const shell = el('div', 'ai-shell');
+    const side = el('aside', 'ai-side');
+    const chatsBox = el('div', 'ai-side__list');
+    const closeSide = () => shell.classList.remove('is-side');
+    function newChat() {
+      aiMsgs = [];
+      aiChat = null;
+      saveAi();
+      render();
+      markActive();
+      closeSide();
+      t.focus();
+    }
+    function markActive() {
+      chatsBox.querySelectorAll('.ai-side__item').forEach((x) => x.classList.toggle('is-on', Number(x.dataset.id) === aiChat));
+    }
+    async function openChat(id) {
+      try {
+        const r = await api(`/api/study/ai/chats/${id}`);
+        aiMsgs = r.msgs;
+        aiChat = r.id;
+        saveAi();
+        render();
+        markActive();
+        closeSide();
+      } catch (err) { fail(err); }
+    }
+    function chatItem(c) {
+      const it = el('div', 'ai-side__item');
+      it.dataset.id = c.id;
+      const open = btn('ai-side__open', c.title, () => openChat(c.id), c.title);
+      const ren = btn('ai-side__ic', icon('pen'), async () => {
+        const v = window.prompt("Suhbat nomi", c.title);
+        if (!v || !v.trim()) return;
+        try { await api(`/api/study/ai/chats/${c.id}`, { method: 'POST', body: { title: v } }); loadChats(); } catch (err) { fail(err); }
+      }, "Nomini o'zgartirish");
+      const del = btn('ai-side__ic', icon('trash'), async () => {
+        if (!window.confirm(`«${c.title}» suhbatini o'chirasizmi?`)) return;
+        try {
+          await api(`/api/study/ai/chats/${c.id}`, { method: 'POST', body: { delete: true } });
+          if (aiChat === c.id) newChat();
+          loadChats();
+        } catch (err) { fail(err); }
+      }, "O'chirish");
+      it.append(open, ren, del);
+      return it;
+    }
+    async function loadChats() {
+      try {
+        const r = await api('/api/study/ai/chats');
+        if (!r.chats.length) { chatsBox.replaceChildren(el('p', 'sx-muted ai-side__empty', "Hali suhbat yo'q. Savol bering — shu yerda saqlanadi.")); return; }
+        // Bugun / Kecha / Oldinroq bo'yicha guruhlash
+        const day = 86400000;
+        const today = new Date().setHours(0, 0, 0, 0);
+        const groups = [['Bugun', (x) => x >= today], ['Kecha', (x) => x >= today - day], ['Shu hafta', (x) => x >= today - 7 * day], ['Oldinroq', () => true]];
+        const out = [];
+        let gi = -1;
+        r.chats.forEach((c) => {
+          const ms = c.updated * 1000;
+          const g = groups.findIndex(([, f]) => f(ms));
+          if (g !== gi) { gi = g; out.push(el('h5', 'ai-side__group', groups[g][0])); }
+          out.push(chatItem(c));
+        });
+        chatsBox.replaceChildren(...out);
+        markActive();
+      } catch (err) { chatsBox.replaceChildren(el('p', 'sx-muted ai-side__empty', "Suhbatlar yuklanmadi")); }
+    }
+    side.append(btn('btn btn--primary ai-side__new', [icon('plus'), ' Yangi suhbat'], newChat), el('h4', 'ai-side__title', 'Suhbatlar'), chatsBox);
     const top = el('div', 'ai__top');
-    top.append(left, btn('btn btn--ghost', [icon('refresh'), ' Yangi suhbat'], () => { aiMsgs = []; sessionStorage.removeItem(AI_KEY); render(); }));
+    top.append(btn('btn btn--ghost ai__side-btn', [icon('menu'), ' Suhbatlar'], () => shell.classList.toggle('is-side')), left,
+      btn('btn btn--ghost', [icon('plus'), ' Yangi suhbat'], newChat));
     wrap.append(top, list, form);
-    root.append(wrap);
+    const shade = el('div', 'ai-shell__shade');
+    shade.addEventListener('click', closeSide);
+    shell.append(side, shade, wrap);
+    root.append(shell);
     render();
+    loadChats();
   }
   viewLoaders.ai = loadAi;
 

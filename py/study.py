@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS st_deck_prog (
     deck INTEGER NOT NULL, player_key TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', updated REAL NOT NULL,
     PRIMARY KEY (deck, player_key)
 );
+CREATE TABLE IF NOT EXISTS ai_chat (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, title TEXT NOT NULL,
+    msgs TEXT NOT NULL DEFAULT '[]', updated REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_chat_owner ON ai_chat(owner, updated);
 CREATE TABLE IF NOT EXISTS st_typing (
     player_key TEXT PRIMARY KEY, wpm INTEGER NOT NULL DEFAULT 0, acc INTEGER NOT NULL DEFAULT 0,
     runs INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL
@@ -48,6 +53,8 @@ PASS = 0.6
 LESSON_PRIZE = 50
 AI_DAY = 40
 AI_IMG_MAX = 4 * 1024 * 1024
+AI_CHATS = 60       # bitta foydalanuvchida saqlanadigan suhbatlar
+AI_CHAT_MSGS = 80   # bitta suhbatdagi xabarlar
 _ai_used: dict = {}
 
 SEED_COURSE = ("HTML asoslari", "Sayt yasashni noldan boshlaymiz: teglar, matn, rasm va havolalar.", "🌐", [
@@ -513,7 +520,78 @@ def api_ai():
         return _err("AI javob bermadi. Qayta so'rang.")
     _ai_used[(me, day)] = used + 1
     text, actions, auto = ai_site.run_actions(db, user, staff, text[:6000], question)
-    return jsonify(text=text or "✅", actions=actions, auto=auto, left=max(0, AI_DAY - used - 1) if me != "owner" else None)
+    text = text or "✅"
+    chat = _save_chat(db, me, (request.get_json(silent=True) or {}).get("chat"), question, bool(img), text, actions)
+    return jsonify(text=text, actions=actions, auto=auto, chat=chat,
+                   left=max(0, AI_DAY - used - 1) if me != "owner" else None)
+
+
+def _save_chat(db, me, chat_id, question, has_img, answer, actions):
+    """Savol va javobni suhbatga yozadi (rasmning o'zi saqlanmaydi). Yangi suhbat bo'lsa yaratadi."""
+    row = None
+    if isinstance(chat_id, int) or (isinstance(chat_id, str) and chat_id.isdigit()):
+        row = db.execute("SELECT id, title, msgs FROM ai_chat WHERE id = ? AND owner = ?", (int(chat_id), me)).fetchone()
+    q = question.strip()
+    if has_img and q == "Rasmdagi masalani yechib, tushuntirib ber":
+        q = ""
+    me_msg = {"role": "me", "text": q or "📷 (rasm)"}
+    if has_img and q:
+        me_msg["text"] = "📷 " + q
+    new = [me_msg, {"role": "ai", "text": answer, "actions": actions}]
+    now = time.time()
+    if row:
+        try:
+            msgs = json.loads(row["msgs"])
+        except ValueError:
+            msgs = []
+        msgs = (msgs + new)[-AI_CHAT_MSGS:]
+        db.execute("UPDATE ai_chat SET msgs = ?, updated = ? WHERE id = ?", (json.dumps(msgs, ensure_ascii=False), now, row["id"]))
+        db.commit()
+        return {"id": row["id"], "title": row["title"]}
+    title = re.sub(r"\s+", " ", q or "📷 Rasmli savol")[:60]
+    cid = db.execute("INSERT INTO ai_chat (owner, title, msgs, updated) VALUES (?, ?, ?, ?)",
+                     (me, title, json.dumps(new, ensure_ascii=False), now)).lastrowid
+    old = db.execute("SELECT id FROM ai_chat WHERE owner = ? ORDER BY updated DESC LIMIT -1 OFFSET ?", (me, AI_CHATS)).fetchall()
+    for r in old:
+        db.execute("DELETE FROM ai_chat WHERE id = ?", (r["id"],))
+    db.commit()
+    return {"id": cid, "title": title}
+
+
+@bp.get("/api/study/ai/chats")
+@login_required
+def api_ai_chats():
+    rows = get_db().execute("SELECT id, title, updated FROM ai_chat WHERE owner = ? ORDER BY updated DESC",
+                            (current_user()["key"],)).fetchall()
+    return jsonify(chats=[{"id": r["id"], "title": r["title"], "updated": r["updated"]} for r in rows])
+
+
+@bp.get("/api/study/ai/chats/<int:cid>")
+@login_required
+def api_ai_chat(cid):
+    r = get_db().execute("SELECT id, title, msgs FROM ai_chat WHERE id = ? AND owner = ?", (cid, current_user()["key"])).fetchone()
+    if not r:
+        return _err("Suhbat topilmadi", 404)
+    return jsonify(id=r["id"], title=r["title"], msgs=json.loads(r["msgs"]))
+
+
+@bp.post("/api/study/ai/chats/<int:cid>")
+@login_required
+def api_ai_chat_edit(cid):
+    db = get_db()
+    me = current_user()["key"]
+    data = request.get_json(silent=True) or {}
+    if data.get("delete"):
+        db.execute("DELETE FROM ai_chat WHERE id = ? AND owner = ?", (cid, me))
+    else:
+        title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:60]
+        if not title:
+            return _err("Nom yozing")
+        if mod.bad_word(title):
+            return _err("🚫 Yomon so'z ishlatmang")
+        db.execute("UPDATE ai_chat SET title = ? WHERE id = ? AND owner = ?", (title, cid, me))
+    db.commit()
+    return jsonify(ok=True)
 
 
 # --------------------------------------------------------------------------- #
