@@ -29,6 +29,7 @@
 
       <nav class="nav" aria-label="Asosiy menyu">
         <a class="nav__link" href="#games" data-view="games">{{ icon('gamepad') }}<span>O'yinlar</span></a>
+        <a class="nav__link" href="#video" data-view="video">{{ icon('video') }}<span>Video</span></a>
         <a class="nav__link" href="#telegram" data-view="telegram">{{ icon('send') }}<span>Telegram</span><b class="nav__badge" id="tg-nav-badge" hidden></b></a>
         <a class="nav__link" href="#homework" data-view="homework">{{ icon('book') }}<span>Uy vazifa</span></a>
         <a class="nav__link" href="#learn" data-view="learn">{{ icon('sparkles') }}<span>Mashqlar</span></a>
@@ -377,6 +378,10 @@
         </section>
 
         <!-- Telegram: o'yindagilar bilan yozishma va ovozli xabarlar -->
+        <section class="view" data-view="video" data-title="Video" hidden>
+          <div class="vt" id="vt-root"></div>
+        </section>
+
         <section class="view" data-view="telegram" data-title="Telegram" hidden>
           <div class="tg" id="tg-root"></div>
         </section>
@@ -493,6 +498,7 @@
   <script src="{{ asset('js/learn.js') }}"></script>
   <script src="{{ asset('js/portal.js') }}"></script>
   <script src="{{ asset('js/telegram.js') }}"></script>
+  <script src="{{ asset('js/video.js') }}"></script>
   <script src="{{ asset('js/panel.js') }}"></script>
 </body>
 </html>
