@@ -153,6 +153,7 @@
       navigator.clipboard?.writeText(url).then(() => { share.textContent = '✅ Nusxa olindi'; }, () => window.prompt('Havola:', url));
     });
     acts.append(like, share);
+    if (!v.mine && v.kind === 'file') acts.append(btn('vt-pill', [icon('flag'), ' Shikoyat'], () => Oyin.sx.report('video', v.id)));
     if (v.can_delete) {
       acts.append(btn('vt-pill vt-pill--danger', [icon('trash'), " O'chirish"], async () => {
         if (!window.confirm(`«${v.title}» videosini o'chirasizmi? Qaytarib bo'lmaydi.`)) return;
@@ -208,6 +209,7 @@
       top.append(el('strong', null, c.name), el('small', null, ago(c.created)));
       body.append(top, el('p', null, c.text));
       item.append(avatarEl(c.name, c.avatar, 'avatar vt-av'), body);
+      if (!c.mine) item.append(Oyin.sx.reportBtn('vid_comment', c.id, 'vt-comment__del'));
       if (c.can_delete) {
         item.append(btn('vt-comment__del', icon('trash'), async () => {
           if (!window.confirm("Izohni o'chirasizmi?")) return;

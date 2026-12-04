@@ -288,6 +288,14 @@ def api_delete(vid: int):
         return _err("Video topilmadi", 404)
     if not ((r["owner"] == me and not r["channel"]) or _staff(user)):
         return _err("Bu videoni o'chira olmaysiz", 403)
+    remove_video(db, vid)
+    return jsonify(ok=True)
+
+
+def remove_video(db, vid: int) -> None:
+    r = db.execute("SELECT * FROM vid_video WHERE id = ?", (vid,)).fetchone()
+    if r is None:
+        return
     for name in (r["src"] if r["kind"] == "file" else None, r["thumb"]):
         if name:
             (_dir() / name).unlink(missing_ok=True)
@@ -295,4 +303,3 @@ def api_delete(vid: int):
     db.execute("DELETE FROM vid_comment WHERE vid = ?", (vid,))
     db.execute("DELETE FROM vid_video WHERE id = ?", (vid,))
     db.commit()
-    return jsonify(ok=True)

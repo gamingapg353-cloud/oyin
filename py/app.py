@@ -34,6 +34,10 @@ import game_plus
 import game_more
 import messenger
 import videos
+import mod
+import hub
+import study
+import live
 import game_biz
 import game_world2
 import learn
@@ -86,6 +90,10 @@ app.register_blueprint(game.bp)
 app.register_blueprint(game_more.bp)
 app.register_blueprint(messenger.bp)
 app.register_blueprint(videos.bp)
+app.register_blueprint(mod.bp)
+app.register_blueprint(hub.bp)
+app.register_blueprint(study.bp)
+app.register_blueprint(live.bp)
 app.register_blueprint(game_biz.bp)
 app.register_blueprint(game_world2.bp)
 app.register_blueprint(game_social.bp)

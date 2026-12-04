@@ -454,6 +454,7 @@
     menu.append(bar);
     const canDel = m.me || (m.from_key && st.peer && ['owner', 'admin'].includes(st.peer.role));
     if (m.kind === 'text') menu.append(btn('tg__menu-item', '📋 Nusxa olish', '', () => { menu.remove(); navigator.clipboard?.writeText(m.text).catch(() => {}); }));
+    if (!m.me && m.kind === 'text' && m.text && window.Oyin.sx) menu.append(btn('tg__menu-item', '🚩 Shikoyat qilish', '', () => { menu.remove(); window.Oyin.sx.report(m.from_key ? 'tg' : 'pm', m.id); }));
     if (canDel) {
       menu.append(btn('tg__menu-item is-danger', "🗑️ O'chirish", '', () => {
         menu.remove();
