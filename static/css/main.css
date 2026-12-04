@@ -11718,6 +11718,14 @@ textarea.input {
   font-size: 13px;
 }
 
+.ai__act.is-done {
+  opacity: .75;
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: inherit;
+  box-shadow: none;
+}
+
 .ai__msg-img {
   display: block;
   width: auto;

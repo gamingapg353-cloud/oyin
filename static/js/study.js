@@ -431,9 +431,36 @@
       if (inp) { inp.value = a.q; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus(); }
     }
   }
+  // Boshqaruv amali (ball, ban, e'lon...): faqat foydalanuvchi bosganda, saytning o'z API si orqali bajariladi
+  const AI_API_OK = /^\/api\/(users\/\d+\/points|points\/gift|ban|admin\/announce|homeworks|users)$/;
+  async function runAiApi(a, b) {
+    if (a.done || !AI_API_OK.test(a.url) || a.method !== 'POST') return;
+    if (!window.confirm(`Bajarilsinmi?
+
+${a.ask || a.label}`)) return;
+    b.disabled = true;
+    try {
+      await api(a.url, { method: 'POST', body: a.body });
+      a.done = true;
+      b.textContent = `✔ Bajarildi: ${a.ask || a.label}`;
+      b.classList.add('is-done');
+      toast('✅ Bajarildi');
+      saveAi();
+    } catch (err) {
+      b.disabled = false;
+      fail(err);
+    }
+  }
   function aiActions(actions) {
     const row = el('div', 'ai__acts');
-    actions.forEach((a) => row.append(btn('btn btn--ghost ai__act', a.label, () => runAiAction(a))));
+    actions.forEach((a) => {
+      if (a.type === 'api') {
+        if (!AI_API_OK.test(a.url || '')) return;
+        const b = btn('btn btn--primary ai__act', a.done ? `✔ Bajarildi: ${a.ask || a.label}` : a.label, () => runAiApi(a, b));
+        if (a.done) { b.disabled = true; b.classList.add('is-done'); }
+        row.append(b);
+      } else row.append(btn('btn btn--ghost ai__act', a.label, () => runAiAction(a)));
+    });
     return row;
   }
   function loadAi() {

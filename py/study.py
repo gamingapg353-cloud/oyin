@@ -537,7 +537,8 @@ def _save_chat(db, me, chat_id, question, has_img, answer, actions):
     me_msg = {"role": "me", "text": q or "📷 (rasm)"}
     if has_img and q:
         me_msg["text"] = "📷 " + q
-    new = [me_msg, {"role": "ai", "text": answer, "actions": actions}]
+    # Boshqaruv tugmalari («✅ Bajarish») saqlanmaydi: eski suhbatni ochganda qayta bosilib ketmasin
+    new = [me_msg, {"role": "ai", "text": answer, "actions": [a for a in actions if a.get("type") != "api"]}]
     now = time.time()
     if row:
         try:
