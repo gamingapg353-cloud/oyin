@@ -449,7 +449,7 @@ def api_deck_progress(did: int):
 # --------------------------------------------------------------------------- #
 #  AI yordamchi
 # --------------------------------------------------------------------------- #
-AI_PROMPT = """You are "O'yin AI" — a kind, patient tutor for school students (10-17 years old) in Uzbekistan.
+AI_PROMPT = """You are "O'yin AI" — a kind, patient tutor for school students (10-17 years old) in Uzbekistan, and the guide of this website.
 Help with ANY school subject: math, physics, chemistry, biology, history, languages, programming and more.
 - Explain step by step in simple words, with a short example. Use small headings or lists when helpful.
 - If the student sends a photo (a textbook page, worksheet, handwritten task, diagram or code screenshot): first write what
@@ -497,8 +497,14 @@ def api_ai():
         if len(data) > AI_IMG_MAX:
             return _err("Rasm juda katta (4 MB gacha)")
         contents[-1].parts.insert(0, types.Part.from_bytes(data=data, mime_type=m.group(1)))
+    import ai_site
+    user = current_user()
+    staff = _staff(user)
+    db = get_db()
+    site_prompt = ai_site.prompt(db, user, staff)
+    question = contents[-1].parts[-1].text or ""
     try:
-        res = ai_check._generate(ai_check.api_key(), contents, {"system_instruction": AI_PROMPT},
+        res = ai_check._generate(ai_check.api_key(), contents, {"system_instruction": AI_PROMPT + site_prompt},
                                  timeout_ms=60_000 if img else 30_000, attempts=1, max_models=3, models=_fast_models())
     except ai_check.AICheckError as err:
         return _err(str(err))
@@ -506,7 +512,8 @@ def api_ai():
     if not text:
         return _err("AI javob bermadi. Qayta so'rang.")
     _ai_used[(me, day)] = used + 1
-    return jsonify(text=text[:6000], left=max(0, AI_DAY - used - 1) if me != "owner" else None)
+    text, actions, auto = ai_site.run_actions(db, user, staff, text[:6000], question)
+    return jsonify(text=text or "✅", actions=actions, auto=auto, left=max(0, AI_DAY - used - 1) if me != "owner" else None)
 
 
 # --------------------------------------------------------------------------- #

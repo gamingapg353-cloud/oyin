@@ -421,6 +421,19 @@
       img.src = URL.createObjectURL(file);
     });
   }
+  // AI ko'rsatgan amallar: bo'limni ochish, saytdan qidirish
+  function runAiAction(a) {
+    if (a.type === 'go' && /^[a-z-]+(\/[a-z0-9-]+){0,2}$/.test(a.hash)) window.location.hash = a.hash;
+    if (a.type === 'search') {
+      const inp = document.getElementById('gsearch-input');
+      if (inp) { inp.value = a.q; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus(); }
+    }
+  }
+  function aiActions(actions) {
+    const row = el('div', 'ai__acts');
+    actions.forEach((a) => row.append(btn('btn btn--ghost ai__act', a.label, () => runAiAction(a))));
+    return row;
+  }
   function loadAi() {
     const root = $('sx-ai');
     if (!root) return;
@@ -470,7 +483,11 @@
     const left = el('small', 'sx-muted ai__left');
     function bubble(m) {
       const b = el('div', `ai__msg ai__msg--${m.role}`);
-      if (m.role === 'ai') { b.append(el('span', 'ai__av', '🤖'), md(m.text)); } else {
+      if (m.role === 'ai') {
+        const body = md(m.text);
+        if (m.actions?.length) body.append(aiActions(m.actions));
+        b.append(el('span', 'ai__av', '🤖'), body);
+      } else {
         if (m.img) { const im = el('img', 'ai__msg-img'); im.src = m.img; im.alt = 'Yuborilgan rasm'; b.append(im); }
         if (m.text) b.append(el('p', '', m.text));
       }
@@ -482,9 +499,11 @@
         const hello = el('div', 'ai__hello');
         hello.append(el('span', 'ai__big', '🤖'), el('h2', '', "Salom! Men O'yin AI yordamchisiman"),
           el('p', 'sx-muted', "Matematika, fizika, ingliz tili, tarix, dasturlash — istalgan fandan so'rang. Tushuntirib beraman!"),
-          el('p', 'sx-muted', "📷 Masala yoki kitob sahifasini rasmga olib yuboring — o'qib, bosqichma-bosqich yechib beraman."));
+          el('p', 'sx-muted', "📷 Masala yoki kitob sahifasini rasmga olib yuboring — o'qib, bosqichma-bosqich yechib beraman."),
+          el('p', 'sx-muted', "🧭 Sayt haqida ham so'rang: bo'limlarni ochib beraman, eslatma yozaman, kalendarga eslatma qo'shaman."));
         const chips = el('div', 'ai__chips');
-        ["Kasrlarni qanday qo'shamiz?", 'Fotosintez nima?', 'Present Simple qachon ishlatiladi?', 'CSS da flexbox nima?', 'Pifagor teoremasini tushuntir', 'Amir Temur haqida qisqacha']
+        ["Bugun nima qilishim kerak?", 'Eslatmalarni och', "Ertaga soat 17:00 da matematika tayyorlashni eslat",
+          "Kasrlarni qanday qo'shamiz?", 'Fotosintez nima?', 'Present Simple qachon ishlatiladi?', 'CSS da flexbox nima?', 'Pifagor teoremasini tushuntir', 'Amir Temur haqida qisqacha']
           .forEach((q) => chips.append(btn('vt-chip', q, () => { t.value = q; form.requestSubmit(); })));
         hello.append(chips);
         list.append(hello);
@@ -513,7 +532,8 @@
         const history = aiMsgs.slice(-12).map((m) => ({ role: m.role, text: m.text || (m.img ? '(rasm yubordim)' : '') }));
         history[history.length - 1].text = text;
         const r = await api('/api/study/ai', { method: 'POST', body: { messages: history, image } });
-        aiMsgs.push({ role: 'ai', text: r.text });
+        aiMsgs.push({ role: 'ai', text: r.text, actions: r.actions || [] });
+        if (r.auto) setTimeout(() => runAiAction({ type: 'go', hash: r.auto }), 1200);
         if (r.left != null) left.textContent = `Bugun yana ${r.left} ta savol bera olasiz`;
       } catch (err) {
         aiMsgs.pop();

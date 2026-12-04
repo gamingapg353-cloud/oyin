@@ -1052,6 +1052,9 @@ textarea.input { resize: vertical; }
     svg { width: 14px; height: 14px; }
   }
 
+  &__acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  &__act { padding: 6px 12px; font-size: 13px; }
+
   &__msg-img { display: block; width: auto; max-width: 100%; max-height: 320px; margin-bottom: 6px; border-radius: 12px; object-fit: contain; background: rgba(0, 0, 0, 0.15); }
   &__msg--me:has(.ai__msg-img) { flex-direction: column; gap: 0; padding: 6px; }
   &__msg--me:has(.ai__msg-img) p { padding: 2px 8px 4px; }

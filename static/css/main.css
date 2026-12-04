@@ -11539,6 +11539,18 @@ textarea.input {
   height: 14px;
 }
 
+.ai__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ai__act {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
 .ai__msg-img {
   display: block;
   width: auto;
