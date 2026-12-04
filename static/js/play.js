@@ -1,0 +1,793 @@
+// Kunlik vazifa (streak), Loyihalar ko'rgazmasi, Sertifikatlar, Jonli viktorina (PIN bilan) va Mini-o'yinlar
+(() => {
+  const Oyin = window.Oyin;
+  const { api, el, icon, avatarEl, viewLoaders } = Oyin;
+  const { fail, btn, ago, num, input, modal, toast, shrink, reportBtn, h, hashParts } = Oyin.sx;
+  const APP = window.APP || {};
+  const $ = (id) => document.getElementById(id);
+  const isStaff = APP.role === 'owner' || APP.admin;
+  const timers = {};
+  const stopTimer = (k) => { clearInterval(timers[k]); clearTimeout(timers[k]); timers[k] = 0; };
+  window.addEventListener('hashchange', () => {
+    const v = hashParts()[0];
+    if (v !== 'kahoot') stopTimer('kh');
+    if (v !== 'mini') { stopTimer('room'); stopTimer('snake'); }
+  });
+
+  // =====================================================================
+  //  Kunlik vazifa
+  // =====================================================================
+  async function loadDaily() {
+    const root = $('sx-daily');
+    if (!root) return;
+    let d;
+    try { d = await api('/api/daily'); } catch (err) { fail(err); return; }
+    const s = d.streak;
+    const week = h('div.dl-week', d.week.map((w) => h(`div.dl-day${w.ok ? '.is-ok' : w.tried ? '.is-miss' : ''}`,
+      h('span', w.ok ? '🔥' : w.tried ? '✖' : '·'), h('small', ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'][new Date(w.day).getDay()]))));
+    const hero = h('div.dl-hero',
+      h('div.dl-flame', h('b', s.streak), h('span', '🔥')),
+      h('div.sx-grow', h('h2', s.streak ? `${s.streak} kun ketma-ket!` : 'Bugundan boshlang!'),
+        h('p.sx-muted', `Rekord: ${s.best} kun · Jami: ${s.total} kun. Har kuni 3 ta dasturlash savoli — 2 tasiga to'g'ri javob bersangiz, olov yonadi va +${d.prize + 10 * Math.min(s.streak + 1, 10)} o'yin puli olasiz.`),
+        week));
+    const qbox = h('div.dl-qs');
+    const answers = d.questions.map(() => null);
+    const submit = btn('btn btn--primary', 'Javoblarni yuborish', async () => {
+      if (answers.some((a) => a == null)) { toast('Hamma savolga javob bering'); return; }
+      submit.disabled = true;
+      try {
+        const r = await api('/api/daily', { method: 'POST', body: { answers } });
+        toast(r.prize ? `🔥 ${r.correct}/3 to'g'ri! +${r.prize} o'yin puli` : `${r.correct}/3 — bugun olov yonmadi. Ertaga yana urinib ko'ring!`);
+        loadDaily();
+      } catch (err) { fail(err); submit.disabled = false; }
+    });
+    d.questions.forEach((q, i) => {
+      const opts = h('div.dl-opts');
+      q.options.forEach((o, j) => {
+        const done = d.done && q.a != null;
+        const cls = done ? (j === q.a ? ' dl-ok' : '') : '';
+        const b = btn(`dl-opt${cls}`, o, done ? null : () => {
+          answers[i] = j;
+          opts.querySelectorAll('.dl-opt').forEach((x, k) => x.classList.toggle('is-on', k === j));
+        });
+        opts.append(b);
+      });
+      qbox.append(h('div.sx-card.dl-q', h('span.sx-tag', q.type), h('h3', q.q), q.code ? h('pre.dl-code', q.code) : '', opts));
+    });
+    const top = h('div.sx-card', h('h3', '🏆 Eng uzun olovlar'), h('ol.dl-top', d.top.length ? d.top.map((t) => h('li', avatarEl(t.name, t.avatar, 'avatar'), h('span.sx-grow', t.name), h('b', `🔥 ${t.streak}`))) : h('p.sx-muted', "Hali hech kim yo'q")));
+    root.replaceChildren(hero,
+      d.done ? h('div.sx-card.dl-done', h('h3', d.done.correct >= 2 ? `✅ Bugungi vazifa bajarildi (${d.done.correct}/3)` : `❌ Bugun ${d.done.correct}/3 — olov yonmadi`), h('p.sx-muted', 'Ertaga yangi savollar chiqadi. To\'g\'ri javoblar yashil rangda.')) : '',
+      qbox, d.done ? '' : submit, top);
+  }
+  viewLoaders.daily = loadDaily;
+
+  // =====================================================================
+  //  Loyihalar ko'rgazmasi
+  // =====================================================================
+  const pj = { tab: 'new' };
+  async function loadShowcase() {
+    const root = $('sx-showcase');
+    if (!root) return;
+    let d;
+    try { d = await api(`/api/showcase?tab=${pj.tab}`); } catch (err) { fail(err); return; }
+    const tabs = h('div.vt-tabs', [['new', 'Yangi'], ['top', '⭐ Eng yaxshi'], ['mine', 'Mening loyihalarim']].map(([k, t]) =>
+      btn(`vt-chip${pj.tab === k ? ' is-on' : ''}`, t, () => { pj.tab = k; loadShowcase(); })));
+    const grid = h('div.pj-grid');
+    d.items.forEach((p, i) => {
+      const vote = btn(`pj-vote${p.voted ? ' is-on' : ''}`, `⭐ ${p.votes}`, async () => {
+        try { const r = await api(`/api/showcase/${p.id}/vote`, { method: 'POST' }); vote.textContent = `⭐ ${r.votes}`; vote.classList.toggle('is-on', r.voted); } catch (err) { fail(err); }
+      }, p.mine ? "O'z loyihangiz" : 'Ovoz berish');
+      if (p.mine) vote.disabled = true;
+      const cover = p.img ? h('img.pj-img', { src: p.img, alt: '', loading: 'lazy' }) : h('div.pj-img.pj-img--empty', { style: `--h:${(p.id * 47) % 360}` }, p.title.slice(0, 1).toUpperCase());
+      const acts = h('div.pj-acts', vote, h('a.btn.btn--primary', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, icon('link'), ' Ochish'));
+      if (!p.mine) acts.append(reportBtn('project', p.id));
+      if (p.mine || d.staff) {
+        acts.append(btn('sx-icon-btn', icon('trash'), async () => {
+          if (!window.confirm("Loyiha o'chirilsinmi?")) return;
+          try { await api(`/api/showcase/${p.id}/delete`, { method: 'POST' }); loadShowcase(); } catch (err) { fail(err); }
+        }, "O'chirish"));
+      }
+      grid.append(h('article.pj-card', pj.tab === 'top' && i < 3 ? h('span.pj-medal', ['🥇', '🥈', '🥉'][i]) : '', cover,
+        h('div.pj-body', h('h3', p.title), h('p.sx-muted', p.about || ''),
+          h('div.hb-who', avatarEl(p.name, p.avatar, 'avatar hb-av'), h('div.hb-who__t', p.owner.startsWith('u') ? h('a', { href: `#profile/${p.owner.slice(1)}` }, p.name) : h('strong', p.name), h('small', ago(p.created))))),
+        acts));
+    });
+    if (!d.items.length) grid.append(h('p.sx-empty', "Hali loyiha yo'q. Saytingizni birinchi bo'lib ko'rsating!"));
+    root.replaceChildren(h('div.hb-bar', h('div.sx-grow', h('h2', '🚀 Loyihalar ko\'rgazmasi'), h('p.sx-muted', "Yasagan saytingiz yoki o'yiningizni ko'rsating, boshqalar ⭐ ovoz beradi.")),
+      btn('btn btn--primary', [icon('plus'), ' Loyiha qo\'shish'], addProject)), tabs, grid);
+  }
+  function addProject() {
+    const title = input('', 'Loyiha nomi');
+    const url = input('', 'Havola: https://...');
+    url.type = 'url';
+    const about = input('', 'Qisqacha: nima qiladi, nimada yasalgan', '', 'textarea');
+    about.rows = 3;
+    let file = null;
+    const pic = h('input', { type: 'file', accept: 'image/*', onchange: async () => { file = pic.files[0] ? await shrink(pic.files[0]) : null; } });
+    modal({
+      title: "🚀 Loyiha qo'shish",
+      body: [title, url, about, h('label.sx-muted', 'Rasm (sayt skrinshoti, ixtiyoriy): ', pic)],
+      ok: "Qo'shish",
+      onOk: async () => {
+        const form = new FormData();
+        form.append('title', title.value);
+        form.append('url', url.value.trim());
+        form.append('about', about.value);
+        if (file) form.append('img', file);
+        await api('/api/showcase/new', { method: 'POST', form });
+        toast("Loyiha qo'shildi!");
+        pj.tab = 'new';
+        loadShowcase();
+      },
+    });
+  }
+  viewLoaders.showcase = loadShowcase;
+
+  // =====================================================================
+  //  Sertifikatlar
+  // =====================================================================
+  function certCanvas(c, name) {
+    const cv = h('canvas', { width: 1600, height: 1130 });
+    const x = cv.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 1600, 1130);
+    g.addColorStop(0, '#fffdf5');
+    g.addColorStop(1, '#fff7e0');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 1600, 1130);
+    x.strokeStyle = '#b8860b';
+    x.lineWidth = 14;
+    x.strokeRect(40, 40, 1520, 1050);
+    x.lineWidth = 3;
+    x.strokeRect(70, 70, 1460, 990);
+    x.textAlign = 'center';
+    x.fillStyle = '#7c5a00';
+    x.font = 'bold 92px Georgia, serif';
+    x.fillText('SERTIFIKAT', 800, 230);
+    x.font = '34px Georgia, serif';
+    x.fillStyle = '#555';
+    x.fillText('Ushbu sertifikat', 800, 320);
+    x.font = 'bold 76px Georgia, serif';
+    x.fillStyle = '#1e293b';
+    x.fillText(name, 800, 430, 1300);
+    x.fillStyle = '#b8860b';
+    x.fillRect(450, 460, 700, 3);
+    x.font = '34px Georgia, serif';
+    x.fillStyle = '#555';
+    x.fillText('quyidagi kursni muvaffaqiyatli tugatgani uchun beriladi:', 800, 540);
+    x.font = 'bold 60px Georgia, serif';
+    x.fillStyle = '#1d4ed8';
+    x.fillText(`${c.emoji} ${c.title}`, 800, 640, 1300);
+    x.font = '32px Georgia, serif';
+    x.fillStyle = '#444';
+    const d = new Date(c.date * 1000);
+    x.fillText(`${c.lessons} ta dars · o'rtacha natija ${c.score}% · ${d.toLocaleDateString('uz')}`, 800, 720);
+    // Muhr
+    x.beginPath();
+    x.arc(1300, 900, 95, 0, Math.PI * 2);
+    x.fillStyle = '#b91c1c';
+    x.fill();
+    x.fillStyle = '#fff';
+    x.font = 'bold 64px Georgia, serif';
+    x.fillText('★', 1300, 925);
+    x.textAlign = 'left';
+    x.fillStyle = '#666';
+    x.font = '24px monospace';
+    x.fillText(`Tekshirish: ${window.location.origin}/cert/${c.code}`, 130, 960);
+    x.font = 'italic 30px Georgia, serif';
+    x.fillText("O'yin — o'quv markazi", 130, 900);
+    return cv;
+  }
+  async function loadCerts() {
+    const root = $('sx-certs');
+    if (!root) return;
+    let d;
+    try { d = await api('/api/certs'); } catch (err) { fail(err); return; }
+    const list = h('div.ct-list');
+    d.certs.forEach((c) => {
+      const cv = certCanvas(c, d.name);
+      cv.className = 'ct-canvas';
+      list.append(h('div.sx-card.ct-item', cv, h('div.sx-row',
+        btn('btn btn--primary', [icon('download'), ' Rasm (PNG)'], () => h('a', { href: cv.toDataURL('image/png'), download: `sertifikat-${c.title}.png` }).click()),
+        btn('btn btn--ghost', '🖨 Chop etish / PDF', () => {
+          const w = window.open('', '_blank');
+          if (!w) { toast('Oyna ochilmadi — brauzerda ruxsat bering'); return; }
+          w.document.write(`<title>Sertifikat</title><style>@page{size:A4 landscape;margin:0}body{margin:0}img{width:100%;display:block}</style><img src="${cv.toDataURL('image/png')}">`);
+          w.document.close();
+          setTimeout(() => w.print(), 400);
+        }),
+        btn('btn btn--ghost', [icon('link'), ' Havolani nusxalash'], async () => {
+          try { await navigator.clipboard.writeText(`${window.location.origin}/cert/${c.code}`); toast('Nusxalandi'); } catch { window.prompt('Havola:', `${window.location.origin}/cert/${c.code}`); }
+        }))));
+    });
+    root.replaceChildren(h('div.hb-bar', h('div.sx-grow', h('h2', '🎓 Sertifikatlarim'), h('p.sx-muted', "Kursning hamma darsidan o'tsangiz — chiroyli sertifikat olasiz. Uni chop etish yoki PDF qilib saqlash mumkin."))),
+      d.certs.length ? list : h('div.sx-card', h('p', "Hali sertifikat yo'q."), h('a.btn.btn--primary', { href: '#courses' }, icon('cap'), ' Kurslarga o\'tish')));
+  }
+  viewLoaders.certs = loadCerts;
+
+  // =====================================================================
+  //  Jonli viktorina
+  // =====================================================================
+  const KH_COLORS = ['#e11d48', '#2563eb', '#ca8a04', '#16a34a'];
+  const KH_SHAPES = ['▲', '◆', '●', '■'];
+  async function loadKahoot(param) {
+    const root = $('sx-kahoot');
+    if (!root) return;
+    stopTimer('kh');
+    const parts = hashParts();
+    if (parts[1] === 'edit') { editQuiz(parts[2] ? Number(parts[2]) : null); return; }
+    if (parts[1] === 'play' && parts[2]) { joinGame(parts[2]); return; }
+    if (param && /^\d{6}$/.test(param)) { joinGame(param); return; }
+    let d;
+    try { d = await api('/api/kahoot'); } catch (err) { fail(err); return; }
+    const pin = input('kh-pin', 'PIN kod');
+    pin.inputMode = 'numeric';
+    pin.maxLength = 6;
+    const joinForm = h('form.kh-join', { onsubmit: (e) => { e.preventDefault(); if (/^\d{6}$/.test(pin.value.trim())) window.location.hash = `kahoot/play/${pin.value.trim()}`; else toast('6 xonali PIN yozing'); } },
+      h('h2', '🎯 Jonli viktorina'), h('p.sx-muted', "O'qituvchi bergan PIN kodni yozing va tez javob bering — tezroq javob ko'proq ball!"),
+      h('div.sx-row', pin, h('button.btn.btn--primary', { type: 'submit' }, 'Kirish')));
+    const live = d.live.length ? h('div.sx-card', h('h3', '🔴 Hozir boshlanayotganlar'), d.live.map((g) => h('a.kh-live', { href: `#kahoot/play/${g.pin}` },
+      h('b', g.title), h('span.sx-muted', `${g.host} · ${g.players} o'yinchi`), h('span.sx-tag', `PIN ${g.pin}`)))) : '';
+    const list = h('div.kh-list');
+    d.quizzes.forEach((q) => {
+      const acts = h('div.sx-row', btn('btn btn--primary', '▶ Boshlash', async () => {
+        try {
+          const announce = isStaff && window.confirm("Hammaga bildirishnoma yuborilsinmi? (O'quvchilar PIN bilan darhol kiradi)");
+          const r = await api(`/api/kahoot/${q.id}/host`, { method: 'POST', body: { announce } });
+          window.location.hash = `kahoot/play/${r.pin}`;
+        } catch (err) { fail(err); }
+      }));
+      if (q.can_edit) {
+        acts.append(h('a.btn.btn--ghost', { href: `#kahoot/edit/${q.id}` }, icon('pen'), ' Tahrirlash'),
+          btn('sx-icon-btn', icon('trash'), async () => {
+            if (!window.confirm("Viktorina o'chirilsinmi?")) return;
+            try { await api(`/api/kahoot/${q.id}/delete`, { method: 'POST' }); loadKahoot(); } catch (err) { fail(err); }
+          }, "O'chirish"));
+      }
+      list.append(h('div.sx-card.kh-quiz', h('div.sx-grow', h('h3', q.title), h('p.sx-muted', `${q.count} ta savol · ${q.name} · ${q.plays} marta o'ynalgan`)), acts));
+    });
+    root.replaceChildren(h('div.kh-top', joinForm, d.hosting ? h('a.btn.btn--ghost', { href: `#kahoot/play/${d.hosting}` }, `↩ O'yiningizga qaytish (PIN ${d.hosting})`) : ''), live,
+      h('div.hb-bar', h('h2.sx-grow', 'Viktorinalar'), h('a.btn.btn--primary', { href: '#kahoot/edit' }, icon('plus'), ' Yangi viktorina')), list);
+  }
+
+  async function editQuiz(id) {
+    const root = $('sx-kahoot');
+    let data = { title: '', questions: [{ q: '', options: ['', '', '', ''], a: 0, time: 20 }] };
+    if (id) { try { data = await api(`/api/kahoot/${id}`); } catch (err) { fail(err); window.location.hash = 'kahoot'; return; } }
+    const title = input('', 'Viktorina nomi', data.title);
+    const qbox = h('div.kh-qs');
+    const draw = () => {
+      qbox.replaceChildren();
+      data.questions.forEach((q, i) => {
+        while (q.options.length < 4) q.options.push('');
+        const qi = input('', `${i + 1}-savol`, q.q);
+        qi.addEventListener('input', () => { q.q = qi.value; });
+        const opts = h('div.kh-eopts', q.options.map((o, j) => {
+          const r = h('input', { type: 'radio', name: `kh-a-${i}`, checked: q.a === j, title: "To'g'ri javob", onchange: () => { q.a = j; } });
+          const oi = input('', `${KH_SHAPES[j]} variant${j < 2 ? '' : ' (ixtiyoriy)'}`, o);
+          oi.addEventListener('input', () => { q.options[j] = oi.value; });
+          return h('label.kh-eopt', { style: `--c:${KH_COLORS[j]}` }, r, oi);
+        }));
+        const time = h('select.input.sx-w-auto', [5, 10, 20, 30, 60, 90].map((t) => h('option', { value: t, selected: q.time === t }, `${t} soniya`)));
+        time.addEventListener('change', () => { q.time = Number(time.value); });
+        qbox.append(h('div.sx-card.kh-eq', h('div.sx-row', h('b', `${i + 1}.`), h('div.sx-grow', qi), time,
+          btn('sx-icon-btn', icon('trash'), () => { data.questions.splice(i, 1); draw(); }, "Savolni o'chirish")), opts,
+          h('small.sx-muted', "Doirachani bosib to'g'ri javobni belgilang")));
+      });
+    };
+    draw();
+    const bar = h('div.sx-row',
+      btn('btn btn--ghost', [icon('plus'), " Savol qo'shish"], () => { data.questions.push({ q: '', options: ['', '', '', ''], a: 0, time: 20 }); draw(); }));
+    if (isStaff && APP.aiEnabled) {
+      bar.append(btn('btn btn--ghost', '🤖 AI bilan savol tuzish', () => {
+        const text = input('', "Mavzu matnini yozing yoki dars matnini qo'ying (kamida 40 harf)", '', 'textarea');
+        text.rows = 8;
+        modal({ title: '🤖 AI savol tuzadi', wide: true, body: [text], ok: 'Tuzish',
+          onOk: async () => {
+            const r = await api('/api/study/ai-quiz', { method: 'POST', body: { text: text.value } });
+            data.questions = data.questions.filter((q) => q.q.trim()).concat(r.quiz.map((q) => ({ ...q, time: 20 })));
+            draw();
+            toast(`${r.quiz.length} ta savol qo'shildi`);
+          } });
+      }));
+    }
+    const save = btn('btn btn--primary', 'Saqlash', async () => {
+      try {
+        const qs = data.questions.map((q) => ({ ...q, options: q.options.filter((o) => o.trim()) }));
+        await api('/api/kahoot/save', { method: 'POST', body: { id, title: title.value, questions: qs } });
+        toast('Saqlandi');
+        window.location.hash = 'kahoot';
+      } catch (err) { fail(err); }
+    });
+    root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: '#kahoot' }, icon('arrow-left'), ' Orqaga'), h('h2.sx-grow', id ? 'Viktorinani tahrirlash' : 'Yangi viktorina'), save),
+      title, qbox, bar);
+  }
+
+  async function joinGame(pin) {
+    const root = $('sx-kahoot');
+    try { await api('/api/kahoot/join', { method: 'POST', body: { pin } }); } catch (err) { fail(err); window.location.hash = 'kahoot'; return; }
+    let lastKey = '';
+    const tick = async () => {
+      let g;
+      try { g = await api(`/api/kahoot/g/${pin}`); } catch (err) { stopTimer('kh'); fail(err); return; }
+      if (hashParts()[0] !== 'kahoot') return;
+      const key = `${g.state}-${g.i}-${g.answered}-${g.players}-${g.me?.choice}-${g.state === 'q' ? Math.ceil(g.q.left) : ''}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      root.replaceChildren(g.host ? hostView(g, pin) : playerView(g, pin));
+    };
+    stopTimer('kh');
+    await tick();
+    timers.kh = setInterval(tick, 900);
+  }
+
+  function board(list, limit = 10) {
+    return h('ol.kh-board', list.slice(0, limit).map((b, i) => h(`li${b.me ? '.is-me' : ''}`, h('span.kh-place', i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1),
+      avatarEl(b.name, b.avatar, 'avatar'), h('span.sx-grow', b.name), b.streak > 1 ? h('small', `🔥${b.streak}`) : '', h('b', num(b.score)))));
+  }
+  function bars(g) {
+    const max = Math.max(1, ...g.counts);
+    return h('div.kh-bars', g.q.options.map((o, j) => h(`div.kh-barcol${j === g.a ? '.is-ok' : ''}`, { style: `--c:${KH_COLORS[j]}` },
+      h('b', g.counts[j]), h('i', { style: `height:${(g.counts[j] / max) * 100}%` }), h('span', `${KH_SHAPES[j]} ${j === g.a ? '✔' : ''}`))));
+  }
+  function hostView(g, pin) {
+    const next = (label) => btn('btn btn--primary kh-next', label, async () => {
+      try { await api(`/api/kahoot/g/${pin}/next`, { method: 'POST' }); } catch (err) { fail(err); }
+    });
+    const end = btn('btn btn--ghost', 'Tugatish', async () => {
+      if (!window.confirm('Viktorina tugatilsinmi?')) return;
+      try { await api(`/api/kahoot/g/${pin}/end`, { method: 'POST' }); } catch (err) { fail(err); }
+    });
+    const wrap = h('div.kh-stage');
+    if (g.state === 'lobby') {
+      wrap.append(h('div.kh-pinbox', h('small', 'Saytga kiring → Viktorina → PIN:'), h('b.kh-bigpin', pin), h('p', g.title)),
+        h('h3', `👥 ${g.players} o'yinchi kirdi`), h('div.kh-lobby', (g.board || []).map((b) => h('span.kh-chip', b.name))),
+        h('div.sx-row', next('▶ Boshlash'), end));
+    } else if (g.state === 'q') {
+      wrap.append(h('div.kh-qhead', h('span.sx-tag', `${g.i + 1} / ${g.total}`), h('span.kh-timer', Math.ceil(g.q.left)), h('span.sx-tag', `${g.answered}/${g.players} javob`)),
+        h('h2.kh-q', g.q.q), h('div.kh-opts', g.q.options.map((o, j) => h('div.kh-opt', { style: `--c:${KH_COLORS[j]}` }, h('span', KH_SHAPES[j]), o))),
+        h('div.sx-row', next('Javobni ko\'rsatish'), end));
+    } else if (g.state === 'reveal') {
+      wrap.append(h('h2.kh-q', g.q.q), bars(g), h('p.kh-answer', `✔ To'g'ri javob: ${g.q.options[g.a]}`), board(g.board || [], 5),
+        h('div.sx-row', next(g.i + 1 >= g.total ? '🏁 Natijalar' : 'Keyingi savol →'), end));
+    } else {
+      wrap.append(podium(g), board(g.board || [], 50), h('a.btn.btn--primary', { href: '#kahoot' }, 'Viktorinalarga qaytish'));
+    }
+    return wrap;
+  }
+  function podium(g) {
+    const top = (g.board || []).slice(0, 3);
+    return h('div.kh-podium', h('h2', `🏁 ${g.title} — natijalar`), h('div.kh-pod', [1, 0, 2].map((i) => top[i] ? h(`div.kh-pod__col.kh-pod__col--${i + 1}`,
+      avatarEl(top[i].name, top[i].avatar, 'avatar'), h('b', top[i].name), h('small', num(top[i].score)), h('div.kh-pod__bar', ['🥇', '🥈', '🥉'][i])) : '')));
+  }
+  function playerView(g, pin) {
+    const me = g.me || {};
+    const wrap = h('div.kh-stage.kh-stage--player');
+    const head = h('div.kh-qhead', h('span.sx-tag', g.title), h('span.sx-tag', `${num(me.score || 0)} ball`), me.streak > 1 ? h('span.sx-tag', `🔥 ${me.streak}`) : '');
+    if (g.state === 'lobby') {
+      wrap.append(head, h('div.kh-wait', h('div.kh-spin'), h('h2', 'Siz o\'yindasiz! ✔'), h('p.sx-muted', `${g.host_name} boshlashini kuting... (${g.players} o'yinchi)`)));
+    } else if (g.state === 'q') {
+      if (me.choice != null) {
+        wrap.append(head, h('div.kh-wait', h('div.kh-spin'), h('h2', 'Javob qabul qilindi'), h('p.sx-muted', 'Boshqalarni kutyapmiz...')));
+      } else {
+        wrap.append(head, h('div.kh-qhead', h('span.sx-tag', `${g.i + 1} / ${g.total}`), h('span.kh-timer', Math.ceil(g.q.left))), h('h2.kh-q', g.q.q),
+          h('div.kh-opts.kh-opts--play', g.q.options.map((o, j) => btn('kh-opt', [h('span', KH_SHAPES[j]), o], async (e) => {
+            e.currentTarget.closest('.kh-opts').querySelectorAll('button').forEach((b) => { b.disabled = true; });
+            try { await api(`/api/kahoot/g/${pin}/answer`, { method: 'POST', body: { i: g.i, choice: j } }); } catch (err) { toast(err.message); }
+          }))));
+        wrap.querySelectorAll('.kh-opt').forEach((b, j) => b.style.setProperty('--c', KH_COLORS[j]));
+      }
+    } else if (g.state === 'reveal') {
+      const ok = me.choice === g.a;
+      wrap.append(head, h(`div.kh-result${ok ? '.is-ok' : '.is-bad'}`, h('div.kh-result__icon', ok ? '✔' : '✖'),
+        h('h2', ok ? `To'g'ri! +${me.gained}` : me.choice == null ? 'Vaqt tugadi' : "Noto'g'ri"),
+        h('p', `To'g'ri javob: ${g.q.options[g.a]}`), h('p', `Siz ${me.place}-o'rindasiz`)));
+    } else {
+      wrap.append(podium(g), h('div.kh-result.is-ok', h('h2', `Siz ${me.place}-o'rin · ${num(me.score || 0)} ball`), me.place <= 3 && g.players >= 2 ? h('p', "🎁 Mukofot: o'yin puli hisobingizga tushdi!") : ''),
+        h('a.btn.btn--primary', { href: '#kahoot' }, 'Viktorinalarga qaytish'));
+    }
+    return wrap;
+  }
+  viewLoaders.kahoot = loadKahoot;
+
+  // =====================================================================
+  //  Mini-o'yinlar
+  // =====================================================================
+  const GAMES = [['2048', '🔢', '2048', 'Raqamlarni qo\'shib 2048 ga yeting'], ['snake', '🐍', 'Ilon', 'Olmalarni yeb, uzunroq bo\'ling'],
+    ['xo', '❌', 'X-O', "Do'st bilan onlayn yoki kompyuterga qarshi"], ['checkers', '⚫', 'Shashka', "Do'st bilan onlayn yoki bir telefonda"]];
+
+  async function loadMini(param) {
+    const root = $('sx-mini');
+    if (!root) return;
+    stopTimer('room');
+    stopTimer('snake');
+    const parts = hashParts();
+    if (param === '2048') { game2048(root); return; }
+    if (param === 'snake') { gameSnake(root); return; }
+    if (param === 'room' && parts[2]) { openRoom(parts[2]); return; }
+    if (param === 'xo' || param === 'checkers') { chooseMode(root, param); return; }
+    let d;
+    let rooms;
+    try { [d, rooms] = await Promise.all([api('/api/mini/top'), api('/api/mini/rooms')]); } catch (err) { fail(err); return; }
+    const tiles = h('div.mg-tiles', GAMES.map(([k, e, t, s]) => h('a.mg-tile', { href: `#mini/${k}` }, h('span.mg-tile__e', e), h('b', t), h('small', s),
+      d.mine[k] ? h('span.sx-tag', `Rekordingiz: ${num(d.mine[k])}`) : '')));
+    const open = rooms.open.filter((r) => r.seat == null);
+    const roomsBox = h('div.sx-card', h('h3', '🎮 Sizni kutayotgan o\'yinlar'),
+      open.length ? open.map((r) => h('div.mg-room', h('span.sx-grow', `${r.label}: ${r.names[0]}`), btn('btn btn--primary', "Qo'shilish", async () => {
+        try { await api(`/api/mini/rooms/${r.id}/join`, { method: 'POST' }); window.location.hash = `mini/room/${r.id}`; } catch (err) { fail(err); }
+      }))) : h('p.sx-muted', "Hozir ochiq xona yo'q. X-O yoki Shashkani tanlab, o'zingiz oching!"),
+      rooms.mine.filter((r) => r.winner == null).map((r) => h('a.mg-room', { href: `#mini/room/${r.id}` }, h('span.sx-grow', `▶ ${r.label}: ${r.names.join(' vs ')}`), h('span.sx-tag', 'Davom etish'))));
+    const tops = h('div.mg-tops', ['2048', 'snake'].map((k) => h('div.sx-card', h('h3', `🏆 ${k === '2048' ? '2048' : 'Ilon'} rekordlari`),
+      h('ol.dl-top', d.top[k].length ? d.top[k].map((t) => h(`li${t.me ? '.is-me' : ''}`, h('span.sx-grow', t.name), h('b', num(t.best)))) : h('p.sx-muted', "Hali rekord yo'q")))));
+    root.replaceChildren(h('h2', '🕹 Mini-o\'yinlar'), tiles, roomsBox, tops);
+  }
+
+  async function saveScore(game, score) {
+    if (!score) return;
+    try {
+      const r = await api('/api/mini/score', { method: 'POST', body: { game, score } });
+      toast(r.record ? `🏆 Yangi rekord: ${num(score)}!` : `Natija: ${num(score)} (rekordingiz ${num(r.best)})`);
+    } catch { /* */ }
+  }
+  function swipe(elm, fn) {
+    let sx = 0;
+    let sy = 0;
+    elm.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    elm.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 25) return;
+      fn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+    }, { passive: true });
+  }
+  const KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' };
+  const back = () => h('a.btn.btn--ghost', { href: '#mini' }, icon('arrow-left'), " O'yinlar");
+
+  // ---------------- 2048 ----------------
+  function game2048(root) {
+    let grid;
+    let score;
+    let over;
+    const board = h('div.g2-board');
+    const scoreEl = h('b');
+    const reset = () => {
+      grid = Array(16).fill(0);
+      score = 0;
+      over = false;
+      add(); add(); draw();
+    };
+    function add() {
+      const empty = grid.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+      if (empty.length) grid[empty[Math.floor(Math.random() * empty.length)]] = Math.random() < 0.9 ? 2 : 4;
+    }
+    function draw() {
+      board.replaceChildren(...grid.map((v) => h(`div.g2-cell${v ? `.g2-${Math.min(v, 4096)}` : ''}`, v || '')));
+      scoreEl.textContent = score;
+    }
+    function slide(row) {
+      const a = row.filter(Boolean);
+      for (let i = 0; i < a.length - 1; i += 1) if (a[i] === a[i + 1]) { a[i] *= 2; score += a[i]; a.splice(i + 1, 1); }
+      while (a.length < 4) a.push(0);
+      return a;
+    }
+    function move(dir) {
+      if (over) return;
+      const before = grid.join();
+      for (let k = 0; k < 4; k += 1) {
+        const idx = [0, 1, 2, 3].map((j) => (dir === 'left' || dir === 'right' ? k * 4 + j : j * 4 + k));
+        if (dir === 'right' || dir === 'down') idx.reverse();
+        slide(idx.map((i) => grid[i])).forEach((v, j) => { grid[idx[j]] = v; });
+      }
+      if (grid.join() === before) return;
+      add();
+      draw();
+      const canMove = grid.some((v, i) => !v || (i % 4 < 3 && v === grid[i + 1]) || (i < 12 && v === grid[i + 4]));
+      if (!canMove) { over = true; toast("O'yin tugadi!"); saveScore('2048', score); }
+    }
+    const onKey = (e) => {
+      if (hashParts()[1] !== '2048') { document.removeEventListener('keydown', onKey); return; }
+      if (KEYS[e.key]) { e.preventDefault(); move(KEYS[e.key]); }
+    };
+    document.addEventListener('keydown', onKey);
+    swipe(board, move);
+    reset();
+    root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', '🔢 2048'), h('span.sx-tag', 'Ball: ', scoreEl),
+      btn('btn btn--ghost', 'Yangi o\'yin', () => { if (!over && score) saveScore('2048', score); reset(); })),
+    h('p.sx-muted', "Strelkalar yoki barmoq bilan suring. Bir xil raqamlar qo'shiladi."), board);
+  }
+
+  // ---------------- Ilon ----------------
+  function gameSnake(root) {
+    const N = 20;
+    const S = 22;
+    const cv = h('canvas.sn-canvas', { width: N * S, height: N * S });
+    const x = cv.getContext('2d');
+    const scoreEl = h('b', '0');
+    let snake;
+    let dir;
+    let next;
+    let food;
+    let score;
+    let alive;
+    const place = () => {
+      do { food = [Math.floor(Math.random() * N), Math.floor(Math.random() * N)]; } while (snake.some((p) => p[0] === food[0] && p[1] === food[1]));
+    };
+    const reset = () => {
+      snake = [[10, 10], [9, 10], [8, 10]];
+      dir = next = 'right';
+      score = 0;
+      alive = true;
+      place();
+      stopTimer('snake');
+      timers.snake = setInterval(step, 130);
+    };
+    const D = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+    const OPP = { left: 'right', right: 'left', up: 'down', down: 'up' };
+    function turn(d) { if (d !== OPP[dir]) next = d; }
+    function step() {
+      if (!alive) return;
+      dir = next;
+      const head = [snake[0][0] + D[dir][0], snake[0][1] + D[dir][1]];
+      if (head[0] < 0 || head[1] < 0 || head[0] >= N || head[1] >= N || snake.some((p) => p[0] === head[0] && p[1] === head[1])) {
+        alive = false;
+        stopTimer('snake');
+        toast(`🐍 O'yin tugadi! ${score} ball`);
+        saveScore('snake', score);
+        paint();
+        return;
+      }
+      snake.unshift(head);
+      if (head[0] === food[0] && head[1] === food[1]) {
+        score += 10;
+        place();
+        if (score % 50 === 0) { stopTimer('snake'); timers.snake = setInterval(step, Math.max(60, 130 - score / 5)); }
+      } else snake.pop();
+      paint();
+    }
+    function paint() {
+      x.fillStyle = '#0f172a';
+      x.fillRect(0, 0, N * S, N * S);
+      x.fillStyle = '#ef4444';
+      x.beginPath();
+      x.arc(food[0] * S + S / 2, food[1] * S + S / 2, S / 2 - 2, 0, Math.PI * 2);
+      x.fill();
+      snake.forEach((p, i) => {
+        x.fillStyle = i === 0 ? '#4ade80' : '#22c55e';
+        x.fillRect(p[0] * S + 1, p[1] * S + 1, S - 2, S - 2);
+      });
+      if (!alive) {
+        x.fillStyle = 'rgba(0,0,0,.6)';
+        x.fillRect(0, 0, N * S, N * S);
+        x.fillStyle = '#fff';
+        x.font = 'bold 30px system-ui';
+        x.textAlign = 'center';
+        x.fillText("O'yin tugadi", N * S / 2, N * S / 2);
+      }
+      scoreEl.textContent = score;
+    }
+    const onKey = (e) => {
+      if (hashParts()[1] !== 'snake') { document.removeEventListener('keydown', onKey); return; }
+      if (KEYS[e.key]) { e.preventDefault(); turn(KEYS[e.key]); }
+    };
+    document.addEventListener('keydown', onKey);
+    swipe(cv, turn);
+    const pad = h('div.sn-pad', [['up', '▲'], ['left', '◀'], ['down', '▼'], ['right', '▶']].map(([d, t]) => btn(`sn-btn sn-btn--${d}`, t, () => turn(d))));
+    reset();
+    paint();
+    root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', '🐍 Ilon'), h('span.sx-tag', 'Ball: ', scoreEl), btn('btn btn--ghost', 'Qaytadan', reset)),
+      h('div.sn-wrap', cv), pad);
+  }
+
+  // ---------------- X-O va Shashka: rejim tanlash ----------------
+  async function chooseMode(root, game) {
+    const label = game === 'xo' ? 'X-O' : 'Shashka';
+    let people = [];
+    try { people = (await api('/api/game/people')).people.filter((p) => !p.me); } catch { /* */ }
+    const sel = h('select.input', h('option', { value: '' }, 'Hamma uchun ochiq xona'), people.map((p) => h('option', { value: p.key }, `${p.online ? '🟢 ' : ''}${p.name}`)));
+    const create = btn('btn btn--primary', '🌐 Onlayn xona ochish', async () => {
+      try { const r = await api('/api/mini/rooms/new', { method: 'POST', body: { game, invite: sel.value || null } }); window.location.hash = `mini/room/${r.id}`; } catch (err) { fail(err); }
+    });
+    root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', `${game === 'xo' ? '❌' : '⚫'} ${label}`)),
+      h('div.sx-card.mg-mode', h('h3', "🌐 Do'st bilan onlayn"), h('p.sx-muted', "Kimni chaqirasiz? Unga bildirishnoma boradi. G'olib +40 o'yin puli oladi."), sel, create),
+      h('div.sx-card.mg-mode', h('h3', '📱 Bir qurilmada 2 kishi'), btn('btn btn--ghost', 'Boshlash', () => localGame(root, game, false))),
+      game === 'xo' ? h('div.sx-card.mg-mode', h('h3', '🤖 Kompyuterga qarshi'), btn('btn btn--ghost', 'Boshlash', () => localGame(root, game, true))) : '');
+  }
+
+  // ---------------- X-O mantiqi ----------------
+  const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  const xoWin = (b) => {
+    for (const [a, c, d] of LINES) if (b[a] != null && b[a] === b[c] && b[a] === b[d]) return b[a];
+    return b.every((v) => v != null) ? 2 : null;
+  };
+  function xoBest(b, me) {
+    let best = { s: -2, i: -1 };
+    b.forEach((v, i) => {
+      if (v != null) return;
+      b[i] = me;
+      const w = xoWin(b);
+      const s = w === me ? 1 : w === 2 ? 0 : -xoBest(b, 1 - me).s;
+      b[i] = null;
+      if (s > best.s) best = { s, i };
+    });
+    return best;
+  }
+  function xoBoard(state, canPlay, onCell, last = []) {
+    return h('div.xo-board', state.map((v, i) => btn(`xo-cell${last.includes(i) ? ' is-last' : ''}${v === 0 ? ' is-x' : v === 1 ? ' is-o' : ''}`, v === 0 ? '✕' : v === 1 ? '○' : '',
+      canPlay && v == null ? () => onCell(i) : null)));
+  }
+
+  // ---------------- Shashka mantiqi ----------------
+  const own = (v, seat) => (seat === 0 ? v === 1 || v === 3 : v === 2 || v === 4);
+  function ckMoves(b, i, seat) {
+    const v = b[i];
+    const r = Math.floor(i / 8);
+    const c = i % 8;
+    const king = v === 3 || v === 4;
+    const fwd = seat === 0 ? -1 : 1;
+    const moves = [];
+    [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([dr, dc]) => {
+      const r1 = r + dr;
+      const c1 = c + dc;
+      if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7) return;
+      const t = r1 * 8 + c1;
+      if (b[t] === 0) { if (king || dr === fwd) moves.push({ to: t, cap: null }); return; }
+      if (own(b[t], 1 - seat)) {
+        const r2 = r1 + dr;
+        const c2 = c1 + dc;
+        if (r2 >= 0 && r2 <= 7 && c2 >= 0 && c2 <= 7 && b[r2 * 8 + c2] === 0) moves.push({ to: r2 * 8 + c2, cap: t });
+      }
+    });
+    return moves;
+  }
+  function ckAll(b, seat, only = null) {
+    const out = [];
+    b.forEach((v, i) => { if (own(v, seat) && (only == null || only === i)) ckMoves(b, i, seat).forEach((m) => out.push({ from: i, ...m })); });
+    const caps = out.filter((m) => m.cap != null);
+    return caps.length ? caps : (only == null ? out : []);
+  }
+  function ckApply(b, m, seat) {
+    const nb = b.slice();
+    nb[m.to] = nb[m.from];
+    nb[m.from] = 0;
+    if (m.cap != null) nb[m.cap] = 0;
+    const row = Math.floor(m.to / 8);
+    if (nb[m.to] === 1 && row === 0) nb[m.to] = 3;
+    if (nb[m.to] === 2 && row === 7) nb[m.to] = 4;
+    const more = m.cap != null && ckMoves(nb, m.to, seat).some((x) => x.cap != null);
+    return { board: nb, more };
+  }
+  function ckBoard(state, mySeat, canPlay, onMove, lock, last = []) {
+    let sel = null;
+    const wrap = h('div.ck-board');
+    const flip = mySeat === 1;
+    const legal = canPlay ? ckAll(state, mySeat, lock) : [];
+    const paint = () => {
+      wrap.replaceChildren();
+      for (let k = 0; k < 64; k += 1) {
+        const i = flip ? 63 - k : k;
+        const dark = (Math.floor(i / 8) + (i % 8)) % 2 === 1;
+        const v = state[i];
+        const target = sel != null && legal.some((m) => m.from === sel && m.to === i);
+        const cell = h(`div.ck-cell${dark ? '.is-dark' : ''}${sel === i ? '.is-sel' : ''}${target ? '.is-target' : ''}${last.includes(i) ? '.is-last' : ''}`);
+        if (v) cell.append(h(`span.ck-piece.ck-piece--${v === 1 || v === 3 ? 'w' : 'b'}${v > 2 ? '.is-king' : ''}`, v > 2 ? '♛' : ''));
+        if (canPlay) {
+          cell.addEventListener('click', () => {
+            if (target) { onMove(legal.find((m) => m.from === sel && m.to === i)); return; }
+            if (legal.some((m) => m.from === i)) { sel = i; paint(); }
+          });
+        }
+        wrap.append(cell);
+      }
+    };
+    paint();
+    return wrap;
+  }
+
+  // ---------------- Bir qurilmada yoki kompyuterga qarshi ----------------
+  function localGame(root, game, ai) {
+    let state = game === 'xo' ? Array(9).fill(null) : null;
+    if (game === 'checkers') {
+      state = Array(64).fill(0);
+      for (let i = 0; i < 64; i += 1) { const r = Math.floor(i / 8); if ((r + (i % 8)) % 2 === 1) { if (r < 3) state[i] = 2; else if (r > 4) state[i] = 1; } }
+    }
+    let turn = 0;
+    let lock = null;
+    let winner = null;
+    const status = h('p.mg-status');
+    const area = h('div');
+    const names = game === 'xo' ? ['✕', '○'] : ['Oq', 'Qora'];
+    const draw = () => {
+      status.textContent = winner == null ? `Navbat: ${names[turn]}${ai && turn === 1 ? ' (kompyuter o\'ylayapti...)' : ''}` : winner === 2 ? 'Durang!' : `🏆 ${names[winner]} yutdi!`;
+      if (game === 'xo') {
+        area.replaceChildren(xoBoard(state, winner == null && !(ai && turn === 1), (i) => {
+          state[i] = turn;
+          winner = xoWin(state);
+          turn = 1 - turn;
+          draw();
+          if (ai && winner == null && turn === 1) {
+            setTimeout(() => {
+              const m = Math.random() < 0.15 ? state.map((v, i) => (v == null ? i : -1)).filter((i) => i >= 0)[0] : xoBest(state, 1).i;
+              state[m] = 1;
+              winner = xoWin(state);
+              turn = 0;
+              draw();
+            }, 450);
+          }
+        }));
+      } else {
+        area.replaceChildren(ckBoard(state, 0, winner == null, (m) => {
+          const r = ckApply(state, m, turn);
+          state = r.board;
+          if (r.more) lock = m.to;
+          else { lock = null; turn = 1 - turn; }
+          if (!ckAll(state, turn, lock).length) winner = 1 - turn;
+          draw();
+        }, lock, []));
+        if (turn === 1) area.firstChild.classList.add('is-turn-b');
+      }
+    };
+    draw();
+    root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: `#mini/${game}` }, icon('arrow-left'), ' Orqaga'),
+      h('h2.sx-grow', game === 'xo' ? '❌ X-O' : '⚫ Shashka'), btn('btn btn--ghost', 'Qaytadan', () => localGame(root, game, ai))), status, area,
+    game === 'checkers' ? h('p.sx-muted', "Qoidalar: oddiy tosh oldinga yuradi, urish majburiy, ketma-ket urish mumkin. Oxirgi qatorga yetsa — damka (♛) bo'ladi.") : '');
+  }
+
+  // ---------------- Onlayn xona ----------------
+  async function openRoom(rid) {
+    const root = $('sx-mini');
+    let lastKey = '';
+    const tick = async () => {
+      let r;
+      try { r = (await api(`/api/mini/rooms/${rid}`)).room; } catch (err) { stopTimer('room'); fail(err); window.location.hash = 'mini'; return; }
+      if (hashParts()[2] !== rid) return;
+      const key = `${r.moves}-${r.players.join()}-${r.winner}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      drawRoom(root, r);
+    };
+    stopTimer('room');
+    try {
+      const r = (await api(`/api/mini/rooms/${rid}`)).room;
+      if (r.seat == null) await api(`/api/mini/rooms/${rid}/join`, { method: 'POST' });
+    } catch (err) { fail(err); window.location.hash = 'mini'; return; }
+    await tick();
+    timers.room = setInterval(tick, 1000);
+  }
+  function drawRoom(root, r) {
+    const me = r.seat;
+    const myTurn = r.winner == null && r.players[1] && r.turn === me;
+    const opp = r.names[1 - me] || '...';
+    let status;
+    if (!r.players[1]) status = '⏳ Raqib kutilmoqda... Do\'stingizga ayting: Mini-o\'yinlar → «Qo\'shilish»';
+    else if (r.winner === 2) status = '🤝 Durang!';
+    else if (r.winner != null) status = r.winner === me ? "🏆 Siz yutdingiz! +40 o'yin puli" : `😔 ${opp} yutdi`;
+    else status = myTurn ? '👉 Sizning navbatingiz' : `⏳ ${opp} o'ylayapti...`;
+    const area = h('div');
+    if (r.game === 'xo') {
+      area.append(xoBoard(r.state, myTurn, async (i) => {
+        try { drawRoom(root, (await api(`/api/mini/rooms/${r.id}/move`, { method: 'POST', body: { cell: i } })).room); } catch (err) { fail(err); }
+      }, r.last || []));
+    } else {
+      const last = r.last || [];
+      const lock = r.turn === me && r.by === me && last.length >= 2 ? last[last.length - 1] : null;
+      area.append(ckBoard(r.state, me, myTurn, async (m) => {
+        const res = ckApply(r.state, m, me);
+        const turn = res.more ? me : 1 - me;
+        const stuck = !res.more && !ckAll(res.board, 1 - me).length;
+        try {
+          drawRoom(root, (await api(`/api/mini/rooms/${r.id}/move`, { method: 'POST', body: { board: res.board, turn, last: [m.from, m.to], stuck } })).room);
+        } catch (err) { fail(err); }
+      }, lock, last));
+    }
+    const acts = h('div.sx-row');
+    if (r.winner != null && r.players[1]) acts.append(btn('btn btn--primary', 'Yana o\'ynash', async () => { try { drawRoom(root, (await api(`/api/mini/rooms/${r.id}/again`, { method: 'POST' })).room); } catch (err) { fail(err); } }));
+    acts.append(btn('btn btn--ghost', r.winner == null && r.players[1] ? 'Taslim bo\'lish' : 'Chiqish', async () => {
+      if (r.winner == null && r.players[1] && !window.confirm("Taslim bo'lasizmi? Raqib yutadi.")) return;
+      try { await api(`/api/mini/rooms/${r.id}/leave`, { method: 'POST' }); } catch { /* */ }
+      window.location.hash = 'mini';
+    }));
+    root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', `${r.game === 'xo' ? '❌ X-O' : '⚫ Shashka'}: ${r.names[0]} vs ${r.names[1] || '...'}`)),
+      h('p.mg-status', status), r.game === 'checkers' ? h('p.sx-muted', `Siz: ${me === 0 ? 'oq ⚪' : 'qora ⚫'} toshlar`) : h('p.sx-muted', `Siz: ${me === 0 ? '✕' : '○'}`),
+      area, acts);
+  }
+  viewLoaders.mini = loadMini;
+})();

@@ -45,7 +45,8 @@ REASONS = {"sokinish": "So'kinish / haqorat", "spam": "Spam / reklama", "rasm": 
 # Yozish bilan bog'liq so'rovlar: ban bo'lsa — taqiqlanadi, matn — yomon so'zga tekshiriladi
 WRITE_PREFIXES = ("/api/hub/", "/api/video/upload", "/api/tg/send", "/api/tg/voice", "/api/tg/media",
                   "/api/tg/group/create", "/api/game/chat", "/api/game/voice", "/api/study/deck",
-                  "/api/study/course", "/api/live/chat", "/api/cal/")
+                  "/api/study/course", "/api/live/chat", "/api/cal/", "/api/wall/", "/api/clubs/", "/api/showcase/",
+                  "/api/kahoot/save", "/api/files/folder", "/api/board/new")
 TEXT_FIELDS = ("text", "title", "body", "about", "caption", "name", "front", "back")
 
 # Yomon so'zlar (o'zbek, rus, ingliz) — so'z boshidan qidiriladi

@@ -172,6 +172,16 @@ def api_best_month():
 # --------------------------------------------------------------------------- #
 #  Ota-onaga hisobot (login kerak emas, maxfiy havola orqali)
 # --------------------------------------------------------------------------- #
+@bp.post("/api/me/report-link")
+@login_required
+def api_my_report_link():
+    """O'quvchi o'zi ota-onasiga kabinet havolasini oladi."""
+    user = current_user()
+    if user["role"] != "user":
+        return jsonify(error="Faqat o'quvchi uchun"), 400
+    return api_report_link.__wrapped__(user["id"])
+
+
 @bp.post("/api/users/<int:user_id>/report-link")
 @owner_required
 def api_report_link(user_id: int):
@@ -198,8 +208,11 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:left}
 .ok{color:#16a34a;font-weight:700}.bad{color:#dc2626;font-weight:700}.late{color:#d97706;font-weight:700}
 .badge{display:inline-block;background:#fef3c7;color:#92400e;border-radius:999px;padding:4px 10px;font-weight:700;font-size:13px}
+.bars{display:flex;gap:4px;align-items:flex-end;height:120px;margin:6px 0}.bar{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.bar i{display:block;width:100%;background:#3b82f6;border-radius:4px 4px 0 0;min-height:2px}.bar span{font-size:10px;color:#64748b}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.pill{background:#f1f5f9;border-radius:10px;padding:6px 10px;font-size:14px}
 </style></head><body><main>
-<div class="card"><h1>{{ u.name }}</h1><p class="muted">Ota-ona uchun hisobot · {{ today }}</p>
+<div class="card"><h1>{{ u.name }}</h1><p class="muted">👨‍👩‍👦 Ota-ona kabineti · {{ today }}</p>
 <div class="big">{{ total }} ball</div><p class="muted">Jami ball (reytingda {{ place }}-o'rin, {{ count }} o'quvchi ichida)</p>
 {% if best %}<p><span class="badge">👑 {{ best }} oyning eng yaxshi o'quvchisi</span></p>{% endif %}</div>
 <div class="card"><h2>So'nggi 7 kun davomati</h2>{% if att %}<table>{% for a in att %}<tr><td>{{ a.day }}</td>
@@ -207,6 +220,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;b
 <td>{{ a.points }} ball</td></tr>{% endfor %}</table>{% else %}<p class="muted">Bu hafta belgilangan dars yo'q.</p>{% endif %}</div>
 <div class="card"><h2>Uy vazifalar</h2>{% if hw %}<table>{% for h in hw %}<tr><td>{{ h.title }}</td><td>{{ h.created_at[:10] }}</td>
 <td class="{{ 'ok' if h.score > 0 else 'bad' }}">{{ h.score }} ball</td></tr>{% endfor %}</table>{% else %}<p class="muted">Hali topshirilmagan.</p>{% endif %}</div>
+<div class="card"><h2>Saytdagi faollik (14 kun)</h2><div class="bars">{% for a in act %}<div class="bar" title="{{ a.day }}: {{ a.minutes }} daqiqa">
+<i style="height:{{ (a.minutes * 100 // act_max) if act_max else 0 }}%"></i><span>{{ a.day[8:] }}</span></div>{% endfor %}</div>
+<p class="muted">Jami {{ act_total }} daqiqa · o'rtacha kuniga {{ act_total // 14 }} daqiqa</p>
+<div class="row"><div class="pill">🔥 Kunlik vazifa: <b>{{ streak.streak }}</b> kun ketma-ket (rekord {{ streak.best }})</div>
+<div class="pill">🎓 Tugatgan kurslar: <b>{{ certs|length }}</b></div><div class="pill">📚 O'tilgan darslar: <b>{{ lessons_done }}</b></div></div>
+{% if certs %}<ul>{% for c in certs %}<li>{{ c.emoji }} {{ c.title }} — {{ c.score }}%</li>{% endfor %}</ul>{% endif %}</div>
+{% if missing %}<div class="card"><h2>Topshirilmagan uy vazifalar</h2><table>{% for m in missing %}<tr><td>{{ m.title }}</td>
+<td class="{{ 'bad' if m.late else 'late' }}">{{ "Muddati o'tgan" if m.late else ('Muddat: ' ~ m.deadline[:10] if m.deadline else 'Kutilmoqda') }}</td></tr>{% endfor %}</table></div>{% endif %}
 <div class="card"><h2>Testlar</h2>{% if tests %}<table>{% for t in tests %}<tr><td>{{ t.title }}</td><td>{{ t.score }} / 5</td></tr>{% endfor %}</table>
 {% else %}<p class="muted">Hali test yechilmagan.</p>{% endif %}</div>
 <p class="muted">Bu sahifa faqat havolani bilganlarga ochiq.</p></main></body></html>"""
@@ -229,7 +250,21 @@ def report_page(token: str):
     tests = db.execute("SELECT a.score, e.title FROM exam_attempts a JOIN exams e ON e.id = a.exam_id "
                        "WHERE a.user_id = ? AND a.finished_at IS NOT NULL ORDER BY a.finished_at DESC LIMIT 8", (u["id"],)).fetchall()
     prev = best_of(db, _prev_month(date.today().isoformat()[:7]))
+    key = f"u{u['id']}"
+    days = [(date.today() - timedelta(days=i)).isoformat() for i in range(13, -1, -1)]
+    mins = {r["day"]: r["minutes"] for r in db.execute("SELECT day, minutes FROM activity WHERE user_key = ? AND day >= ?", (key, days[0]))}
+    act = [{"day": d, "minutes": mins.get(d, 0)} for d in days]
+    import play
+    certs = play.certificates(db, key)
+    lessons_done = db.execute("SELECT COUNT(*) FROM st_done WHERE player_key = ?", (key,)).fetchone()[0]
+    missing = []
+    for h in db.execute("SELECT h.* FROM homeworks h WHERE NOT EXISTS (SELECT 1 FROM submissions s WHERE s.homework_id = h.id "
+                        "AND s.user_id = ?) ORDER BY h.id DESC LIMIT 6", (u["id"],)):
+        dl = h["deadline"]
+        missing.append({"title": h["title"], "deadline": dl, "late": bool(dl and dl < date.today().isoformat())})
     return render_template_string(REPORT_HTML, u=u, total=total, place=place, count=len(rating), att=att, hw=hw,
+                                  act=act, act_max=max(a["minutes"] for a in act), act_total=sum(a["minutes"] for a in act),
+                                  streak=play._streak_row(db, key), certs=certs, lessons_done=lessons_done, missing=missing,
                                   tests=tests, today=date.today().isoformat(),
                                   best=prev["month"] if prev and prev["id"] == u["id"] else None)
 

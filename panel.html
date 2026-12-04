@@ -34,8 +34,14 @@
         <a class="nav__link" href="#blog" data-view="blog">{{ icon('pen') }}<span>Blog</span></a>
         <a class="nav__link" href="#forum" data-view="forum">{{ icon('help') }}<span>Forum</span></a>
         <a class="nav__link" href="#news" data-view="news">{{ icon('megaphone') }}<span>E'lonlar</span></a>
+        <a class="nav__link" href="#feed" data-view="feed">{{ icon('rss') }}<span>Lenta</span></a>
+        <a class="nav__link" href="#clubs" data-view="clubs">{{ icon('tent') }}<span>Klublar</span></a>
+        <a class="nav__link" href="#showcase" data-view="showcase">{{ icon('rocket') }}<span>Loyihalar</span></a>
         <a class="nav__link" href="#live" data-view="live">{{ icon('radio') }}<span>Jonli efir</span><b class="nav__badge nav__badge--live" id="live-nav-badge" hidden>LIVE</b></a>
         <a class="nav__link" href="#telegram" data-view="telegram">{{ icon('send') }}<span>Telegram</span><b class="nav__badge" id="tg-nav-badge" hidden></b></a>
+        <a class="nav__link" href="#daily" data-view="daily">{{ icon('flame') }}<span>Kunlik vazifa</span></a>
+        <a class="nav__link" href="#kahoot" data-view="kahoot">{{ icon('zap') }}<span>Viktorina</span></a>
+        <a class="nav__link" href="#mini" data-view="mini">{{ icon('puzzle') }}<span>Mini-o'yinlar</span></a>
         <a class="nav__link" href="#homework" data-view="homework">{{ icon('book') }}<span>Uy vazifa</span></a>
         <a class="nav__link" href="#learn" data-view="learn">{{ icon('sparkles') }}<span>Mashqlar</span></a>
         <a class="nav__link" href="#exam" data-view="exam">{{ icon('target') }}<span>Test</span></a>
@@ -43,7 +49,11 @@
         <a class="nav__link" href="#cards" data-view="cards">{{ icon('layers') }}<span>Kartalar</span></a>
         <a class="nav__link" href="#ai" data-view="ai">{{ icon('bot') }}<span>AI yordamchi</span></a>
         <a class="nav__link" href="#typing" data-view="typing">{{ icon('keyboard') }}<span>Tez yozish</span></a>
+        <a class="nav__link" href="#certs" data-view="certs">{{ icon('award') }}<span>Sertifikatlar</span></a>
         <a class="nav__link" href="#calendar" data-view="calendar">{{ icon('calendar') }}<span>Kalendar</span></a>
+        <a class="nav__link" href="#notes" data-view="notes">{{ icon('note') }}<span>Eslatmalar</span></a>
+        <a class="nav__link" href="#files" data-view="files">{{ icon('folder') }}<span>Fayllar</span></a>
+        <a class="nav__link" href="#board" data-view="board">{{ icon('brush') }}<span>Doska</span></a>
         {% if is_owner %}
         <a class="nav__link" href="#add-user" data-view="add-user">{{ icon('user-plus') }}<span>Odam qo'shish</span></a>
         <a class="nav__link" href="#attendance" data-view="attendance">{{ icon('star') }}<span>Ball berish</span></a>
@@ -61,6 +71,7 @@
         {% endif %}
         {% if is_owner %}
         <a class="nav__link" href="#stats" data-view="stats">{{ icon('chart') }}<span>Statistika</span></a>
+        <a class="nav__link" href="#backup" data-view="backup">{{ icon('database') }}<span>Zaxira nusxa</span></a>
         <a class="nav__link" href="#settings" data-view="settings">{{ icon('shield') }}<span>Sozlamalar</span></a>
         {% endif %}
       </nav>
@@ -412,6 +423,17 @@
         <section class="view" data-view="calendar" data-title="Kalendar" hidden><div class="sx" id="sx-calendar"></div></section>
         <section class="view" data-view="reports" data-title="Shikoyatlar" hidden><div class="sx" id="sx-reports"></div></section>
         <section class="view" data-view="stats" data-title="Statistika" hidden><div class="sx" id="sx-stats"></div></section>
+        <section class="view" data-view="notes" data-title="Eslatmalar" hidden><div class="sx" id="sx-notes"></div></section>
+        <section class="view" data-view="files" data-title="Fayllar" hidden><div class="sx" id="sx-files"></div></section>
+        <section class="view" data-view="board" data-title="Doska" hidden><div class="sx" id="sx-board"></div></section>
+        <section class="view" data-view="backup" data-title="Zaxira nusxa" hidden><div class="sx" id="sx-backup"></div></section>
+        <section class="view" data-view="daily" data-title="Kunlik vazifa" hidden><div class="sx" id="sx-daily"></div></section>
+        <section class="view" data-view="showcase" data-title="Loyihalar ko'rgazmasi" hidden><div class="sx" id="sx-showcase"></div></section>
+        <section class="view" data-view="certs" data-title="Sertifikatlar" hidden><div class="sx" id="sx-certs"></div></section>
+        <section class="view" data-view="kahoot" data-title="Viktorina" hidden><div class="sx" id="sx-kahoot"></div></section>
+        <section class="view" data-view="mini" data-title="Mini-o'yinlar" hidden><div class="sx" id="sx-mini"></div></section>
+        <section class="view" data-view="feed" data-title="Lenta" hidden><div class="sx" id="sx-feed"></div></section>
+        <section class="view" data-view="clubs" data-title="Klublar" hidden><div class="sx" id="sx-clubs"></div></section>
         <section class="view" data-view="telegram" data-title="Telegram" hidden>
           <div class="tg" id="tg-root"></div>
         </section>
@@ -511,7 +533,7 @@
   <template id="icons">
     {% for name in ['medal', 'trash', 'book', 'upload', 'download', 'file', 'bot', 'refresh', 'alert', 'check', 'clock', 'chevron-down', 'send', 'star', 'camera', 'calendar', 'target', 'home', 'car', 'coins', 'lock', 'user', 'trophy', 'gamepad',
                   'target', 'x', 'sparkles', 'plus', 'arrow-left', 'link', 'bell', 'shield', 'gift', 'users', 'chevron-left',
-                  'chevron-right', 'minus', 'crown', 'vote', 'bot', 'calendar', 'message', 'volume', 'mic', 'paperclip', 'video', 'image', 'pen', 'help', 'radio', 'layers', 'keyboard', 'chart', 'flag', 'search', 'heart', 'cap', 'pin', 'megaphone', 'eye'] %}
+                  'chevron-right', 'minus', 'crown', 'vote', 'bot', 'calendar', 'message', 'volume', 'mic', 'paperclip', 'video', 'image', 'pen', 'help', 'radio', 'layers', 'keyboard', 'chart', 'flag', 'search', 'heart', 'cap', 'pin', 'megaphone', 'eye', 'note', 'folder', 'brush', 'rocket', 'award', 'zap', 'puzzle', 'flame'] %}
     <span data-icon="{{ name }}">{{ icon(name, 18) }}</span>
     {% endfor %}
   </template>
@@ -533,6 +555,9 @@
   <script src="{{ asset('js/hub.js') }}"></script>
   <script src="{{ asset('js/study.js') }}"></script>
   <script src="{{ asset('js/live.js') }}"></script>
+  <script src="{{ asset('js/tools.js') }}"></script>
+  <script src="{{ asset('js/play.js') }}"></script>
+  <script src="{{ asset('js/people.js') }}"></script>
   <script src="{{ asset('js/panel.js') }}"></script>
 </body>
 </html>
