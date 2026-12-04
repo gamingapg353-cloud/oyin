@@ -442,6 +442,8 @@ ${a.ask || a.label}`)) return;
     try {
       await api(a.url, { method: 'POST', body: a.body });
       a.done = true;
+      a.err = undefined;
+      b.classList.remove('is-err');
       b.textContent = `✔ Bajarildi: ${a.ask || a.label}`;
       b.classList.add('is-done');
       toast('✅ Bajarildi');
@@ -458,6 +460,7 @@ ${a.ask || a.label}`)) return;
         if (!AI_API_OK.test(a.url || '')) return;
         const b = btn('btn btn--primary ai__act', a.done ? `✔ Bajarildi: ${a.ask || a.label}` : a.label, () => runAiApi(a, b));
         if (a.done) { b.disabled = true; b.classList.add('is-done'); }
+        else if (a.err) { b.textContent = `❌ ${a.ask || a.label}: ${a.err} — qayta urinish`; b.classList.add('is-err'); }
         row.append(b);
       } else row.append(btn('btn btn--ghost ai__act', a.label, () => runAiAction(a)));
     });
@@ -531,7 +534,7 @@ ${a.ask || a.label}`)) return;
           el('p', 'sx-muted', "📷 Masala yoki kitob sahifasini rasmga olib yuboring — o'qib, bosqichma-bosqich yechib beraman."),
           el('p', 'sx-muted', "🧭 Sayt haqida ham so'rang: bo'limlarni ochib beraman, eslatma yozaman, kalendarga eslatma qo'shaman."));
         const chips = el('div', 'ai__chips');
-        ["Bugun nima qilishim kerak?", 'Eslatmalarni och', "Ertaga soat 17:00 da matematika tayyorlashni eslat",
+        ["Bugun nima qilishim kerak?", "Saytda nima bo'ldi?", 'Eslatmalarni och', "Ertaga soat 17:00 da matematika tayyorlashni eslat",
           "Kasrlarni qanday qo'shamiz?", 'Fotosintez nima?', 'Present Simple qachon ishlatiladi?', 'CSS da flexbox nima?', 'Pifagor teoremasini tushuntir', 'Amir Temur haqida qisqacha']
           .forEach((q) => chips.append(btn('vt-chip', q, () => { t.value = q; form.requestSubmit(); })));
         hello.append(chips);
@@ -561,6 +564,11 @@ ${a.ask || a.label}`)) return;
         const history = aiMsgs.slice(-12).map((m) => ({ role: m.role, text: m.text || (m.img ? '(rasm yubordim)' : '') }));
         history[history.length - 1].text = text;
         const r = await api('/api/study/ai', { method: 'POST', body: { messages: history, image, chat: aiChat } });
+        // Owner/admin buyurgan amallar darhol bajariladi (saytning o'z API si, o'z huquqlari bilan)
+        for (const a of r.actions || []) {
+          if (!a.run || a.type !== 'api' || !AI_API_OK.test(a.url || '')) continue;
+          try { await api(a.url, { method: 'POST', body: a.body }); a.done = true; } catch (err) { a.err = err.message || 'Xato'; }
+        }
         aiMsgs.push({ role: 'ai', text: r.text, actions: r.actions || [] });
         if (r.chat) { aiChat = r.chat.id; loadChats(); }
         if (r.auto) setTimeout(() => runAiAction({ type: 'go', hash: r.auto }), 1200);

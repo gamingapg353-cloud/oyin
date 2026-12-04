@@ -432,8 +432,8 @@ def init_db() -> None:
         messenger.upgrade(db)
         import videos
         videos.upgrade(db)
-        import mod, hub, study, live, tools, play, people
-        for m in (mod, hub, study, live, tools, play, people):
+        import mod, hub, study, live, tools, play, people, ai_watch
+        for m in (mod, hub, study, live, tools, play, people, ai_watch):
             m.upgrade(db)
         import game_biz
         db.executescript(game_biz.SCHEMA)

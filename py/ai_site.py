@@ -68,6 +68,8 @@ TAG_RE = re.compile(r"\[\[(go|note|event|search|points|ban|unban|announce|homewo
 HASH_RE = re.compile(r"^[a-z-]+(?:/[a-z0-9-]{1,20}){0,2}$")
 OPEN_RE = re.compile(r"\b(och|ochib|ochgin|o'?t|o'?tkaz|kir|olib bor|ko'?rsat|open)", re.I)
 MAX_ACTIONS = 3
+# Buyruq so'zlari: owner/admin shunday yozsa, amal tasdiqsiz bajariladi
+DO_RE = re.compile(r"(\b(ber|ayir|olib|ban|e'?lon|qo'?sh|yarat|yubor|chiqar|qil|o'?chir|kamaytir|oshir))", re.I)
 
 
 def sections_for(user, staff: bool) -> dict:
@@ -137,8 +139,14 @@ def _people_list(db) -> str:
 
 def _admin_help(db, user, staff: bool) -> str:
     owner = user["role"] == "owner"
-    lines = ["MANAGEMENT ACTIONS — you CAN do these. The tag shows the user a «✅ Bajarish» button; the action runs only",
-             "when the user presses it, so never say it is already done — say «tugmani bosing». Use the person's name exactly as listed."]
+    if staff:
+        lines = ["MANAGEMENT ACTIONS — you CAN do these. When the user tells you to do it, write the tag: it is EXECUTED",
+                 "IMMEDIATELY with the user's own rights and the result (✔ or error) is shown under your answer.",
+                 "So say briefly what you are doing («Bajaryapman: ...»). If the request is unclear (who? how many?), ask instead.",
+                 "Use the person's name exactly as listed."]
+    else:
+        lines = ["MANAGEMENT ACTIONS — the tag shows the user a «✅ Bajarish» button; the action runs only when the user",
+                 "presses it, so never say it is already done — say «tugmani bosing». Use the person's name exactly as listed."]
     if owner:
         lines.append("[[points:NAME|AMOUNT]] — give (or with minus, take) rating points to a student, -1000..1000.")
     else:
@@ -154,6 +162,19 @@ def _admin_help(db, user, staff: bool) -> str:
     return "\n".join(lines)
 
 
+def _watch_info(db, user, staff: bool) -> str:
+    if not staff:
+        return ""
+    import ai_watch
+    lines, _ = ai_watch.activity(db, time.time() - 86400)
+    rep = ai_watch.recent(db, 3)
+    head = ("SITE ACTIVITY in the last 24 hours (you watch the site for the teacher; use it when asked "
+            "«saytda nima bo'ldi», «nazorat», «tekshir»; suggest or do actions):")
+    body = "\n".join(f"- {x}" for x in lines) or "- (hech narsa)"
+    old = ("\nYour last watch reports:\n" + "\n".join(f"- {x}" for x in rep)) if rep else ""
+    return f"\n{head}\n{body}{old}\n"
+
+
 def prompt(db, user, staff: bool) -> str:
     return f"""
 === WEBSITE ASSISTANT ===
@@ -165,7 +186,7 @@ SITE GUIDE (section id: name — what it does). The left menu has these sections
 
 USER STATE (private, use it to give useful personal advice; e.g. remind about unfinished homework or today's daily task):
 {personal(db, user)}
-
+{_watch_info(db, user, staff)}
 ACTIONS — you control the site by writing these exact tags on their own line (they are removed from the text and executed):
 [[go:SECTION]]  — shows a button that opens the section; if the user asked to open/go somewhere, it opens automatically.
                   SECTION must be one of the ids above (optionally "clubs/3", "profile/5").
@@ -305,6 +326,9 @@ def run_actions(db, user, staff: bool, text: str, question: str):
         elif kind in ("points", "ban", "unban", "announce", "homework", "adduser"):
             act, err = _admin_action(db, user, staff, kind, arg)
             if act:
+                # Owner/admin o'zi buyurgan bo'lsa — darhol bajariladi (tasdiq tugmasisiz)
+                if staff and DO_RE.search(question or ""):
+                    act["run"] = True
                 actions.append(act)
             elif err:
                 done_lines.append(f"⚠️ {err}")
