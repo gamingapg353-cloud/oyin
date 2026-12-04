@@ -2,7 +2,7 @@
 (() => {
   const Oyin = window.Oyin;
   const { api, el, icon, avatarEl, viewLoaders } = Oyin;
-  const { fail, btn, input, modal, toast } = Oyin.sx;
+  const { fail, btn, input, modal, toast, shrink } = Oyin.sx;
   const $ = (id) => document.getElementById(id);
 
   // =====================================================================
@@ -388,6 +388,39 @@
     });
     return box;
   }
+  // Rasmlar sessionStorage ni to'ldirmasin: faqat oxirgi 2 tasi saqlanadi
+  function saveAi() {
+    const keep = aiMsgs.slice(-30);
+    let pics = 0;
+    for (let i = keep.length - 1; i >= 0; i -= 1) {
+      if (keep[i].img && (pics += 1) > 2) keep[i] = { ...keep[i], img: undefined, text: keep[i].text || '📷 (rasm)' };
+    }
+    try { sessionStorage.setItem(AI_KEY, JSON.stringify(keep)); } catch { try { sessionStorage.removeItem(AI_KEY); } catch { /* */ } }
+  }
+  function dataFile(url) {
+    const [head, b64] = url.split(',');
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+    return new File([arr], 'rasm', { type: head.slice(5, head.indexOf(';')) });
+  }
+  // Brauzer ocha oladigan har qanday rasmni JPG ga aylantirish
+  function toJpeg(file) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        c.toBlob((b) => resolve(b ? new File([b], 'rasm.jpg', { type: 'image/jpeg' }) : null), 'image/jpeg', 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(img.src); resolve(null); };
+      img.src = URL.createObjectURL(file);
+    });
+  }
   function loadAi() {
     const root = $('sx-ai');
     if (!root) return;
@@ -399,11 +432,48 @@
     t.rows = 1;
     const send = btn('btn btn--primary ai__send', icon('send'), null, 'Yuborish');
     send.type = 'submit';
-    form.append(t, send);
+    // Rasm: kitob sahifasi, daftar, masala — AI o'qib, yechib beradi
+    let pic = null;
+    const picIn = el('input');
+    picIn.type = 'file';
+    picIn.accept = 'image/*';
+    picIn.hidden = true;
+    const picBtn = btn('ai__pic-btn', icon('camera'), () => picIn.click(), 'Rasm yuborish (masala, kitob sahifasi)');
+    const picBox = el('div', 'ai__pic');
+    picBox.hidden = true;
+    async function setPic(file) {
+      if (!file || !/^image\//.test(file.type)) return;
+      let small = await shrink(file, 1600);
+      if (!/^image\/(jpeg|png|webp)$/.test(small.type)) small = (await toJpeg(small)) || small; // iPhone HEIC va boshqalar
+      const url = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(small); });
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(url)) { toast("Bu rasm ochilmadi — skrinshot yoki JPG rasm yuboring"); return; }
+      pic = url;
+      const im = el('img');
+      im.src = url;
+      im.alt = '';
+      picBox.replaceChildren(im, btn('ai__pic-x', icon('x'), () => { pic = null; picBox.hidden = true; picBox.replaceChildren(); }, 'Olib tashlash'));
+      picBox.hidden = false;
+      if (!t.value.trim()) t.placeholder = 'Rasmdagi masala haqida yozing yoki shunchaki yuboring';
+      t.focus();
+    }
+    picIn.addEventListener('change', () => { setPic(picIn.files[0]); picIn.value = ''; });
+    t.addEventListener('paste', (e) => {
+      const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
+      if (f) { e.preventDefault(); setPic(f); }
+    });
+    form.addEventListener('dragover', (e) => { e.preventDefault(); form.classList.add('is-over'); });
+    form.addEventListener('dragleave', () => form.classList.remove('is-over'));
+    form.addEventListener('drop', (e) => { e.preventDefault(); form.classList.remove('is-over'); setPic(e.dataTransfer.files[0]); });
+    const row = el('div', 'ai__row');
+    row.append(picBtn, t, send, picIn);
+    form.append(picBox, row);
     const left = el('small', 'sx-muted ai__left');
     function bubble(m) {
       const b = el('div', `ai__msg ai__msg--${m.role}`);
-      if (m.role === 'ai') { b.append(el('span', 'ai__av', '🤖'), md(m.text)); } else b.append(el('p', '', m.text));
+      if (m.role === 'ai') { b.append(el('span', 'ai__av', '🤖'), md(m.text)); } else {
+        if (m.img) { const im = el('img', 'ai__msg-img'); im.src = m.img; im.alt = 'Yuborilgan rasm'; b.append(im); }
+        if (m.text) b.append(el('p', '', m.text));
+      }
       return b;
     }
     function render() {
@@ -411,7 +481,8 @@
       if (!aiMsgs.length) {
         const hello = el('div', 'ai__hello');
         hello.append(el('span', 'ai__big', '🤖'), el('h2', '', "Salom! Men O'yin AI yordamchisiman"),
-          el('p', 'sx-muted', "Matematika, fizika, ingliz tili, tarix, dasturlash — istalgan fandan so'rang. Tushuntirib beraman!"));
+          el('p', 'sx-muted', "Matematika, fizika, ingliz tili, tarix, dasturlash — istalgan fandan so'rang. Tushuntirib beraman!"),
+          el('p', 'sx-muted', "📷 Masala yoki kitob sahifasini rasmga olib yuboring — o'qib, bosqichma-bosqich yechib beraman."));
         const chips = el('div', 'ai__chips');
         ["Kasrlarni qanday qo'shamiz?", 'Fotosintez nima?', 'Present Simple qachon ishlatiladi?', 'CSS da flexbox nima?', 'Pifagor teoremasini tushuntir', 'Amir Temur haqida qisqacha']
           .forEach((q) => chips.append(btn('vt-chip', q, () => { t.value = q; form.requestSubmit(); })));
@@ -423,10 +494,15 @@
     }
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const text = t.value.trim();
-      if (!text || send.disabled) return;
-      aiMsgs.push({ role: 'me', text });
+      const typed = t.value.trim();
+      if ((!typed && !pic) || send.disabled) return;
+      const text = typed || 'Rasmdagi masalani yechib, tushuntirib ber';
+      const image = pic;
+      aiMsgs.push(image ? { role: 'me', text: typed, img: image } : { role: 'me', text });
       t.value = '';
+      pic = null;
+      picBox.hidden = true;
+      picBox.replaceChildren();
       render();
       const wait = el('div', 'ai__msg ai__msg--ai ai__typing');
       wait.append(el('span', 'ai__av', '🤖'), el('span', 'ai__dots', '•••'));
@@ -434,16 +510,19 @@
       list.scrollTop = list.scrollHeight;
       send.disabled = true;
       try {
-        const r = await api('/api/study/ai', { method: 'POST', body: { messages: aiMsgs.slice(-12) } });
+        const history = aiMsgs.slice(-12).map((m) => ({ role: m.role, text: m.text || (m.img ? '(rasm yubordim)' : '') }));
+        history[history.length - 1].text = text;
+        const r = await api('/api/study/ai', { method: 'POST', body: { messages: history, image } });
         aiMsgs.push({ role: 'ai', text: r.text });
         if (r.left != null) left.textContent = `Bugun yana ${r.left} ta savol bera olasiz`;
       } catch (err) {
         aiMsgs.pop();
-        t.value = text;
+        t.value = typed;
+        if (image) setPic(dataFile(image));
         fail(err);
       } finally {
         send.disabled = false;
-        sessionStorage.setItem(AI_KEY, JSON.stringify(aiMsgs.slice(-30)));
+        saveAi();
         render();
         t.focus();
       }
