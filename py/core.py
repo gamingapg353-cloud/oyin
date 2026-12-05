@@ -517,7 +517,7 @@ def init_db() -> None:
         old_cars = {"jajji": "bmw", "shamol": "mercedes", "chaqmoq": "lambo", "boron": "lambo"}
         known = {"bmw", "mercedes", "lambo", "tesla", "jiguli", "damas", "range", "porsche", "bugatti", "plane", "bus", "bike", "skate",
                  "carpet", "horse", "heli", "camel", "kitcar", "cyber", "ferrari", "mclaren", "rolls", "koenig",
-                 "maybach", "phantom", "revuelto", "pagani", "bolide", "kamaz"}
+                 "maybach", "phantom", "revuelto", "pagani", "bolide", "kamaz", "alochi"}
         for key, cars_json in db.execute("SELECT player_key, cars FROM game_players").fetchall():
             cars = json.loads(cars_json or "[]")
             new = []

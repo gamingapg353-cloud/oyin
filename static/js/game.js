@@ -9716,13 +9716,119 @@ import * as THREE from 'three';
     const WS = W.weather;
     g.add(cyl(10, 14, 160, mat('#e5e7eb'), WS.x, 80, WS.y - 40, 10), mesh(new THREE.SphereGeometry(30, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat('#f8fafc'), WS.x, 160, WS.y - 40));
     g.add(placeSign('🌦️ OB-HAVO STANSIYASI', 260, 32, '#0369a1', WS.x, 60, WS.y + 10));
+    if (W.temur) buildTemur(W, g, skirt, ground);
     // Qaytish portallari (hududlarga kelish joyi)
-    [S, U, V].forEach((r) => g.add(mesh(new THREE.TorusGeometry(40, 5, 8, 24), glow('#22d3ee', 1.4), r.x + r.w / 2, 40, r.y + r.h - 120)));
+    [S, U, V, ...(W.temur ? [W.temur] : [])].forEach((r) => g.add(mesh(new THREE.TorusGeometry(40, 5, 8, 24), glow('#22d3ee', 1.4), r.x + r.w / 2, 40, r.y + r.h - 120)));
     scene.add(g);
   }
 
+  // ⏳ Temur davri Samarqandi: maydon, uchta madrasa, ko'k gumbazlar, minoralar, rasadxona, bozor, tarixchi
+  function buildTemur(W, g, skirt, ground) {
+    const T = W.temur;
+    skirt(T, '#c8a978', 0.12);
+    ground(T, '#dcc08e');
+    const brick = mat('#c9a46c', { roughness: 0.9 });
+    const tile = mat('#0e7490', { roughness: 0.4, metalness: 0.1 });
+    const turq = mat('#14b8a6', { roughness: 0.35, metalness: 0.15 });
+    const navy = mat('#1e3a8a', { roughness: 0.5 });
+    const gold = mat('#eab308', { roughness: 0.4, metalness: 0.4 });
+    // Maydon toshlari
+    const B = W.temur_build;
+    const px0 = B[0].x + B[0].w;
+    const px1 = B[1].x;
+    const pz0 = B[2].y + B[2].h;
+    const pz1 = pz0 + 600;
+    g.add(flat(px1 - px0, pz1 - pz0, mat('#e7d3ad', { roughness: 1 }), (px0 + px1) / 2, (pz0 + pz1) / 2, 0.35));
+    for (let i = 1; i < 6; i += 1) g.add(flat(px1 - px0, 4, mat('#b9975f'), (px0 + px1) / 2, pz0 + i * 100, 0.4));
+    // Madrasa: asosiy bino, peshtoq (baland darvoza), ichida ko'k ravoq, ikki minora, qovurg'ali gumbaz
+    function madrasa(r, face) {
+      const cx = r.x + r.w / 2;
+      const cz = r.y + r.h / 2;
+      g.add(box(r.w, 90, r.h, brick, cx, 45, cz));
+      const fx = face === 'e' ? r.x + r.w : face === 'w' ? r.x : cx;
+      const fz = face === 's' ? r.y + r.h : cz;
+      const across = face === 's' ? r.w : r.h;
+      const portalW = Math.min(170, across * 0.6);
+      const portal = face === 's' ? box(portalW, 160, 24, brick, fx, 80, fz) : box(24, 160, portalW, brick, fx, 80, fz);
+      const arch = face === 's' ? box(portalW * 0.55, 115, 4, navy, fx, 62, fz + 13) : box(4, 115, portalW * 0.55, navy, fx + (face === 'e' ? 13 : -13), 62, fz);
+      const band = face === 's' ? box(portalW, 16, 26, tile, fx, 150, fz) : box(26, 16, portalW, tile, fx, 150, fz);
+      g.add(portal, arch, band);
+      // Minoralar: oldingi burchaklarda, ko'k tasmalar bilan
+      const ends = face === 's' ? [[r.x + 14, fz - 14], [r.x + r.w - 14, fz - 14]] : [[fx + (face === 'e' ? -14 : 14), r.y + 14], [fx + (face === 'e' ? -14 : 14), r.y + r.h - 14]];
+      ends.forEach(([mx, mz]) => {
+        g.add(cyl(11, 15, 210, brick, mx, 105, mz, 12));
+        [70, 130, 190].forEach((h) => g.add(cyl(15.5, 15.5, 12, tile, mx, h, mz, 12)));
+        g.add(cyl(18, 13, 14, tile, mx, 214, mz, 12), mesh(new THREE.SphereGeometry(12, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), turq, mx, 221, mz));
+      });
+      // Gumbaz: baraban + qovurg'ali ko'k gumbaz + oltin uch
+      const dx = face === 'e' ? r.x + r.w * 0.38 : face === 'w' ? r.x + r.w * 0.62 : cx;
+      const dz = face === 's' ? r.y + r.h * 0.38 : cz;
+      g.add(cyl(46, 46, 34, tile, dx, 107, dz, 20));
+      const dome = mesh(new THREE.SphereGeometry(50, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), turq, dx, 124, dz);
+      dome.scale.y = 1.35;
+      g.add(dome, cyl(2, 3, 26, gold, dx, 202, dz, 6), mesh(new THREE.SphereGeometry(5, 8, 6), gold, dx, 216, dz));
+      for (let k = 0; k < 12; k += 1) {
+        const a = (k / 12) * Math.PI * 2;
+        const rib = box(4, 50, 4, mat('#0f766e'), dx + Math.cos(a) * 44, 150, dz + Math.sin(a) * 44);
+        rib.rotation.y = -a;
+        g.add(rib);
+      }
+    }
+    madrasa(B[0], 'e');
+    madrasa(B[1], 'w');
+    madrasa(B[2], 's');
+    // Ulug'bek rasadxonasi: dumaloq bino va katta sekstant
+    const O = B[3];
+    const ocx = O.x + O.w / 2;
+    const ocz = O.y + O.h / 2;
+    g.add(cyl(95, 100, 80, brick, ocx, 40, ocz, 28), cyl(97, 97, 10, tile, ocx, 82, ocz, 28));
+    const sext = mesh(new THREE.TorusGeometry(80, 7, 8, 24, Math.PI / 2), gold, ocx, 88, ocz);
+    sext.rotation.y = Math.PI / 2;
+    g.add(sext, placeSign("🔭 ULUG'BEK RASADXONASI", 260, 30, '#0f766e', ocx, 150, ocz + 110));
+    // Ko'k gumbazli maqbara (o'ng pastda)
+    const mx = T.x + T.w - 260;
+    const mz = T.y + T.h - 380;
+    g.add(cyl(70, 75, 90, brick, mx, 45, mz, 8), cyl(52, 52, 40, tile, mx, 110, mz, 20));
+    const md = mesh(new THREE.SphereGeometry(58, 24, 14), turq, mx, 165, mz);
+    md.scale.y = 1.25;
+    g.add(md, cyl(2, 3, 30, gold, mx, 240, mz, 6));
+    // Bozor rastalari (chap pastda)
+    const awn = ['#dc2626', '#f59e0b', '#16a34a', '#2563eb', '#9333ea', '#ea580c'];
+    for (let i = 0; i < 6; i += 1) {
+      const sx = T.x + 520 + (i % 3) * 120;
+      const sz = T.y + T.h - 360 + Math.floor(i / 3) * 130;
+      g.add(box(90, 40, 50, mat('#a16207'), sx, 20, sz), box(104, 6, 66, mat(awn[i]), sx, 72, sz));
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => g.add(cyl(2, 2, 72, mat('#78350f'), sx + a * 48, 36, sz + b * 30, 5)));
+      g.add(mesh(new THREE.SphereGeometry(8, 10, 8), mat(['#f97316', '#84cc16', '#facc15'][i % 3]), sx, 46, sz));
+    }
+    g.add(placeSign('🧺 SIYOB BOZORI', 200, 26, '#92400e', T.x + 640, 110, T.y + T.h - 420));
+    // Teraklar (atrof bo'ylab)
+    for (let i = 0; i < 16; i += 1) {
+      const side = i % 4;
+      const t = (i >> 2) / 4 + 0.12;
+      const tx = side < 2 ? T.x + 60 + side * (T.w - 120) : T.x + t * T.w;
+      const tz = side < 2 ? T.y + t * T.h : T.y + 60 + (side - 2) * (T.h - 120);
+      g.add(cyl(4, 6, 60, mat('#78350f'), tx, 30, tz, 6), mesh(new THREE.ConeGeometry(22, 130, 8), mat('#15803d'), tx, 120, tz));
+    }
+    // Tarixchi
+    const sage = makeHuman('temur-sage', '#7c2d12');
+    sage.position.set(W.sage.x, 0, W.sage.y);
+    const sl = makeLabel("📜 Tarixchi — savollar (F)", 'rgba(124,45,18,.92)');
+    sl.position.set(W.sage.x, 92, W.sage.y);
+    g.add(sage, sl, placeSign('⏳ TEMUR DAVRI · SAMARQAND · XIV–XV asr', 420, 40, '#0e7490', (px0 + px1) / 2, 260, pz0 + 20));
+    // Shahardagi vaqt mashinasi
+    const TM = W.from.temur;
+    if (TM) {
+      g.add(cyl(48, 54, 10, mat('#334155', { metalness: 0.6, roughness: 0.3 }), TM.x, 5, TM.y - 40, 24));
+      const ring = mesh(new THREE.TorusGeometry(40, 6, 10, 32), glow('#a855f7', 1.6), TM.x, 52, TM.y - 40);
+      g.add(ring, mesh(new THREE.TorusGeometry(28, 3, 8, 28), glow('#22d3ee', 1.4), TM.x, 52, TM.y - 40));
+      w2.timeRing = ring;
+      g.add(placeSign('⏳ VAQT MASHINASI', 190, 26, '#6d28d9', TM.x, 112, TM.y - 40));
+    }
+  }
+
   // Yig'iladigan narsalar
-  const ITEM_LOOK = { space: ['#facc15', 'oct'], under: ['#f8fafc', 'ball'], volcano: ['#c084fc', 'oct'], desert: ['#b45309', 'pot'] };
+  const ITEM_LOOK = { space: ['#facc15', 'oct'], under: ['#f8fafc', 'ball'], volcano: ['#c084fc', 'oct'], desert: ['#b45309', 'pot'], temur: ['#fef3c7', 'pot'] };
   function setW2Items(items) {
     w2.items = items || {};
     const want = new Set();
@@ -9912,6 +10018,7 @@ import * as THREE from 'three';
     }
     if (now - w2.cwAt > 60000) { w2.cwAt = now; api('/api/game/codeworld').then(setCodeWorld).catch(() => {}); }
     w2.itemViews.forEach((v) => { v.m.rotation.y += dt * 1.5; v.m.position.y = 22 + Math.sin(now / 400 + v.it.i) * 4; });
+    if (w2.timeRing) w2.timeRing.rotation.y += dt * 1.5;
     w2.fish.forEach((f) => { f.a += dt * f.s; f.m.position.x = f.cx + Math.cos(f.a) * f.r; f.m.position.z = f.cz + Math.sin(f.a) * f.r; f.m.rotation.y = -f.a; });
     stepNpcs(dt);
     stepFlames(dt);
@@ -9921,7 +10028,7 @@ import * as THREE from 'three';
   function w2Spot(car) {
     const W = W2();
     if (!W) return null;
-    const NAMES = { space: "🚀 Kosmik stansiyaga uchish (5 000 so'm)", under: "🐠 Suv osti shahriga tushish (3 000 so'm)", volcano: "🌋 Vulqon oroliga kema (3 000 so'm)" };
+    const NAMES = { space: "🚀 Kosmik stansiyaga uchish (5 000 so'm)", under: "🐠 Suv osti shahriga tushish (3 000 so'm)", volcano: "🌋 Vulqon oroliga kema (3 000 so'm)", temur: "⏳ Vaqt mashinasi: Temur davriga (4 000 so'm)" };
     for (const [k, pt] of Object.entries(W.from)) {
       if (!pt) continue;
       const r = W[k];
@@ -9930,7 +10037,8 @@ import * as THREE from 'three';
       if (inRect(r) && twNear(arrive, 140)) return { kind: 'fun', d: 0, text: "🌍 Shaharga qaytish", act: () => w2Go(k, true) };
     }
     if (!car) {
-      for (const v of w2.itemViews.values()) if (twNear(v.it, 80)) return { kind: 'fun', d: 0, text: `Olish: ${{ space: '⭐ yulduz', under: '🦪 marvarid', volcano: '💎 kristall', desert: '🏺 qadimiy buyum' }[v.place]}`, act: () => w2Pick(v.place, v.it.i) };
+      for (const v of w2.itemViews.values()) if (twNear(v.it, 80)) return { kind: 'fun', d: 0, text: `Olish: ${{ space: '⭐ yulduz', under: '🦪 marvarid', volcano: '💎 kristall', desert: '🏺 qadimiy buyum', temur: "📜 qo'lyozma" }[v.place]}`, act: () => w2Pick(v.place, v.it.i) };
+      if (W.sage && twNear(W.sage, 160)) return { kind: 'fun', d: 0, text: '📜 Tarixchi: Temur davri savollari', act: () => openTw('temur') };
       if (twNear(W.weather, 160)) return { kind: 'fun', d: 1, text: '🌦️ Ob-havo stansiyasi', act: () => openTw('weather') };
       const s = w2.story;
       if (s && s.chapter && twNear(s.chapter, 170)) return { kind: 'fun', d: 0, text: `📖 Hikoya: «${s.chapter.t}» — davom etish`, act: storyNext };
@@ -9952,7 +10060,7 @@ import * as THREE from 'three';
       document.body.classList.add('is-fade');
       setTimeout(() => document.body.classList.remove('is-fade'), 900);
       sound.whoosh(true);
-      if (!back) toast({ space: "🚀 Kosmosdasiz! Bu yerda sakrash juda baland (Probel). ⭐ Yulduzlarni yig'ing", under: "🐠 Suv osti shahri! 🦪 Marvaridlarni yig'ing", volcano: "🌋 Vulqon oroli! 💎 Kristallarni yig'ing, lavaga tegmang" }[k], 'success');
+      if (!back) toast({ space: "🚀 Kosmosdasiz! Bu yerda sakrash juda baland (Probel). ⭐ Yulduzlarni yig'ing", under: "🐠 Suv osti shahri! 🦪 Marvaridlarni yig'ing", volcano: "🌋 Vulqon oroli! 💎 Kristallarni yig'ing, lavaga tegmang", temur: "⏳ Siz XV asr Samarqandidasiz! 📜 Qo'lyozmalarni yig'ing, Tarixchining savollariga javob bering" }[k], 'success');
     } catch (err) { said(err); }
   }
   function w2Pick(place, i) {
@@ -10134,7 +10242,7 @@ import * as THREE from 'three';
   }
   const townAreas = () => {
     const T = TW();
-    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano] : [])] : [];
+    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : [])] : [])] : [];
   };
 
   // ---- Shahar holati (haykal, reyting, klan uylari, bezaklar, hududlar) — har daqiqada ----
@@ -10934,6 +11042,8 @@ import * as THREE from 'three';
   };
 
   const TW_LOAD = {
+    temur: (st) => twLoad(st, '/api/game/temur', (d) => d.temur),
+    alochi: (st) => twLoad(st, '/api/game/alochi', (d) => d.alochi),
     show: (st) => twLoad(st, `/api/game/show/${st.k}`, (d) => d.show),
     clothes: (st) => twLoad(st, '/api/game/looks'),
     bugs: (st) => twLoad(st, '/api/game/bughunt', (d) => { setBugs(d.spots || []); return d; }),
@@ -11015,6 +11125,34 @@ import * as THREE from 'three';
   }
 
   const TW_VIEWS = {
+    temur(body, st) {
+      const d = st.data;
+      setHead('book', '📜 Tarixchi', d ? `Temur davri savollari · ${d.n}/${d.total}` : '');
+      if (st.last) body.append(el('p', st.last.ok ? 'kitchen__ok' : 'sheet-note', st.last.ok ? `✅ To'g'ri! +${formatNumber(d.pay)} so'm` : `❌ Noto'g'ri. To'g'ri javob: ${st.last.right}`));
+      if (!d) return;
+      if (!d.q) { body.append(el('p', 'kitchen__ok', `🎉 Bugungi savollar tugadi: ${d.right}/${d.total} to'g'ri. Ertaga yangi savollar!`)); return; }
+      body.append(el('p', 'sheet-note', `Har to'g'ri javob — +${formatNumber(d.pay)} so'm. Kuniga ${d.total} ta savol.`), el('h3', 'life-h3', d.q.text));
+      d.q.options.forEach((o, i) => body.append(actionBtn('check', `${'ABCD'[i]}) ${o}`, () => twPost('/api/game/temur/answer', { answer: i }, (x) => {
+        if (x.ok) { sound.cash(); } else sound.ding();
+        st.data = x.temur;
+        st.last = { ok: x.ok, right: x.right };
+        twRe(st);
+      }), 'btn btn--ghost btn--block')));
+    },
+    alochi(body, st) {
+      const d = st.data;
+      setHead('trophy', "🏆 A'lochi mashinasi", "Oltin rangli, eng tez mashinalardan biri — pulga sotilmaydi");
+      if (!d) return;
+      if (d.have) { body.append(el('p', 'kitchen__ok', "🏆 A'lochi mashinasi sizda! Garajdan tanlab haydang.")); return; }
+      body.append(el('p', 'sheet-note', `Uy vazifalarini topshiring: ${d.need} ta vazifa tekshirilsa, mashina sizniki. Hozir: ${d.done}/${d.need}.`));
+      const bar = el('div', 'pet-bar');
+      const fill = el('span', 'pet-bar__fill');
+      fill.style.width = `${Math.min(100, Math.round((d.done / d.need) * 100))}%`;
+      bar.append(fill);
+      body.append(bar);
+      if (d.ready) body.append(actionBtn('trophy', "Mashinani olish!", () => twPost('/api/game/alochi', {}, (x) => { sound.cash(); toast("🏆 A'lochi mashinasi garajingizda!", 'success'); st.data = x.alochi; twRe(st); }), 'btn btn--primary btn--block'));
+      else body.append(actionBtn('book', "Uy vazifalariga o'tish", () => { window.location.href = '/panel#homework'; }, 'btn btn--ghost btn--block'));
+    },
 
     // ===================== Yangi o'yinlar markazi =====================
     w2hub(body) {
@@ -11027,6 +11165,8 @@ import * as THREE from 'three';
         ['map', "🏜️ Cho'l", "Tog'ning g'arbida — tuya, voha, qadimiy shahar", go({ x: W.desert.x + W.desert.w - 150, y: W.desert.y + 400 }, "Cho'l")],
         ['map', '🐠 Suv osti', "Plyajdagi suv osti kemasi yonidan", go(W.from.under, "Suv osti kemasi")],
         ['map', '🌋 Vulqon', "Portdagi ko'prikdan kema", go(W.from.volcano, 'Port')],
+        ...(W.from.temur ? [['map', '⏳ Temur davri', "Bog'dagi vaqt mashinasi — XV asr Samarqandi", go(W.from.temur, 'Vaqt mashinasi')]] : []),
+        ['trophy', "🏆 A'lochi mashinasi", '3 ta uy vazifasi — maxsus oltin mashina', () => openTw('alochi')],
         ['sparkles', '🌦️ Ob-havo', "Shahar ob-havosini tanlang", () => openTw('weather')],
         ['book', '📖 Hikoya', '10 bobli sirli kvest', () => openTw('story')],
         ['target', '🕵️ Detektiv', "Kunlik o'g'irlikni oching", () => openTw('detective')],

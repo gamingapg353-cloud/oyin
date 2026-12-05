@@ -89,15 +89,26 @@ PLACES = {
                 "price": 3000, "item": "💎 kristall", "pay": 700, "need": None},
     "desert": {"rect": DESERT, "name": "🏜️ Cho'l va qadimiy shahar", "from": None, "price": 0, "item": "🏺 qadimiy buyum", "pay": 600},
 }
+# ⏳ Vaqt mashinasi: Temur davri Samarqandi (uzoq sharqda, vaqt mashinasi bilan boriladi)
+TEMUR = {"x": 12000, "y": 1100, "w": 1600, "h": 1500}
+TIME_MACHINE = {"x": 2490, "y": 870}   # shahar bog'ida, favvoraning o'ng tomonida
+TEMUR_BUILD = [{"x": 12330, "y": 1420, "w": 240, "h": 360}, {"x": 13030, "y": 1420, "w": 240, "h": 360},
+               {"x": 12620, "y": 1200, "w": 360, "h": 220}, {"x": 12200, "y": 2150, "w": 200, "h": 200}]
+TEMUR_SAGE = {"x": 12800, "y": 1880}   # tarixchi — maydon o'rtasida
+PLACES["temur"] = {"rect": TEMUR, "name": "⏳ Temur davri (Samarqand)", "from": TIME_MACHINE, "price": 4000,
+                   "item": "📜 qo'lyozma", "pay": 700, "need": None}
 LAVA = [{"x": VOLCANO["x"] + 300, "y": VOLCANO["y"] + 500, "w": 260, "h": 90},
         {"x": VOLCANO["x"] + 800, "y": VOLCANO["y"] + 850, "w": 90, "h": 300}]
 OASIS = {"x": DESERT["x"] + 650, "y": DESERT["y"] + 600, "w": 300, "h": 220}
 RUINS = {"x": DESERT["x"] + 180, "y": DESERT["y"] + 1050, "w": 520, "h": 300}
 ITEMS_PER_DAY = 8
 
-game.EXTRA_AREAS.extend([SPACE, DESERT, UNDER, VOLCANO])
+game.EXTRA_AREAS.extend([SPACE, DESERT, UNDER, VOLCANO, TEMUR])
 game.CARS.append({"id": "camel", "name": "Tuya 🐪", "price": 15000, "speed": 1.25, "fare": 0, "color": "#c19a6b", "style": "horse"})
 game.CARS.append({"id": "kitcar", "name": "Yig'ma mashina 🔧", "price": 0, "speed": 2.0, "fare": 0, "color": "#22d3ee",
+                  "style": "super", "hidden": True})
+# 🏆 A'lochi mashinasi: faqat uy vazifalarini topshirib olinadi (sotilmaydi)
+game.CARS.append({"id": "alochi", "name": "A'lochi mashinasi 🏆", "price": 0, "speed": 2.2, "fare": 0, "color": "#facc15",
                   "style": "super", "hidden": True})
 game.CARS.sort(key=lambda c: c["price"])
 for _c in game.CARS:
@@ -114,6 +125,8 @@ def _spawn_items(place: str, day: str) -> list:
         if place == "volcano" and any(_in({"x": x, "y": y}, lv, 60) for lv in LAVA):
             continue
         if place == "desert" and _in({"x": x, "y": y}, OASIS, 30):
+            continue
+        if place == "temur" and any(_in({"x": x, "y": y}, b, 50) for b in TEMUR_BUILD):
             continue
         pts.append({"i": len(pts), "x": round(x), "y": round(y)})
     return pts
@@ -178,6 +191,125 @@ def api_w2_pick(place: str, i: int):
     pay = PLACES[place]["pay"]
     gs.add_money(db, key, pay)
     return jsonify(pay=pay, left=_items_left(db, key, place), economy=_econ(db, key))
+
+
+# --------------------------------------------------------------------------- #
+#  ⏳ Temur davri: tarixchi savollari (kuniga 5 ta)
+# --------------------------------------------------------------------------- #
+TEMUR_QUIZ = [
+    ("Amir Temur qaysi yili tug'ilgan?", ["1336", "1405", "1370", "1220"], 0),
+    ("Amir Temur qayerda tug'ilgan?", ["Kesh (Shahrisabz) yaqinida", "Buxoroda", "Xivada", "Toshkentda"], 0),
+    ("Amir Temur davlatining poytaxti qaysi shahar edi?", ["Buxoro", "Samarqand", "Hirot", "Qo'qon"], 1),
+    ("Amir Temur qaysi yili vafot etgan?", ["1370", "1449", "1405", "1501"], 2),
+    ("Amir Temur dafn etilgan maqbara qanday ataladi?", ["Shohi Zinda", "Go'ri Amir", "Oqsaroy", "Ark"], 1),
+    ("Mirzo Ulug'bek kim bo'lgan?", ["Shoir", "Me'mor", "Astronom olim va hukmdor", "Sayyoh"], 2),
+    ("Ulug'bek rasadxonasi qaysi shaharda qurilgan?", ["Samarqand", "Buxoro", "Termiz", "Xiva"], 0),
+    ("Ulug'bekning mashhur yulduzlar jadvali qanday nomlanadi?", ["Boburnoma", "Ziji Ko'ragoniy", "Xamsa", "Temur tuzuklari"], 1),
+    ("Registon maydonida nechta madrasa bor?", ["2 ta", "3 ta", "4 ta", "5 ta"], 1),
+    ("Registondagi eng qadimgi madrasa qaysi?", ["Sherdor", "Tillakori", "Ulug'bek madrasasi", "Ko'kaldosh"], 2),
+    ("Bibixonim masjidi qaysi shaharda joylashgan?", ["Samarqand", "Shahrisabz", "Toshkent", "Andijon"], 0),
+    ("Oqsaroy saroyi qaysi shaharda qurilgan?", ["Samarqand", "Buxoro", "Shahrisabz", "Qarshi"], 2),
+    ("«Temur tuzuklari» qanday asar?", ["She'rlar to'plami", "Davlatni boshqarish qoidalari", "Yulduzlar jadvali", "Ertaklar"], 1),
+    ("Alisher Navoiy qaysi davrda yashagan?", ["Temuriylar davrida", "Somoniylar davrida", "Xonliklar davrida", "XX asrda"], 0),
+    ("Alisher Navoiy asosan qaysi shaharda yashab ijod qilgan?", ["Samarqand", "Hirot", "Qo'qon", "Xiva"], 1),
+    ("Zahiriddin Muhammad Bobur Hindistonda qaysi saltanatga asos solgan?", ["Boburiylar", "Somoniylar", "Shayboniylar", "Qoraxoniylar"], 0),
+    ("Boburning mashhur xotira asari qanday nomlanadi?", ["Xamsa", "Boburnoma", "Qutadg'u bilig", "Devon"], 1),
+    ("Amir Temurning mashhur shiori qaysi?", ["Kuch — adolatda", "Bilim — kuch", "Vatan — ona", "Mehnat — baxt"], 0),
+    ("Shohi Zinda nima?", ["Bozor", "Maqbaralar majmuasi", "Rasadxona", "Qal'a devori"], 1),
+    ("Toshkentdagi Amir Temur haykali qayerda turibdi?", ["Amir Temur xiyobonida", "Chorsuda", "Mustaqillik maydonida", "Aeroportda"], 0),
+]
+TEMUR_PER_DAY = 5
+TEMUR_PAY = 800
+
+
+def _temur_day(db, key: str) -> dict:
+    k = f"temur_{_today()}"
+    d = _state(db, key, k, None)
+    if not d:
+        ids = _seed("temur", key, _today()).sample(range(len(TEMUR_QUIZ)), TEMUR_PER_DAY)
+        d = {"ids": ids, "n": 0, "right": 0}
+        _save(db, key, k, d)
+    return d
+
+
+def _temur_json(d: dict) -> dict:
+    out = {"n": d["n"], "total": TEMUR_PER_DAY, "right": d["right"], "pay": TEMUR_PAY, "q": None}
+    if d["n"] < TEMUR_PER_DAY:
+        q, opts, _ = TEMUR_QUIZ[d["ids"][d["n"]]]
+        out["q"] = {"text": q, "options": opts}
+    return out
+
+
+@bp.get("/api/game/temur")
+@login_required
+def api_temur():
+    return jsonify(temur=_temur_json(_temur_day(get_db(), _me())))
+
+
+@bp.post("/api/game/temur/answer")
+@login_required
+def api_temur_answer():
+    key = _me()
+    db = get_db()
+    if not _near(key, TEMUR_SAGE, 260):
+        return _err("Tarixchi oldiga boring (Temur davri maydoni)")
+    d = _temur_day(db, key)
+    if d["n"] >= TEMUR_PER_DAY:
+        return _err("Bugungi savollar tugadi. Ertaga yana keling!")
+    ans = _json().get("answer")
+    _, opts, right = TEMUR_QUIZ[d["ids"][d["n"]]]
+    ok = ans == right
+    d["n"] += 1
+    if ok:
+        d["right"] += 1
+        gs.add_money(db, key, TEMUR_PAY)
+    _save(db, key, f"temur_{_today()}", d)
+    return jsonify(ok=ok, right=opts[right], temur=_temur_json(d), economy=_econ(db, key))
+
+
+# --------------------------------------------------------------------------- #
+#  🏆 A'lochi mashinasi: 3 ta uy vazifasi tekshirilgan bo'lsa — bepul maxsus mashina
+# --------------------------------------------------------------------------- #
+ALOCHI_NEED = 3
+
+
+def _alochi(db, key: str) -> dict:
+    done = 0
+    if key.startswith("u") and key[1:].isdigit():
+        done = db.execute("SELECT COUNT(*) FROM submissions WHERE user_id = ? AND status = 'checked'", (int(key[1:]),)).fetchone()[0]
+    row = gs._row(db, key)
+    have = bool(row) and "alochi" in json.loads(row["cars"])
+    return {"done": done, "need": ALOCHI_NEED, "have": have, "ready": done >= ALOCHI_NEED and not have}
+
+
+@bp.get("/api/game/alochi")
+@login_required
+def api_alochi():
+    return jsonify(alochi=_alochi(get_db(), _me()))
+
+
+@bp.post("/api/game/alochi")
+@login_required
+def api_alochi_claim():
+    key = _me()
+    db = get_db()
+    a = _alochi(db, key)
+    if a["have"]:
+        return _err("A'lochi mashinasi sizda bor 🏆")
+    if not a["ready"]:
+        return _err(f"Yana {a['need'] - a['done']} ta uy vazifasini topshiring (tekshirilgan bo'lsin)")
+
+    def add(row, money):
+        cars = json.loads(row["cars"])
+        if "alochi" in cars:
+            raise game.GameError("A'lochi mashinasi sizda bor")
+        cars.append("alochi")
+        return 0, lambda: db.execute("UPDATE game_players SET cars = ? WHERE player_key = ?", (json.dumps(cars), key))
+    _, err = gs._change(db, key, add)
+    if err:
+        return err
+    _announce("🏆 A'lochi", f"{gs._people(db).get(key, {}).get('name', key)} uy vazifalari uchun A'lochi mashinasini oldi!")
+    return jsonify(alochi=_alochi(db, key), economy=_econ(db, key))
 
 
 def _lava_hook(db, key: str, row, now: float, response: dict) -> None:
@@ -1494,6 +1626,7 @@ def api_moviequiz_post():
 game.SYNC_HOOKS.extend([_lava_hook, _weather_hook, _family_hook, _bday_hook])
 game.WORLD_DATA["town"]["world2"] = {
     "space": SPACE, "desert": DESERT, "under": UNDER, "volcano": VOLCANO, "lava": LAVA, "oasis": OASIS, "ruins": RUINS,
+    "temur": TEMUR, "temur_build": TEMUR_BUILD, "sage": TEMUR_SAGE,
     "weather": WEATHER_STATION, "from": {k: v["from"] for k, v in PLACES.items()},
     "story": [{"t": c["t"], "x": c["x"], "y": c["y"]} for c in CHAPTERS],
     "clues": CLUE_SPOTS,
