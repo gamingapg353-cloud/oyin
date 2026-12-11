@@ -236,6 +236,49 @@
     {% endfor %}
   </template>
 
+  <!-- Telefonda o'yin yotiq (landscape) holatda o'ynaladi -->
+  <div class="rotate-hint" id="rotate-hint" hidden>
+    <div class="rotate-hint__phone">📱</div>
+    <strong>Telefonni yotqizing</strong>
+    <p>O'yin yotiq holatda yaxshiroq ko'rinadi</p>
+    <button type="button" class="btn btn--primary" id="rotate-go">🔄 Yotiq rejimga o'tish</button>
+    <button type="button" class="rotate-hint__skip" id="rotate-skip">Tik holatda qolish</button>
+  </div>
+  <script>
+  (function () {
+    var touch = matchMedia('(pointer: coarse)').matches;
+    if (!touch) return;
+    var hint = document.getElementById('rotate-hint');
+    var skipped = sessionStorage.getItem('rotateSkip') === '1';
+    var portrait = matchMedia('(orientation: portrait)');
+    function update() { hint.hidden = skipped || !portrait.matches; }
+    function lock() {
+      var el = document.documentElement;
+      var full = document.fullscreenElement ? Promise.resolve()
+        : (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : Promise.reject());
+      return full.catch(function () {}).then(function () {
+        if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape');
+        throw new Error('no lock');
+      });
+    }
+    document.getElementById('rotate-go').addEventListener('click', function () {
+      lock().catch(function () {
+        hint.querySelector('p').textContent = "Bu telefon o'zi aylantira olmadi — telefonni qo'lda yotqizing (avto-burilish yoqilgan bo'lsin)";
+      });
+    });
+    document.getElementById('rotate-skip').addEventListener('click', function () {
+      skipped = true; sessionStorage.setItem('rotateSkip', '1'); update();
+    });
+    // Birinchi tegishda o'zi yotiq rejimga o'tishga urinadi (Android Chrome / o'rnatilgan ilova)
+    document.addEventListener('pointerdown', function first(e) {
+      if (hint.contains(e.target)) return;
+      document.removeEventListener('pointerdown', first, true);
+      if (!skipped && portrait.matches) lock().catch(function () {});
+    }, true);
+    (portrait.addEventListener ? portrait.addEventListener('change', update) : portrait.addListener(update));
+    update();
+  })();
+  </script>
   <script>window.APP = {{ {"role": user.role, "name": user.name}|tojson }};</script>
   <script src="{{ asset('js/common.js') }}"></script>
   <script src="{{ asset('js/codehelp.js') }}"></script>

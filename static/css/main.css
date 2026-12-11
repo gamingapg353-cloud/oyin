@@ -6851,6 +6851,83 @@ button.hud-online:hover {
   }
 }
 
+.rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: #e6ebff;
+  background: rgba(8, 12, 26, 0.94);
+}
+
+.rotate-hint[hidden] {
+  display: none;
+}
+
+.rotate-hint strong {
+  font-size: 22px;
+}
+
+.rotate-hint p {
+  margin: 0;
+  color: #94a0c4;
+  max-width: 280px;
+}
+
+.rotate-hint__phone {
+  font-size: 72px;
+  animation: rotate-hint 1.8s ease-in-out infinite;
+}
+
+.rotate-hint__skip {
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  color: #94a0c4;
+  text-decoration: underline;
+  font: inherit;
+}
+
+@keyframes rotate-hint {
+  0%, 25% {
+    transform: rotate(0deg);
+  }
+  55%, 100% {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .page-game .hud-actions {
+    flex-direction: column-reverse;
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    align-items: flex-end;
+    max-height: calc(100% - 96px);
+    gap: 6px;
+  }
+  .page-game #btn-ride {
+    order: -1;
+  }
+  .page-game #friends {
+    display: none;
+  }
+  .page-game .action-btn {
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 13px;
+  }
+  .page-game .action-btn kbd {
+    display: none;
+  }
+}
+
 .exam {
   display: grid;
   gap: 16px;

@@ -3359,3 +3359,68 @@ button.hud-online {
     top: 124px;
   }
 }
+
+// Telefonni yotqizish haqida eslatma (faqat tik holatda, sensorli ekranda)
+.rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: #e6ebff;
+  background: rgba(8, 12, 26, .94);
+
+  &[hidden] { display: none; }
+  strong { font-size: 22px; }
+  p { margin: 0; color: #94a0c4; max-width: 280px; }
+
+  &__phone {
+    font-size: 72px;
+    animation: rotate-hint 1.8s ease-in-out infinite;
+  }
+
+  &__skip {
+    margin-top: 6px;
+    border: 0;
+    background: none;
+    color: #94a0c4;
+    text-decoration: underline;
+    font: inherit;
+  }
+}
+
+@keyframes rotate-hint {
+  0%, 25% { transform: rotate(0deg); }
+  55%, 100% { transform: rotate(-90deg); }
+}
+
+// Telefon yotiq holatda: balandlik kam — o'ngdagi tugmalar ixcham, 2 ustunda
+@media (orientation: landscape) and (max-height: 500px) {
+  .page-game .hud-actions {
+    flex-direction: column-reverse;
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    align-items: flex-end;
+    max-height: calc(100% - 96px);
+    gap: 6px;
+  }
+
+  // "Mashinaga o'tirish" — eng pastda, o'ng burchakda (bosh barmoq yonida)
+  .page-game #btn-ride { order: -1; }
+
+  // Do'stlar ro'yxati tugmalar ustiga tushmasin
+  .page-game #friends { display: none; }
+
+  .page-game .action-btn {
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 13px;
+
+    kbd { display: none; }
+  }
+}
