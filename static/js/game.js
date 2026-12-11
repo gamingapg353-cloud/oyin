@@ -3,6 +3,7 @@
 // bino turini tanlash (Uy / Magazin / Kafe / Ofis) va 100 qavatgacha ko'tarish,
 // Avtosalon (BMW, Mercedes, Lamborghini, uchadigan Tesla) va mashina ovozlari.
 import * as THREE from 'three';
+import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -8797,7 +8798,7 @@ import * as THREE from 'three';
       const k = Math.min(1, (performance.now() - t0) / 450);
       ball.position.set(from.x + (to.x - from.x) * k, 50 + Math.sin(Math.PI * k) * 60, from.y + (to.y - from.y) * k);
       if (k < 1) requestAnimationFrame(fly);
-      else { scene.remove(ball); ball.geometry.dispose(); }
+      else { scene.remove(ball); ball.geometry.dispose(); shahar.snowSplash(to.x, to.y); }
     };
     fly();
     api('/api/game/snowball', { method: 'POST', body: { key: best.key } })
@@ -10582,6 +10583,8 @@ import * as THREE from 'three';
   function plusSpot(car, T) {
     const C = T.city;
     if (!C) return null;
+    const shs = shahar.spot(car);
+    if (shs) return shs;
     const w2s = w2Spot(car);
     if (w2s) return w2s;
     if (car && !car.flies && plus.rl && !rl.run) {
@@ -11046,6 +11049,7 @@ import * as THREE from 'three';
   };
 
   const TW_LOAD = {
+    ...shahar.TW_LOAD,
     temur: (st) => twLoad(st, '/api/game/temur', (d) => d.temur),
     alochi: (st) => twLoad(st, '/api/game/alochi', (d) => d.alochi),
     show: (st) => twLoad(st, `/api/game/show/${st.k}`, (d) => d.show),
@@ -11129,6 +11133,7 @@ import * as THREE from 'three';
   }
 
   const TW_VIEWS = {
+    ...shahar.TW_VIEWS,
     temur(body, st) {
       const d = st.data;
       setHead('book', '📜 Tarixchi', d ? `Temur davri savollari · ${d.n}/${d.total}` : '');
@@ -13613,6 +13618,7 @@ import * as THREE from 'three';
     };
     tile('sparkles', 'Yangi shahar ✨', "Joylar, o'yinlar, do'stlar, dars, transport", openTownHub);
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
+    tile('building', 'Shahar 🏙️', "Oshxona, byudjet, savdo, sovg'a, Qorbobo", () => openTw('shHub'));
     tile('message', 'Pochta qutisi', "Xat va sovg'a 📮", openMail);
     tile('coins', 'Sarmoya', "Biznesga pul tiking 💼", openInvest);
     tile('sparkles', '🌟 Yangi sarguzashtlar', 'Kosmos, cho\'l, millioner, kasblar va yana 15 ta', () => openTw('w2hub'));
@@ -14712,6 +14718,7 @@ import * as THREE from 'three';
     if (data.decree && (!plus.decree || plus.decree.at !== data.decree.at)) { plus.decree = data.decree; showDecree(data.decree); }
     setFlag(data.flag || null);
     setComet(data.comet || null);
+    shahar.sync(data.shahar);
     townSync(data, fresh);
     weddings = data.weddings || [];
     onPm(data.pm);
@@ -14790,6 +14797,7 @@ import * as THREE from 'three';
     updateFlight(now);
     updateFestCard();
     stepWeather(dt, now);
+    shahar.step(dt, now);
     animatePassengers(dt, now);
     for (let i = floaters.length - 1; i >= 0; i -= 1) {
       const f = floaters[i];
@@ -14867,6 +14875,13 @@ import * as THREE from 'three';
       buildRiver();
       buildCity();
       buildTown();
+      shahar.init({
+        THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, makeLabel, makeHuman, dispose: disposeTree,
+        world: () => world, me: () => me, weather: () => weather, lampMat: () => lampMat,
+        el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, sm, twPost, twRe, twLoad, twNear, openTw,
+        closeSheet, setGuide, startJob, openBank, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
+        TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
+      });
       plusStart();
       loadPet();
       initPhone();

@@ -43,6 +43,7 @@ import play
 import people
 import game_biz
 import game_world2
+import game_shahar
 import learn
 import portal
 import tts
@@ -119,6 +120,7 @@ app.register_blueprint(portal.bp)
 app.register_blueprint(tts.bp)
 app.register_blueprint(game_trade.bp)
 app.register_blueprint(game_plus.bp)
+app.register_blueprint(game_shahar.bp)
 app.after_request(portal.after_request)
 
 
