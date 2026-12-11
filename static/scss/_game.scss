@@ -13,6 +13,9 @@
   #world {
     position: absolute;
     inset: 0;
+    // Telefonda piksel zichligi yuqori — canvas ekranga aniq sig'sin (aks holda o'yinchi markazda bo'lmaydi)
+    width: 100%;
+    height: 100%;
     display: block;
     touch-action: none;
   }

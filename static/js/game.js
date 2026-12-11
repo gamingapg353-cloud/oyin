@@ -4496,6 +4496,10 @@ import * as THREE from 'three';
   }, { passive: false });
 
   window.addEventListener('resize', resize);
+  // Telefon burilganda yoki to'liq ekranga o'tganda o'lcham kechikib keladi — biroz kutib qayta o'lchaymiz
+  const resizeLater = () => { resize(); setTimeout(resize, 250); setTimeout(resize, 700); };
+  window.addEventListener('orientationchange', resizeLater);
+  document.addEventListener('fullscreenchange', resizeLater);
 
 
   // ---------------- Chat ----------------
