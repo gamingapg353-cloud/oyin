@@ -5,6 +5,7 @@ let C = null;
 const S = {
   built: false, meteors: [], meteorViews: new Map(), meteorAt: -1e9, meteorInfo: null,
   qasr: null, keyViews: new Map(), qasrAt: -1e9, dragon: null, portal: null, t: 0,
+  choco: null, belt: [], mixer: null, portal2: null, river: null,
 };
 
 const W2 = () => C && C.world().town && C.world().town.world2;
@@ -88,6 +89,7 @@ export function init(ctx) {
     S.portal = swirl;
     scene.add(p);
   }
+  buildFactory(W);
   // ⛏️ Kon belgisi g'or yonida
   const M = mineSpot();
   if (M) {
@@ -101,6 +103,10 @@ export function step(dt, now) {
   if (!C || !S.built) return;
   S.t += dt;
   if (S.portal) S.portal.rotation.z += dt * 1.2;
+  if (S.portal2) S.portal2.rotation.z -= dt * 1.4;
+  if (S.mixer) S.mixer.rotation.y += dt * 3;
+  if (S.river) S.river.material.color.setHSL(0.07, 0.55, 0.22 + Math.sin(S.t * 2) * 0.02);
+  S.belt.forEach((b) => { b.m.position.x = b.x0 + ((b.off + S.t * 70) % b.len); });
   if (S.dragon) {
     const f = Math.sin(S.t * 3) * 0.35;
     S.dragon.wingL.rotation.x = f;
@@ -183,6 +189,9 @@ export function spot(car) {
     }
     if (C.twNear(W.qasr_dragon, 220)) return { kind: 'fun', d: 0, text: '🐉 Ajdarho bilan gaplashish', act: () => C.openTw('sgQasr') };
   }
+  if (W && W.shokolad_machine && inR(W.shokolad, me, 60) && C.twNear(W.shokolad_machine, 200)) {
+    return { kind: 'fun', d: 0, text: '🍫 Shokolad yasash', act: () => C.openTw('sgChoco') };
+  }
   const M = mineSpot();
   if (M && C.twNear(M, 90)) return { kind: 'fun', d: 0, text: '⛏️ Konda qazish', act: () => C.openTw('sgMine') };
   return null;
@@ -215,6 +224,7 @@ export const TW_LOAD = {
   },
   sgMine: (st) => C.twLoad(st, '/api/game/sg/mine', (d) => d.mine),
   sgQasr: (st) => C.twLoad(st, '/api/game/sg/qasr', (d) => { setQasr(d.qasr); return d.qasr; }),
+  sgChoco: (st) => C.twLoad(st, '/api/game/sg/choco', (d) => d.choco),
 };
 
 const HEAT = { here: ['🎯 Shu yerda! Qazing!', 'kitchen__ok'], hot: ['🔥 Juda yaqin!', 'kitchen__ok'], warm: ['🌤️ Iliq — yaqinlashyapsiz', 'sheet-note'], cold: ['❄️ Sovuq — uzoqdasiz', 'sheet-note'] };
@@ -232,6 +242,7 @@ export const TW_VIEWS = {
       C.actionBtn('map', "🗺️ Xazina xaritasi va detektor", () => C.openTw('sgTreasure'), 'btn btn--primary btn--block'),
       C.actionBtn('hammer', "⛏️ G'ordagi kon", () => { const M = mineSpot(); if (M) C.setGuide(M.x, M.y, '⛏️ Kon'); C.closeSheet(); C.toast("Tog'dagi g'or yonidagi ⛏️ KON belgisiga boring", 'success'); }, 'btn btn--ghost btn--block'),
       C.actionBtn('shield', '🏰 Qasr va zindon', () => C.openTw('sgQasr'), 'btn btn--ghost btn--block'),
+      C.actionBtn('gift', '🍫 Shirinlik fabrikasi', () => C.openTw('sgChoco'), 'btn btn--ghost btn--block'),
     );
   },
   sgTreasure(body, st) {
@@ -331,4 +342,112 @@ export const TW_VIEWS = {
     send.disabled = !ready;
     body.append(send);
   },
+  sgChoco(body, st) {
+    const d = st.data;
+    C.setHead('gift', '🍫 Shirinlik fabrikasi', d ? `Bugun yana ${d.left} / ${d.total} ta partiya` : '');
+    if (!d) return;
+    const W = W2();
+    const here = W && inR(W.shokolad, C.me(), 60) && C.twNear(W.shokolad_machine, 200);
+    if (!here) {
+      body.append(C.el('p', 'sheet-note', "Fabrika shahar tashqarisida: ko'chadagi 🌀 FABRIKA darvozasidan boriladi (2 000 so'm). Ichkarida aralashtirish mashinasi oldida shokolad yasaladi."));
+      if (W && W.from && W.from.shokolad) {
+        body.append(C.actionBtn('map-pin', "Darvozaga yo'l ko'rsatish", () => { C.setGuide(W.from.shokolad.x, W.from.shokolad.y, '🍫 Fabrika darvozasi'); C.closeSheet(); }, 'btn btn--primary btn--block'));
+      }
+    }
+    st.mix = st.mix || [];
+    if (here) {
+      const slots = C.el('div', 'sg-choco__slots');
+      for (let i = 0; i < 3; i += 1) {
+        const k = st.mix[i];
+        const b = C.el('button', `sg-choco__slot${k ? ' is-on' : ''}`, k ? d.ingredients[k] : '＋');
+        b.type = 'button';
+        if (k) b.addEventListener('click', () => { st.mix.splice(i, 1); C.twRe(st); });
+        slots.append(b);
+      }
+      body.append(C.el('p', 'sheet-note', '3 ta masalliqni tanlang (bittasini ikki marta ham olsa bo\'ladi):'), slots);
+      const chips = C.el('div', 'chips');
+      Object.entries(d.ingredients).forEach(([k, name]) => {
+        const b = C.el('button', 'chip', name);
+        b.type = 'button';
+        b.disabled = st.mix.length >= 3;
+        b.addEventListener('click', () => { if (st.mix.length < 3) { st.mix.push(k); C.twRe(st); } });
+        chips.append(b);
+      });
+      body.append(chips);
+      const go = C.actionBtn('sparkles', '🔥 Pishirish', () => C.twPost('/api/game/sg/choco', { mix: st.mix }, (x) => {
+        st.data = x.choco;
+        st.mix = [];
+        if (x.ok) { C.sound.cash(); C.toast(x.new ? `🎉 Yangi retsept! ${x.text}` : x.text, 'success'); } else C.toast(x.text, 'warn');
+        C.twRe(st);
+      }), 'btn btn--primary btn--block');
+      go.disabled = st.mix.length !== 3 || d.left <= 0;
+      body.append(go);
+    }
+    body.append(C.el('p', 'sheet-note', '📖 Retseptlar kitobi (topganingiz ochiladi, bozorda sotiladi):'));
+    d.recipes.forEach((r) => {
+      const sub = r.known ? `${r.mix.map((k) => d.ingredients[k]).join(' + ')} · ${fmt(r.sell)} so'm` : `❓ ${r.hint}`;
+      body.append(C.row2(`${r.known ? r.icon : '🔒'} ${r.name}`, sub));
+    });
+  },
 };
+
+// ---------------- 🍫 Shirinlik fabrikasi ----------------
+function buildFactory(W) {
+  const R = W.shokolad;
+  if (!R) return;
+  const { THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign } = C;
+  const g = new THREE.Group();
+  g.add(flat(R.w + 1200, R.h + 1200, mat('#fbcfe8', { roughness: 1 }), R.x + R.w / 2, R.y + R.h / 2, 0.16));
+  g.add(flat(R.w, R.h, mat('#fdf2f8', { roughness: 0.8 }), R.x + R.w / 2, R.y + R.h / 2, 0.22));
+  // Fabrika binosi (orqa devor va trubalar)
+  const wall = mat('#be185d', { roughness: 0.8 });
+  g.add(box(R.w - 200, 160, 40, wall, R.x + R.w / 2, 80, R.y + 140));
+  [0.25, 0.5, 0.75].forEach((f, i) => {
+    g.add(cyl(26, 30, 220, mat('#9d174d'), R.x + R.w * f, 190, R.y + 120, 14));
+    g.add(mesh(new THREE.SphereGeometry(34, 12, 10), mat('#fdf2f8', { roughness: 1 }), R.x + R.w * f + i * 10, 330, R.y + 120));
+  });
+  g.add(placeSign("🍫 SHIRINLIK FABRIKASI", 460, 40, '#9d174d', R.x + R.w / 2, 200, R.y + 170));
+  // Aralashtirish mashinasi
+  const M = W.shokolad_machine;
+  g.add(cyl(70, 80, 90, mat('#e5e7eb', { metalness: 0.6, roughness: 0.3 }), M.x, 45, M.y, 24));
+  g.add(cyl(62, 62, 6, mat('#5b2c0f'), M.x, 92, M.y, 24));
+  const mixer = new THREE.Group();
+  mixer.position.set(M.x, 110, M.y);
+  mixer.add(cyl(4, 4, 60, mat('#9ca3af'), 0, 0, 0, 8), box(90, 8, 8, mat('#9ca3af'), 0, -24, 0));
+  g.add(mixer);
+  S.mixer = mixer;
+  g.add(placeSign('🍫 Shokolad yasash (F)', 240, 28, '#7c2d12', M.x, 190, M.y));
+  // Konveyer lentasi va yurayotgan shokoladlar
+  const bx = M.x + 120;
+  const len = 560;
+  g.add(box(len, 30, 60, mat('#374151'), bx + len / 2, 15, M.y), box(len, 2, 50, mat('#111827'), bx + len / 2, 31, M.y));
+  const colors = ['#5b2c0f', '#3f1d0b', '#f5f5f4', '#b45309'];
+  for (let i = 0; i < 8; i += 1) {
+    const m = box(36, 8, 22, mat(colors[i % colors.length]), bx, 38, M.y);
+    g.add(m);
+    S.belt.push({ m, x0: bx + 20, off: i * 70, len: len - 40 });
+  }
+  // Shokolad daryosi va gigant shirinliklar
+  const RV = W.shokolad_river;
+  const river = flat(RV.w, RV.h, mat('#6b3410', { roughness: 0.3, metalness: 0.1 }), RV.x + RV.w / 2, RV.y + RV.h / 2, 0.5);
+  g.add(river);
+  S.river = river;
+  [[R.x + 160, R.y + 420, '#f43f5e'], [R.x + R.w - 160, R.y + 420, '#22d3ee'], [R.x + 160, R.y + R.h - 120, '#a3e635'], [R.x + R.w - 160, R.y + R.h - 120, '#facc15']].forEach(([x, y, c]) => {
+    g.add(cyl(5, 5, 160, mat('#f8fafc'), x, 80, y, 8));
+    const candy = cyl(46, 46, 12, mat(c), x, 180, y, 24);
+    candy.rotation.x = Math.PI / 2;
+    g.add(candy, mesh(new THREE.TorusGeometry(30, 4, 6, 24), mat('#ffffff'), x, 180, y + 7));
+  });
+  scene.add(g);
+  // 🌀 Shahardagi fabrika darvozasi
+  const F = W.from && W.from.shokolad;
+  if (F) {
+    const p = new THREE.Group();
+    const pink = mat('#ec4899');
+    p.add(box(22, 180, 22, pink, F.x - 75, 90, F.y), box(22, 180, 22, pink, F.x + 75, 90, F.y), box(180, 24, 28, mat('#7c2d12'), F.x, 190, F.y));
+    const swirl = mesh(new THREE.CircleGeometry(64, 24), glow('#f472b6', 1.3), F.x, 92, F.y);
+    p.add(swirl, placeSign("🍫 FABRIKA DARVOZASI (2 000 so'm)", 340, 30, '#9d174d', F.x, 236, F.y));
+    S.portal2 = swirl;
+    scene.add(p);
+  }
+}

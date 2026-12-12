@@ -492,6 +492,40 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     } else if (kind === 'chef') {
       const white = mat('#f8fafc', { roughness: 1 });
       g.add(cyl(9.2, 9.2, 7, white, 0, 64, 0, 18), mesh(new THREE.SphereGeometry(11, 16, 12), white, 0, 72, 0));
+    } else if (kind === 'wizard') {
+      const purple = mat('#6d28d9');
+      g.add(cyl(14, 14, 1.2, purple, 0, 62, 0, 24), mesh(new THREE.ConeGeometry(9, 26, 18), purple, 0, 75, 0));
+      [[3, 70, 6], [-4, 76, 4], [1, 82, 3]].forEach(([x, y, z]) => g.add(mesh(new THREE.OctahedronGeometry(1.4), glow('#fde047', 0.8), x, y, z, false)));
+    } else if (kind === 'viking') {
+      const steel = mat('#9ca3af', { metalness: 0.7, roughness: 0.3 });
+      g.add(mesh(new THREE.SphereGeometry(9.8, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), steel, 0, 57.5, 0), cyl(10, 10, 2, mat('#78350f'), 0, 58, 0, 20));
+      [-1, 1].forEach((k) => {
+        const horn = mesh(new THREE.ConeGeometry(2.2, 10, 10), mat('#fef3c7'), k * 11, 65, 0);
+        horn.rotation.z = -k * 0.9;
+        g.add(horn);
+      });
+    } else if (kind === 'pirate') {
+      const black = mat('#111827');
+      const brim = box(24, 7, 10, black, 0, 65, 0);
+      g.add(cyl(9, 9.4, 6, black, 0, 63, 0, 20), brim, mesh(new THREE.SphereGeometry(1.6, 8, 6), mat('#f8fafc'), 0, 66, 5.2, false));
+      [-1, 1].forEach((k) => { const c = box(1.2, 7, 1, black, k * 12, 66, 0); g.add(c); });
+    } else if (kind === 'bunny') {
+      [-1, 1].forEach((k) => {
+        const ear = box(3.6, 16, 1.8, mat('#f8fafc'), k * 4, 70, 0);
+        ear.rotation.z = -k * 0.15;
+        const inner = box(1.8, 12, 0.4, mat('#f9a8d4'), k * 4, 70, 1);
+        inner.rotation.z = -k * 0.15;
+        g.add(ear, inner);
+      });
+    } else if (kind === 'headphones') {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(9.6, 1, 6, 24, Math.PI), mat('#111827'));
+      band.position.set(0, 56, 0);
+      g.add(band);
+      [-1, 1].forEach((k) => {
+        const cup = cyl(3.6, 3.6, 3, mat('#14b8a6'), k * 9.6, 55, 0, 16);
+        cup.rotation.z = Math.PI / 2;
+        g.add(cup);
+      });
     } else if (kind === 'crown') {
       const gold = mat('#facc15', { metalness: 0.8, roughness: 0.25 });
       g.add(cyl(8.6, 8.6, 5, gold, 0, 64, 0, 20));
@@ -525,7 +559,78 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
         else [-1, 1].forEach((k) => g.add(mesh(new THREE.SphereGeometry(1.5, 8, 6), col, x + k * 1.2, 57.8, z, false)));
       });
       g.add(box(2, 0.6, 0.6, mat('#1f2937'), 0, 57, z));
+    } else if (kind === 'nerd') {
+      const frame = mat('#111827');
+      [-3.4, 3.4].forEach((x) => g.add(box(5, 1, 0.8, frame, x, 58.2, z), box(5, 1, 0.8, frame, x, 54.6, z),
+        box(1, 4.6, 0.8, frame, x - 2.5, 56.4, z), box(1, 4.6, 0.8, frame, x + 2.5, 56.4, z)));
+      g.add(box(2, 0.8, 0.6, frame, 0, 57, z));
+    } else if (kind === 'vr') {
+      g.add(box(15, 6, 5, mat('#f8fafc', { roughness: 0.4 }), 0, 56.4, z), box(13, 4, 0.4, glow('#22d3ee', 0.7), 0, 56.4, z + 2.6, false),
+        box(19, 1.6, 16, mat('#111827'), 0, 56.4, z - 7));
+    } else if (kind === 'monocle') {
+      const gold = mat('#facc15', { metalness: 0.8, roughness: 0.2 });
+      g.add(mesh(new THREE.TorusGeometry(2.4, 0.4, 6, 18), gold, 3.2, 56.2, z), box(0.4, 9, 0.4, gold, 5.4, 51.5, z - 0.4));
+    } else if (kind === 'ski') {
+      g.add(box(15, 5, 2.4, glow('#fb923c', 0.4), 0, 56.6, z), box(19, 1.6, 16, mat('#1f2937'), 0, 56.6, z - 7));
     }
+    return g;
+  }
+
+  // Niqoblar
+  function makeMask(kind) {
+    const g = new THREE.Group();
+    const z = 7.9;
+    if (kind === 'ninja') {
+      const black = mat('#0f172a');
+      g.add(box(18, 6, 4, black, 0, 51.5, 5.6), box(18.4, 3, 18.4, black, 0, 60, 0), box(2, 7, 1.2, black, 4, 56, -9.4));
+    } else if (kind === 'hero') {
+      const red = mat('#dc2626');
+      g.add(box(6, 3.6, 0.8, red, -3.2, 56.2, z), box(6, 3.6, 0.8, red, 3.2, 56.2, z), box(18.2, 1.6, 18.2, red, 0, 56.2, 0));
+    } else if (kind === 'doctor') {
+      const blue = mat('#7dd3fc', { roughness: 1 });
+      g.add(box(11, 6, 2, blue, 0, 51.8, 7.4), box(18, 0.6, 16, mat('#f8fafc'), 0, 53, 0));
+    } else if (kind === 'panda') {
+      const black = mat('#111827');
+      [-1, 1].forEach((k) => {
+        const patch = mesh(new THREE.SphereGeometry(2.4, 10, 8), black, k * 3, 56, 7, false);
+        patch.scale.z = 0.4;
+        g.add(patch, mesh(new THREE.SphereGeometry(3, 10, 8), black, k * 7, 63, 0));
+      });
+      g.add(mesh(new THREE.SphereGeometry(1.2, 8, 6), black, 0, 53.5, 8.4, false));
+    } else if (kind === 'pirate') {
+      const black = mat('#111827');
+      g.add(mesh(new THREE.CircleGeometry(2.4, 14), black, 3, 56, z + 0.2, false), box(18.4, 0.8, 18.4, black, 0, 58.4, 0));
+    }
+    return g;
+  }
+
+  // Soch turmagi (rang — L.hair)
+  function makeHair(style, color, hidden) {
+    const g = new THREE.Group();
+    const hm = mat(color || '#2b2b2b');
+    const cap = () => g.add(mesh(new THREE.SphereGeometry(9, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.1), hm, 0, 56.5, -0.6));
+    if (!hidden) {
+      if (style === 'short') g.add(mesh(new THREE.SphereGeometry(8.8, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.6), hm, 0, 56.8, -0.4));
+      else if (style === 'afro') g.add(mesh(new THREE.SphereGeometry(12.5, 18, 14), hm, 0, 60, -1.5));
+      else if (style === 'mohawk') [-6, -3, 0, 3, 6].forEach((zz) => g.add(box(2.2, 6, 3, hm, 0, 65.5 - Math.abs(zz) * 0.3, zz - 0.6)));
+      else if (style !== 'mohawk') cap();
+      if (style === 'spiky') {
+        for (let i = 0; i < 7; i += 1) {
+          const a = (i / 7) * Math.PI * 2;
+          const spike = mesh(new THREE.ConeGeometry(2.2, 7, 6), hm, Math.sin(a) * 4.5, 64, Math.cos(a) * 4.5 - 1);
+          spike.rotation.set(Math.cos(a) * 0.5, 0, -Math.sin(a) * 0.5);
+          g.add(spike);
+        }
+      }
+      if (style === 'bun') g.add(mesh(new THREE.SphereGeometry(4, 12, 10), hm, 0, 66, -3));
+    }
+    if (style === 'long') g.add(box(16, 16, 4, hm, 0, 48, -7));
+    if (style === 'pony') {
+      const tail = cyl(2.4, 1.2, 14, hm, 0, 52, -11, 10);
+      tail.rotation.x = 0.35;
+      g.add(tail);
+    }
+    if (style === 'braids') [-1, 1].forEach((k) => g.add(cyl(1.6, 1.2, 16, hm, k * 7.5, 46, -2, 8)));
     return g;
   }
 
@@ -557,10 +662,9 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     const armL = arm(-1);
     const armR = arm(1);
     g.add(mesh(new THREE.SphereGeometry(8.5, 18, 14), skin, 0, 55, 0)); // bosh
-    if (!['beanie', 'cap', 'helmet', 'chef'].includes(L.hat)) {
-      g.add(mesh(new THREE.SphereGeometry(9, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2.1), mat(L.hair || '#2b2b2b'), 0, 56.5, -0.6));
-    }
+    g.add(makeHair(L.style || '', L.hair, ['beanie', 'cap', 'helmet', 'chef', 'viking'].includes(L.hat) || L.mask === 'ninja'));
     if (L.hat) g.add(makeHat(L.hat));
+    if (L.mask) g.add(makeMask(L.mask));
     const eye = new THREE.SphereGeometry(1.3, 8, 6);
     g.add(mesh(eye, mat('#111111'), -3, 56, 7.6, false), mesh(eye, mat('#111111'), 3, 56, 7.6, false));
     if (L.glasses) g.add(makeGlasses(L.glasses));
@@ -7165,7 +7269,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   // =====================================================================
   //  Uy hayvoni, hayvonot bog'i, port va qayiq, konsert sahnasi, qurilish bazasi
   // =====================================================================
-  const PET_NAMES = { dog: 'Kuchukcha', cat: 'Mushuk', parrot: "To'tiqush" };
+  const PET_NAMES = { dog: 'Kuchukcha', cat: 'Mushuk', parrot: "To'tiqush", dragon: 'Ajdarho bolasi' };
 
   function petModel(kind) {
     const g = new THREE.Group();
@@ -7187,6 +7291,35 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
       g.add(tail, mesh(new THREE.SphereGeometry(0.9, 6, 4), dark, -1.8 * big, 14 * big, 12.6 * big, false),
         mesh(new THREE.SphereGeometry(0.9, 6, 4), dark, 1.8 * big, 14 * big, 12.6 * big, false));
       g.userData = { legs, tail };
+    } else if (kind === 'dragon') {
+      const scale = mat('#10b981', { roughness: 0.5 });
+      const belly = mat('#fde68a');
+      const body = mesh(new THREE.SphereGeometry(6, 14, 10), scale, 0, 0, 0);
+      body.scale.set(1, 0.9, 1.4);
+      const head = mesh(new THREE.SphereGeometry(4.2, 12, 10), scale, 0, 4, 8);
+      g.add(body, mesh(new THREE.SphereGeometry(4.6, 12, 8), belly, 0, -1.6, 2), head, box(4, 2.6, 4, scale, 0, 3, 12));
+      [-1, 1].forEach((k) => {
+        const horn = mesh(new THREE.ConeGeometry(0.9, 4, 6), mat('#fef3c7'), k * 2, 8.6, 7);
+        horn.rotation.x = -0.5;
+        g.add(horn, mesh(new THREE.SphereGeometry(0.9, 6, 4), mat('#111827'), k * 2, 5.4, 11.4, false));
+      });
+      const wings = [-1, 1].map((k) => {
+        const w = new THREE.Group();
+        w.position.set(k * 4, 3, 0);
+        const m = mesh(new THREE.ConeGeometry(5, 12, 3), mat('#a855f7'), k * 6, 0, 0);
+        m.rotation.z = k * Math.PI / 2;
+        m.scale.z = 0.25;
+        w.add(m);
+        g.add(w);
+        return w;
+      });
+      const tail = mesh(new THREE.ConeGeometry(2.4, 12, 8), scale, 0, -1, -11);
+      tail.rotation.x = -Math.PI / 2;
+      const fire = mesh(new THREE.ConeGeometry(2.4, 9, 8), glow('#f97316', 0.9), 0, 3, 19, false);
+      fire.rotation.x = Math.PI / 2;
+      fire.visible = false;
+      g.add(tail, fire);
+      g.userData = { wings, tail, fire };
     } else {
       const body = mesh(new THREE.SphereGeometry(4, 10, 8), mat('#16a34a'), 0, 0, 0);
       body.scale.set(1, 1.3, 1);
@@ -7228,6 +7361,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     const tr = rig.petTrick && performance.now() - rig.petTrick.t0 < 3000 ? rig.petTrick : null;
     rig.petView.scale.set(0.85 + lv * 0.1, (0.85 + lv * 0.1) * (tr && tr.k === 'sit' ? 0.7 : 1), 0.85 + lv * 0.1);
     const back = rig.heading - Math.PI;
+    const flyer = kind === 'parrot' || kind === 'dragon';
     const side = kind === 'parrot' ? 0 : 18;
     const tx = rig.root.position.x + Math.sin(back) * 26 + Math.cos(back) * side;
     const tz = rig.root.position.z + Math.cos(back) * 26 - Math.sin(back) * side;
@@ -7236,7 +7370,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     const k = Math.min(1, dt * 4);
     pv.x += (tx - pv.x) * k;
     pv.z += (tz - pv.z) * k;
-    pv.y = kind === 'parrot' ? rig.root.position.y + 62 + Math.sin(performance.now() / 300) * 4 : rig.root.position.y;
+    pv.y = flyer ? rig.root.position.y + (kind === 'dragon' ? 48 : 62) + Math.sin(performance.now() / 300) * 4 : rig.root.position.y;
     if (moved > 3) rig.petView.rotation.y = Math.atan2(tx - pv.x, tz - pv.z);
     if (tr) {
       const e = (performance.now() - tr.t0) / 1000;
@@ -7248,7 +7382,13 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     const u = rig.petView.userData;
     if (u.legs) u.legs.forEach((l, i) => { l.rotation.x = moved > 3 ? Math.sin(t + i * Math.PI) * 0.6 : 0; });
     if (u.tail) u.tail.rotation.y = Math.sin(t / 2) * 0.5;
-    if (u.wings) u.wings.forEach((w, i) => { w.rotation.z = Math.sin(t * 2) * 0.6 * (i ? 1 : -1); });
+    if (u.wings) u.wings.forEach((w, i) => { w.rotation.z = Math.sin(t * (u.fire ? 0.8 : 2)) * 0.6 * (i ? 1 : -1); });
+    if (u.fire) {
+      // Ajdarho bolasi har 6 soniyada kichkina olov puflaydi (hiyla paytida ham)
+      const ph = (performance.now() / 1000) % 6;
+      u.fire.visible = ph < 0.7 || !!tr;
+      u.fire.scale.setScalar(0.6 + Math.sin(performance.now() / 60) * 0.25);
+    }
   }
 
   function dropPet(rig) {
@@ -7279,7 +7419,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     const list = el('div', 'car-list');
     Object.entries(st.data.prices).forEach(([kind, price]) => {
       const r = el('div', 'car-row');
-      const sw = el('span', 'car-row__swatch', { dog: '🐕', cat: '🐈', parrot: '🦜' }[kind]);
+      const sw = el('span', 'car-row__swatch', { dog: '🐕', cat: '🐈', parrot: '🦜', dragon: '🐉' }[kind]);
       sw.style.setProperty('--car', '#fef3c7');
       const info = el('div', 'car-row__info');
       info.append(el('strong', '', PET_NAMES[kind]), el('small', '', st.data.pet === kind ? 'Sizniki' : `${formatNumber(price)} so'm`));
@@ -9848,7 +9988,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   }
 
   // Yig'iladigan narsalar
-  const ITEM_LOOK = { space: ['#facc15', 'oct'], under: ['#f8fafc', 'ball'], volcano: ['#c084fc', 'oct'], desert: ['#b45309', 'pot'], temur: ['#fef3c7', 'pot'], qasr: ['#facc15', 'ball'] };
+  const ITEM_LOOK = { space: ['#facc15', 'oct'], under: ['#f8fafc', 'ball'], volcano: ['#c084fc', 'oct'], desert: ['#b45309', 'pot'], temur: ['#fef3c7', 'pot'], qasr: ['#facc15', 'ball'], shokolad: ['#f472b6', 'ball'] };
   function setW2Items(items) {
     w2.items = items || {};
     const want = new Set();
@@ -10048,7 +10188,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   function w2Spot(car) {
     const W = W2();
     if (!W) return null;
-    const NAMES = { space: "🚀 Kosmik stansiyaga uchish (5 000 so'm)", under: "🐠 Suv osti shahriga tushish (3 000 so'm)", volcano: "🌋 Vulqon oroliga kema (3 000 so'm)", temur: "⏳ Vaqt mashinasi: Temur davriga (4 000 so'm)", qasr: "🏰 Qasr va zindonga (3 000 so'm)" };
+    const NAMES = { space: "🚀 Kosmik stansiyaga uchish (5 000 so'm)", under: "🐠 Suv osti shahriga tushish (3 000 so'm)", volcano: "🌋 Vulqon oroliga kema (3 000 so'm)", temur: "⏳ Vaqt mashinasi: Temur davriga (4 000 so'm)", qasr: "🏰 Qasr va zindonga (3 000 so'm)", shokolad: "🍫 Shirinlik fabrikasiga (2 000 so'm)" };
     for (const [k, pt] of Object.entries(W.from)) {
       if (!pt) continue;
       const r = W[k];
@@ -10057,7 +10197,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
       if (inRect(r) && twNear(arrive, 140)) return { kind: 'fun', d: 0, text: "🌍 Shaharga qaytish", act: () => w2Go(k, true) };
     }
     if (!car) {
-      for (const v of w2.itemViews.values()) if (twNear(v.it, 80)) return { kind: 'fun', d: 0, text: `Olish: ${{ space: '⭐ yulduz', under: '🦪 marvarid', volcano: '💎 kristall', desert: '🏺 qadimiy buyum', temur: "📜 qo'lyozma", qasr: '🪙 oltin tanga' }[v.place]}`, act: () => w2Pick(v.place, v.it.i) };
+      for (const v of w2.itemViews.values()) if (twNear(v.it, 80)) return { kind: 'fun', d: 0, text: `Olish: ${{ space: '⭐ yulduz', under: '🦪 marvarid', volcano: '💎 kristall', desert: '🏺 qadimiy buyum', temur: "📜 qo'lyozma", qasr: '🪙 oltin tanga', shokolad: '🍬 konfet' }[v.place]}`, act: () => w2Pick(v.place, v.it.i) };
       if (W.sage && twNear(W.sage, 160)) return { kind: 'fun', d: 0, text: '📜 Tarixchi: Temur davri savollari', act: () => openTw('temur') };
       if (twNear(W.weather, 160)) return { kind: 'fun', d: 1, text: '🌦️ Ob-havo stansiyasi', act: () => openTw('weather') };
       const s = w2.story;
@@ -10080,7 +10220,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
       document.body.classList.add('is-fade');
       setTimeout(() => document.body.classList.remove('is-fade'), 900);
       sound.whoosh(true);
-      if (!back) toast({ space: "🚀 Kosmosdasiz! Bu yerda sakrash juda baland (Probel). ⭐ Yulduzlarni yig'ing", under: "🐠 Suv osti shahri! 🦪 Marvaridlarni yig'ing", volcano: "🌋 Vulqon oroli! 💎 Kristallarni yig'ing, lavaga tegmang", temur: "⏳ Siz XV asr Samarqandidasiz! 📜 Qo'lyozmalarni yig'ing, Tarixchining savollariga javob bering", qasr: "🏰 Qasrdasiz! Zindondagi 3 ta 🗝️ kalitni toping, keyin 🐉 ajdarho oldiga boring" }[k], 'success');
+      if (!back) toast({ space: "🚀 Kosmosdasiz! Bu yerda sakrash juda baland (Probel). ⭐ Yulduzlarni yig'ing", under: "🐠 Suv osti shahri! 🦪 Marvaridlarni yig'ing", volcano: "🌋 Vulqon oroli! 💎 Kristallarni yig'ing, lavaga tegmang", temur: "⏳ Siz XV asr Samarqandidasiz! 📜 Qo'lyozmalarni yig'ing, Tarixchining savollariga javob bering", qasr: "🏰 Qasrdasiz! Zindondagi 3 ta 🗝️ kalitni toping, keyin 🐉 ajdarho oldiga boring", shokolad: "🍫 Shirinlik fabrikasi! Mashina oldida shokolad yasang, 🍬 konfetlarni yig'ing" }[k], 'success');
     } catch (err) { said(err); }
   }
   function w2Pick(place, i) {
@@ -10262,7 +10402,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   }
   const townAreas = () => {
     const T = TW();
-    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : [])] : []), ...tr.areas()] : [];
+    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : []), ...(T.world2.shokolad ? [T.world2.shokolad] : [])] : []), ...tr.areas()] : [];
   };
 
   // ---- Shahar holati (haykal, reyting, klan uylari, bezaklar, hududlar) — har daqiqada ----
@@ -11842,13 +11982,35 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
 
     // ---- Kiyim do'koni ----
     clothes(body, st) {
-      setHead('store', "👕 Kiyim do'koni", "Maxsus shapka va ko'zoynaklar — sotib olib, «Ko'rinishim» da kiying");
+      setHead('store', "👕 Kiyim do'koni", "Shapka, ko'zoynak, niqob, soch turmagi va to'plamlar");
       const d = st.data;
       if (!d) return;
       const owned = new Set(d.owned || []);
+      if (!st.sets) {
+        st.sets = [];
+        api('/api/game/moda/sets').then((x) => { st.sets = x.sets; st.v += 1; twRe(st); }).catch(() => {});
+      }
+      if (st.sets.length) {
+        body.append(el('p', 'sheet-note', "🎁 To'plamlar — hammasi birga 30% arzon va darhol kiyiladi:"));
+        st.sets.forEach((s) => {
+          const r = row2(s.name, `${s.items.join(', ') || 'Ranglar'} · ${s.price ? `${formatNumber(s.price)} so'm` : 'sizda bor ✓'}`);
+          r.append(priceButton(s.price ? 'Olish' : 'Kiyish', s.price, () => api('/api/game/moda/set', { method: 'POST', body: { set: s.id } }).then((x) => {
+            localVersion += 1;
+            setEconomy(x.economy);
+            me.looks = x.looks;
+            d.owned = x.owned;
+            st.sets = x.sets;
+            if (x.paid) sound.cash();
+            toast(`${s.name} to'plami kiyildi! 👕`, 'success');
+            twRe(st);
+          }), 'btn--sm'));
+          body.append(r);
+        });
+        body.append(el('p', 'sheet-note', 'Alohida kiyimlar:'));
+      }
       Object.entries(d.prices || {}).forEach(([item, price]) => {
         const has = owned.has(item);
-        const r = row2(`${item.startsWith('hat') ? '🎩' : '🕶️'} ${d.names[item]}`, has ? 'Sizda bor ✓' : `${formatNumber(price)} so'm`);
+        const r = row2(`${{ hat: '🎩', glasses: '🕶️', style: '💇', mask: '🎭' }[item.split(':')[0]] || '👕'} ${d.names[item]}`, has ? 'Sizda bor ✓' : `${formatNumber(price)} so'm`);
         if (has) r.append(sm('user', 'Kiyish', () => openLooks(), false));
         else {
           r.append(priceButton('Olish', price, () => api('/api/game/clothes/buy', { method: 'POST', body: { item } }).then((x) => {
@@ -14045,9 +14207,12 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   }
 
   // --- Ko'rinish ---
-  const LOOK_LABELS = [['skin', 'Teri rangi'], ['hair', 'Soch'], ['shirt', "Ko'ylak"], ['pants', 'Shim'], ['hat', 'Shapka'], ['glasses', "Ko'zoynak"]];
-  const HAT_NAMES = { '': "Yo'q", cap: 'Kepka', hat: 'Shlyapa', beanie: 'Qishki shapka', crown: 'Toj', cowboy: 'Kovboy', helmet: "Dubulg'a", tiara: 'Malika toji', party: 'Bayram', chef: 'Oshpaz' };
-  const GLASSES_NAMES = { '': "Yo'q", sun: 'Quyosh', round: 'Dumaloq', star: 'Yulduz', heart: 'Yurak' };
+  const LOOK_LABELS = [['skin', 'Teri rangi'], ['hair', 'Soch rangi'], ['style', 'Soch turmagi'], ['shirt', "Ko'ylak"], ['pants', 'Shim'], ['hat', 'Shapka'], ['glasses', "Ko'zoynak"], ['mask', 'Niqob']];
+  const HAT_NAMES = { '': "Yo'q", cap: 'Kepka', hat: 'Shlyapa', beanie: 'Qishki shapka', crown: 'Toj', cowboy: 'Kovboy', helmet: "Dubulg'a", tiara: 'Malika toji', party: 'Bayram', chef: 'Oshpaz', wizard: 'Sehrgar', viking: 'Viking', pirate: 'Pirat', bunny: 'Quyon quloq', headphones: 'Quloqchin' };
+  const GLASSES_NAMES = { '': "Yo'q", sun: 'Quyosh', round: 'Dumaloq', star: 'Yulduz', heart: 'Yurak', nerd: 'Qalin', vr: 'VR', monocle: 'Monokl', ski: "Chang'i" };
+  const STYLE_NAMES = { '': 'Oddiy', short: 'Kalta', long: 'Uzun', pony: 'Dumcha', spiky: 'Tikanak', afro: 'Afro', bun: 'Tugun', mohawk: 'Irokez', braids: "O'rim" };
+  const MASK_NAMES = { '': "Yo'q", ninja: 'Ninja', hero: 'Qahramon', doctor: 'Shifokor', panda: 'Panda', pirate: "Ko'z bog'ichi" };
+  const CHIP_NAMES = { hat: HAT_NAMES, glasses: GLASSES_NAMES, style: STYLE_NAMES, mask: MASK_NAMES };
 
   function openLooks() {
     const st = { kind: 'looks', data: null, v: 0, pick: {} };
@@ -14055,7 +14220,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     loadInto(st, '/api/game/looks', (d) => {
       st.data = d;
       const o = d.options;
-      st.pick = { skin: o.skin[0], hair: o.hair[0], shirt: o.shirt[0], pants: o.pants[0], hat: '', glasses: '', ...d.looks };
+      st.pick = { skin: o.skin[0], hair: o.hair[0], shirt: o.shirt[0], pants: o.pants[0], hat: '', glasses: '', style: '', mask: '', ...d.looks };
     });
   }
 
@@ -14066,7 +14231,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     LOOK_LABELS.forEach(([k, label]) => {
       const sec = el('div', 'looks-row');
       sec.append(el('strong', '', label));
-      const chipKind = k === 'hat' || k === 'glasses';
+      const chipKind = !!CHIP_NAMES[k];
       const list = el('div', chipKind ? 'chips' : 'swatches');
       (st.data.options[k] || []).forEach((v) => {
         const on = (st.pick[k] || '') === v;
@@ -14074,7 +14239,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
         if (chipKind) {
           const item = `${k}:${v}`;
           const locked = st.data.prices && st.data.prices[item] && !(st.data.owned || []).includes(item);
-          b = el('button', `chip${on ? ' is-on' : ''}`, `${locked ? '🔒 ' : ''}${(k === 'hat' ? HAT_NAMES : GLASSES_NAMES)[v] || v}`);
+          b = el('button', `chip${on ? ' is-on' : ''}`, `${locked ? '🔒 ' : ''}${CHIP_NAMES[k][v] || v}`);
           if (locked) b.title = `Kiyim do'konida — ${formatNumber(st.data.prices[item])} so'm (kiyib ko'rish mumkin)`;
         } else {
           b = el('button', `swatch${on ? ' is-on' : ''}`);
@@ -14962,7 +15127,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
       buildCity();
       buildTown();
       sarguzasht.init({
-        THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, dispose: disposeTree,
+        THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, row2, dispose: disposeTree,
         world: () => world, me: () => me,
         el, api, formatNumber, toast, said, sound, setHead, actionBtn, twPost, twRe, twLoad, twPoll, twNear, openTw,
         closeSheet, setGuide, setEconomy: (e) => { localVersion += 1; setEconomy(e); },

@@ -370,3 +370,83 @@ def api_qasr_dragon():
     gc.add_item(db, key, "ajdar_tangasi")
     gt.diary(db, key, "Ajdarhoning savollariga javob berib, qasr xazinasini oldim! 🐉🏆")
     return jsonify(ok=True, right=right, total=len(qs), pay=DRAGON_PAY, qasr=_qasr_json(db, key), economy=_econ(db, key))
+
+
+# --------------------------------------------------------------------------- #
+#  🍫 Shirinlik fabrikasi: 3 ta masalliqni aralashtirib shokolad yasash
+# --------------------------------------------------------------------------- #
+SHOK = {"x": 24600, "y": 0, "w": 1400, "h": 1200}
+SHOK_FROM = {"x": 3700, "y": 1180}                         # shahar ko'chasida portal
+MACHINE = {"x": 25300, "y": 520}                           # aralashtirish mashinasi
+RIVER = {"x": 24700, "y": 800, "w": 1200, "h": 140}        # shokolad daryosi (bezak)
+CHOCO_PER_DAY = 12
+INGREDIENTS = {"kakao": "🫘 Kakao", "sut": "🥛 Sut", "shakar": "🍚 Shakar", "yongoq": "🥜 Yong'oq", "karamel": "🍯 Karamel"}
+RECIPES = [
+    {"id": "shok_sutli", "mix": ["kakao", "shakar", "sut"], "hint": "Eng oddiy: kakao, sut va biroz shirinlik"},
+    {"id": "shok_achchiq", "mix": ["kakao", "kakao", "shakar"], "hint": "Kakao ikki barobar ko'p, sutsiz"},
+    {"id": "shok_yongoq", "mix": ["kakao", "sut", "yongoq"], "hint": "Sutli, ichida qarsillaydigan narsa bor"},
+    {"id": "shok_karamel", "mix": ["kakao", "karamel", "sut"], "hint": "Sutli va cho'ziladigan, oltin rangli"},
+    {"id": "shok_oq", "mix": ["shakar", "sut", "sut"], "hint": "Kakaosiz! Oppoq shokolad"},
+]
+gc.ITEMS.update({
+    "shok_sutli": {"name": "Sutli shokolad", "icon": "🍫", "sell": 1500},
+    "shok_achchiq": {"name": "Achchiq shokolad", "icon": "🟫", "sell": 1800},
+    "shok_yongoq": {"name": "Yong'oqli shokolad", "icon": "🥜", "sell": 2200},
+    "shok_karamel": {"name": "Karamelli shokolad", "icon": "🍯", "sell": 2500},
+    "shok_oq": {"name": "Oq shokolad", "icon": "🤍", "sell": 2800},
+})
+
+w2.PLACES["shokolad"] = {"rect": SHOK, "name": "🍫 Shirinlik fabrikasi", "from": SHOK_FROM, "price": 2000,
+                         "item": "🍬 konfet", "pay": 300, "need": None}
+game.EXTRA_AREAS.append(SHOK)
+_w["from"]["shokolad"] = SHOK_FROM
+_w["shokolad"] = SHOK
+_w["shokolad_machine"] = MACHINE
+_w["shokolad_river"] = RIVER
+
+
+def _known(db, key: str) -> set:
+    return _found(db, key, "chocrec", "forever")
+
+
+def _choco_json(db, key: str) -> dict:
+    known = _known(db, key)
+    used = len(_found(db, key, "choco"))
+    return {"left": max(0, CHOCO_PER_DAY - used), "total": CHOCO_PER_DAY, "ingredients": INGREDIENTS,
+            "recipes": [{"i": i, "id": r["id"], "name": gc.ITEMS[r["id"]]["name"], "icon": gc.ITEMS[r["id"]]["icon"],
+                         "sell": gc.ITEMS[r["id"]]["sell"], "known": i in known, "hint": r["hint"],
+                         "mix": r["mix"] if i in known else None} for i, r in enumerate(RECIPES)]}
+
+
+@bp.get("/api/game/sg/choco")
+@login_required
+def api_choco():
+    return jsonify(choco=_choco_json(get_db(), _me()))
+
+
+@bp.post("/api/game/sg/choco")
+@login_required
+def api_choco_make():
+    key = _me()
+    if _dist(_pos(key), MACHINE) > 200:
+        return _err("Fabrikadagi aralashtirish mashinasi oldiga boring 🍫")
+    mix = _json().get("mix")
+    if not isinstance(mix, list) or len(mix) != 3 or any(m not in INGREDIENTS for m in mix):
+        return _err("3 ta masalliq tanlang")
+    db = get_db()
+    used = _found(db, key, "choco")
+    if len(used) >= CHOCO_PER_DAY:
+        return _err("Bugungi masalliqlar tugadi — ertaga yangi partiya keladi 🍫")
+    _mark(db, key, "choco", len(used))
+    hit = next((i for i, r in enumerate(RECIPES) if sorted(r["mix"]) == sorted(mix)), None)
+    if hit is None:
+        return jsonify(ok=False, text="Voy, kuyib qoldi! 🔥 Boshqa aralashmani sinab ko'ring", choco=_choco_json(db, key))
+    item = RECIPES[hit]["id"]
+    new = hit not in _known(db, key)
+    if new:
+        db.execute("INSERT OR IGNORE INTO sg_found (day, player_key, kind, i) VALUES ('forever', ?, 'chocrec', ?)", (key, hit))
+        db.commit()
+        gt.diary(db, key, f"Fabrikada yangi retsept topdim: {gc.ITEMS[item]['name']} {gc.ITEMS[item]['icon']}")
+    gc.add_item(db, key, item)
+    return jsonify(ok=True, item=item, new=new, text=f"{gc.ITEMS[item]['icon']} {gc.ITEMS[item]['name']} tayyor! Sumkangizga tushdi",
+                   choco=_choco_json(db, key))

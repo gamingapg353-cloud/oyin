@@ -6998,6 +6998,28 @@ button.hud-online:hover {
   min-height: 0;
 }
 
+.sg-choco__slots {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+
+.sg-choco__slots .sg-choco__slot {
+  flex: 1;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 2px dashed rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font-weight: 700;
+}
+
+.sg-choco__slots .sg-choco__slot.is-on {
+  border-style: solid;
+  border-color: #f472b6;
+  background: rgba(244, 114, 182, 0.15);
+}
+
 .tr-race {
   top: 128px;
 }
