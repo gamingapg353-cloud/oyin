@@ -4,6 +4,7 @@
 // Avtosalon (BMW, Mercedes, Lamborghini, uchadigan Tesla) va mashina ovozlari.
 import * as THREE from 'three';
 import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zindon (game_sarguzasht.js)
+import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -8798,7 +8799,7 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
       const k = Math.min(1, (performance.now() - t0) / 450);
       ball.position.set(from.x + (to.x - from.x) * k, 50 + Math.sin(Math.PI * k) * 60, from.y + (to.y - from.y) * k);
       if (k < 1) requestAnimationFrame(fly);
-      else { scene.remove(ball); ball.geometry.dispose(); }
+      else { scene.remove(ball); ball.geometry.dispose(); shahar.snowSplash(to.x, to.y); }
     };
     fly();
     api('/api/game/snowball', { method: 'POST', body: { key: best.key } })
@@ -10585,6 +10586,8 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
     if (!C) return null;
     const sgs = sarguzasht.spot(car);
     if (sgs) return sgs;
+    const shs = shahar.spot(car);
+    if (shs) return shs;
     const w2s = w2Spot(car);
     if (w2s) return w2s;
     if (car && !car.flies && plus.rl && !rl.run) {
@@ -11050,6 +11053,7 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
 
   const TW_LOAD = {
     ...sarguzasht.TW_LOAD,
+    ...shahar.TW_LOAD,
     temur: (st) => twLoad(st, '/api/game/temur', (d) => d.temur),
     alochi: (st) => twLoad(st, '/api/game/alochi', (d) => d.alochi),
     show: (st) => twLoad(st, `/api/game/show/${st.k}`, (d) => d.show),
@@ -11134,6 +11138,7 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
 
   const TW_VIEWS = {
     ...sarguzasht.TW_VIEWS,
+    ...shahar.TW_VIEWS,
     temur(body, st) {
       const d = st.data;
       setHead('book', '📜 Tarixchi', d ? `Temur davri savollari · ${d.n}/${d.total}` : '');
@@ -13646,6 +13651,7 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
     tile('sparkles', 'Yangi shahar ✨', "Joylar, o'yinlar, do'stlar, dars, transport", openTownHub);
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
     tile('map', 'Sarguzashtlar 🗺️', "Xazina, meteor, kon, qasr va ajdarho", () => openTw('sgHub'));
+    tile('building', 'Shahar 🏙️', "Oshxona, byudjet, savdo, sovg'a, Qorbobo", () => openTw('shHub'));
     tile('message', 'Pochta qutisi', "Xat va sovg'a 📮", openMail);
     tile('coins', 'Sarmoya', "Biznesga pul tiking 💼", openInvest);
     tile('sparkles', '🌟 Yangi sarguzashtlar', 'Kosmos, cho\'l, millioner, kasblar va yana 15 ta', () => openTw('w2hub'));
@@ -14745,6 +14751,7 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
     if (data.decree && (!plus.decree || plus.decree.at !== data.decree.at)) { plus.decree = data.decree; showDecree(data.decree); }
     setFlag(data.flag || null);
     setComet(data.comet || null);
+    shahar.sync(data.shahar);
     townSync(data, fresh);
     weddings = data.weddings || [];
     onPm(data.pm);
@@ -14824,6 +14831,7 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
     updateFestCard();
     stepWeather(dt, now);
     sarguzasht.step(dt, now);
+    shahar.step(dt, now);
     animatePassengers(dt, now);
     for (let i = floaters.length - 1; i >= 0; i -= 1) {
       const f = floaters[i];
@@ -14906,6 +14914,13 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
         world: () => world, me: () => me,
         el, api, formatNumber, toast, said, sound, setHead, actionBtn, twPost, twRe, twLoad, twPoll, twNear, openTw,
         closeSheet, setGuide, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
+        TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
+      });
+      shahar.init({
+        THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, makeLabel, makeHuman, dispose: disposeTree,
+        world: () => world, me: () => me, weather: () => weather, lampMat: () => lampMat,
+        el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, sm, twPost, twRe, twLoad, twNear, openTw,
+        closeSheet, setGuide, startJob, openBank, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
         TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
       });
       plusStart();
