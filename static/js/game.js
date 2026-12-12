@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zindon (game_sarguzasht.js)
 import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
 import { initTransport } from 'game_transport';
-import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli, ijara, kod maktabi
+import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-uy'; // uy, hovli, ijara, kod maktabi
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -10262,7 +10262,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   }
   const townAreas = () => {
     const T = TW();
-    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : [])] : []), ...tr.areas()] : [];
+    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : [])] : []), ...tr.areas(), ...uyAreas()] : [];
   };
 
   // ---- Shahar holati (haykal, reyting, klan uylari, bezaklar, hududlar) — har daqiqada ----
@@ -12798,7 +12798,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   };
   uyInit({ // game_uy.js: hovli, ijara, kod maktabi
     THREE, scene, api, el, icon, toast, said, sound, formatNumber, box, cyl, mesh, mat, placeSign, disposeTree, money, setEconomy, openTw, twRe, row2, sm, actionBtn, priceButton, setHead, closeSheet, setGuide, enterRoom, buildSolids, TW_VIEWS, TW_LOAD,
-    get world() { return world; }, get me() { return me; }, sheetState: () => sheetState,
+    get world() { return world; }, get me() { return me; }, sheetState: () => sheetState, flat, glow, setCar, bump: () => { localVersion += 1; },
   });
 
   function finishArcade(st, score) {
@@ -14864,6 +14864,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     stepNpcSpider();
     stepDrone(dt);
     tr.frame(dt, now);
+    uyFrame(dt); // game_uy.js / game_olam.js: yangi olamlar
     stepCity(performance.now());
     stepTown(dt);
     updateStageUi();

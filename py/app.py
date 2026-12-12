@@ -47,6 +47,7 @@ import game_sarguzasht
 import game_shahar
 import game_transport
 import game_uy
+import game_olam
 import learn
 import portal
 import tts
@@ -109,6 +110,7 @@ app.register_blueprint(game_world2.bp)
 app.register_blueprint(game_sarguzasht.bp)
 app.register_blueprint(game_transport.bp)
 app.register_blueprint(game_uy.bp)
+app.register_blueprint(game_olam.bp)
 app.register_blueprint(game_social.bp)
 app.register_blueprint(game_fun.bp)
 app.register_blueprint(classroom.bp)

@@ -2,6 +2,8 @@
 // boshqalarning uyiga mehmon bo'lib qarash va Kod maktabi (faqat HTML, CSS, JavaScript).
 // game.js uyInit(ctx) ni chaqiradi; bu yerda game.js ichidagi yordamchilar ctx orqali ishlatiladi.
 
+import { olamInit, olamSpot, olamSolids, olamAreas, olamFrame } from 'game-olam';
+
 let C = null;                       // game.js konteksti
 const yardViews = new Map();        // plot -> {sig, g}
 let rentSigns = new Map();          // plot -> sign
@@ -12,10 +14,16 @@ let lastWorld = null;
 // ---- game.js chaqiradigan ilgaklar (init dan oldin ham xavfsiz) ----
 export function uySolids() {
   const S = C && C.world && C.world.uy && C.world.uy.school;
-  return S ? [{ x: S.x, y: S.y, w: S.w, h: S.h, top: 70 }] : [];
+  return (S ? [{ x: S.x, y: S.y, w: S.w, h: S.h, top: 70 }] : []).concat(olamSolids());
 }
 
+// Yangi olamlar (game_olam.js): yuriladigan hududlar va har kadr
+export const uyAreas = () => olamAreas();
+export function uyFrame(dt) { if (C) olamFrame(dt); }
+
 export function uySpot(car) {
+  const ol = C ? olamSpot(car) : null;
+  if (ol) return ol;
   if (!C || !C.world || !C.world.uy || car) return null;
   const S = C.world.uy.school;
   const me = C.me;
@@ -569,6 +577,7 @@ function codeView(body, st) {
 // =========================================================================== //
 export function uyInit(ctx) {
   C = ctx;
+  olamInit(ctx);
   Object.assign(ctx.TW_VIEWS, { uyyard: yardView, uyrents: rentsView, uycode: codeView });
   Object.assign(ctx.TW_LOAD, {
     uyyard: (st) => C.api(`/api/game/uy/yard/${st.plot}`).then((d) => { st.data = d; C.twRe(st); }).catch(C.said),
