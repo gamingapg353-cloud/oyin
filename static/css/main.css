@@ -6930,6 +6930,196 @@ button.hud-online:hover {
   }
 }
 
+.tr-race {
+  top: 128px;
+}
+
+.tr-hero-btn.is-on {
+  border-color: transparent;
+  background: linear-gradient(135deg, #dc2626, #7c3aed);
+  color: #ffffff;
+}
+
+.tr-tickets {
+  display: grid;
+  gap: 8px;
+}
+
+.tr-wheels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.tr-top {
+  margin: 6px 0 10px;
+  padding-left: 22px;
+}
+
+.tr-top li {
+  padding: 3px 0;
+}
+
+.tr-top .is-first {
+  font-weight: 700;
+  color: #f59e0b;
+}
+
+.tr-fly,
+.tr-metro {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  overflow: hidden;
+  color: #ffffff;
+  text-align: center;
+  pointer-events: none;
+}
+
+.tr-fly[hidden],
+.tr-metro[hidden] {
+  display: none;
+}
+
+.tr-fly {
+  background: linear-gradient(#38bdf8, #bae6fd 70%, #f0f9ff);
+}
+
+.tr-fly__clouds {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  background: radial-gradient(60px 26px at 10% 30%, #ffffff 60%, transparent 62%), radial-gradient(90px 34px at 35% 18%, #ffffff 60%, transparent 62%), radial-gradient(70px 28px at 20% 78%, #ffffff 60%, transparent 62%), radial-gradient(110px 40px at 42% 62%, #ffffff 60%, transparent 62%), radial-gradient(60px 26px at 60% 30%, #ffffff 60%, transparent 62%), radial-gradient(90px 34px at 85% 18%, #ffffff 60%, transparent 62%), radial-gradient(70px 28px at 70% 78%, #ffffff 60%, transparent 62%), radial-gradient(110px 40px at 92% 62%, #ffffff 60%, transparent 62%);
+  animation: tr-clouds 1.4s linear infinite;
+}
+
+.tr-fly__plane {
+  position: relative;
+  font-size: 96px;
+  filter: drop-shadow(0 10px 10px rgba(15, 23, 42, 0.3));
+  animation: tr-plane 1.6s ease-in-out infinite;
+}
+
+.tr-fly__title {
+  position: relative;
+  font-size: 24px;
+  text-shadow: 0 2px 6px rgba(15, 23, 42, 0.45);
+}
+
+.tr-fly__bar {
+  position: relative;
+  width: 240px;
+  height: 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+}
+
+.tr-fly__bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #2563eb;
+  transition: width .1s linear;
+}
+
+@keyframes tr-clouds {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes tr-plane {
+  0%, 100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(-2deg);
+  }
+}
+
+.tr-metro {
+  background: #0b1020;
+}
+
+.tr-metro__lights {
+  position: absolute;
+  inset: 46% -50%;
+  background: repeating-linear-gradient(90deg, transparent 0 120px, #facc15 120px 160px);
+  opacity: .5;
+}
+
+.tr-metro__train {
+  position: relative;
+  font-size: 90px;
+}
+
+.tr-metro__title {
+  position: relative;
+  font-size: 22px;
+}
+
+.tr-metro.is-go {
+  animation: tr-metro-fade 1.7s ease both;
+}
+
+.tr-metro.is-go .tr-metro__lights {
+  animation: tr-metro-lights .35s linear infinite;
+}
+
+.tr-metro.is-go .tr-metro__train {
+  animation: tr-metro-train 1.7s ease-in-out both;
+}
+
+@keyframes tr-metro-fade {
+  0% {
+    opacity: 0;
+  }
+  15%, 80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes tr-metro-lights {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-160px);
+  }
+}
+
+@keyframes tr-metro-train {
+  from {
+    transform: translateX(-60vw);
+  }
+  to {
+    transform: translateX(60vw);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .tr-race {
+    top: 60px;
+  }
+  .tr-fly__plane, .tr-metro__train {
+    font-size: 64px;
+  }
+}
+
 .exam {
   display: grid;
   gap: 16px;
