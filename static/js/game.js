@@ -3,6 +3,7 @@
 // bino turini tanlash (Uy / Magazin / Kafe / Ofis) va 100 qavatgacha ko'tarish,
 // Avtosalon (BMW, Mercedes, Lamborghini, uchadigan Tesla) va mashina ovozlari.
 import * as THREE from 'three';
+import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli, ijara, kod maktabi
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -2228,6 +2229,7 @@ import * as THREE from 'three';
     });
     const t = world.airport.terminal;
     solids.push({ ...t, top: 70 }, { x: t.x + 110, y: t.y + 560, w: 60, h: 60, top: 150 }, ...placeSolids(), ...riverSolids(), ...citySolids(), ...townSolids());
+    solids.push(...uySolids());
   }
 
   const inside = (x, y, s, r = 0) => x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h;
@@ -3377,6 +3379,7 @@ import * as THREE from 'three';
       info.append(el('strong', '', rec.level ? bName(rec.kind, rec.variant) : "Bo'sh yer"),
         el('span', '', rec.level ? `${rec.level} qavat` : 'Hali hech narsa qurilmagan'));
       body.append(info);
+      uyPlotButtons(body, id, rec, false);
       if (town.shops.has(id)) body.append(actionBtn('store', `${town.shops.get(id).emoji} ${town.shops.get(id).name} — do'konga kirish`, () => openTw('shop', { plot: id })));
       if (rec.price) body.append(buyListedBox(id, rec));
       else body.append(el('p', 'sheet-note', "Bu yer boshqa o'yinchiga tegishli. Egasi sotuvga qo'ysa, sotib olishingiz mumkin."));
@@ -3388,6 +3391,7 @@ import * as THREE from 'three';
     const own = economy.plots.find((p) => p.plot === id);
     const title = rec.home ? 'Ota hovli' : plotTitle(id);
     if (rec.home) body.append(actionBtn('home', "Hovli: bog', uyqu, mehmon 🏡", () => openTw('home'), 'btn btn--ghost btn--block'));
+    uyPlotButtons(body, id, rec, true);
     if (!rec.level) {
       setHead('hammer', `${title} — nima quramiz?`, `Bino turini tanlang: har birining qavat chegarasi bor.`);
       // Tanlangan turning 4 ta varianti (bosilgan kartaning darhol tagida chiqadi)
@@ -4333,6 +4337,7 @@ import * as THREE from 'three';
       if (e.key === 'Escape') {
         if (room.placing) {
           room.placing = null;
+          room.moving = -1;
           setGhost();
           renderRoomUI();
         } else exitRoom();
@@ -7113,6 +7118,8 @@ import * as THREE from 'three';
     }
     const townF = townSpot(car);
     if (townF) return townF;
+    const uyF = uySpot(car);
+    if (uyF) return uyF;
     const cityF = citySpot(car);
     if (cityF) return cityF;
     if (!car && nearRocket()) return { kind: 'fun', d: 1, text: `Oyga uchish 🚀 — ${formatNumber(world.rocket.price)} so'm`, act: flyToMoon };
@@ -12771,6 +12778,10 @@ import * as THREE from 'three';
       if (G.buttons) body.append(G.buttons(st));
     },
   };
+  uyInit({ // game_uy.js: hovli, ijara, kod maktabi
+    THREE, scene, api, el, icon, toast, said, sound, formatNumber, box, cyl, mesh, mat, placeSign, disposeTree, money, setEconomy, openTw, twRe, row2, sm, actionBtn, priceButton, setHead, closeSheet, setGuide, enterRoom, buildSolids, TW_VIEWS, TW_LOAD,
+    get world() { return world; }, get me() { return me; }, sheetState: () => sheetState,
+  });
 
   function finishArcade(st, score) {
     if (sheetState !== st) return;
@@ -14249,7 +14260,7 @@ import * as THREE from 'three';
   const CELL = 26;
   const room = {
     on: false, plot: null, data: null, scene: null, camera: null, floor: null, items: null, ghost: null, grid: null,
-    placing: null, rot: 0, hover: null, sel: -1, busy: false, windowMat: null, cam: { yaw: 0.35, pitch: 0.95, dist: 420 },
+    placing: null, rot: 0, hover: null, sel: -1, moving: -1, busy: false, windowMat: null, cam: { yaw: 0.35, pitch: 0.95, dist: 420 },
   };
   const WALLS = { uy: '#fde7c8', magazin: '#dbeafe', kafe: '#fef3c7', ofis: '#e5e7eb' };
   const furnitureById = () => Object.fromEntries(room.data.catalog.map((f) => [f.id, f]));
@@ -14411,7 +14422,7 @@ import * as THREE from 'three';
     if (!room.placing || !room.hover) return;
     const f = furnitureById()[room.placing];
     const item = { item: f.id, x: room.hover.x, z: room.hover.z, r: room.rot };
-    const ok = fitsLocal(item);
+    const ok = fitsLocal(item, room.moving);
     const g = furnitureModel(f.id, f.color);
     g.traverse((o) => {
       if (o.isMesh) {
@@ -14448,11 +14459,11 @@ import * as THREE from 'three';
     setGhost();
   }
 
-  async function roomCall(body, okText) {
+  async function roomCall(body, okText, url = null) {
     if (room.busy) return false;
     room.busy = true;
     try {
-      const d = await api(`/api/game/plots/${room.plot}/furniture`, { method: 'POST', body });
+      const d = await api(url || `/api/game/plots/${room.plot}/furniture`, { method: 'POST', body });
       localVersion += 1;
       room.data = d;
       setEconomy(d.economy);
@@ -14478,6 +14489,13 @@ import * as THREE from 'three';
         return;
       }
       const f = furnitureById()[room.placing];
+      if (room.moving >= 0) { // ko'chirish (bepul)
+        const body = { index: room.moving, x: room.hover.x, z: room.hover.z, r: room.rot };
+        room.placing = null;
+        room.moving = -1;
+        roomCall(body, `${f.name} ko'chirildi`, `/api/game/uy/move/${room.plot}`);
+        return;
+      }
       if (money() < f.price) {
         toast('Pul yetarli emas', 'warn');
         return;
@@ -14537,6 +14555,7 @@ import * as THREE from 'three';
       b.disabled = money() < f.price;
       b.addEventListener('click', () => {
         room.placing = room.placing === f.id ? null : f.id;
+        room.moving = -1;
         room.sel = -1;
         room.rot = 0;
         room.hover = null;
@@ -14549,10 +14568,20 @@ import * as THREE from 'three';
     const sel = $('room-sel');
     sel.replaceChildren();
     const item = room.sel >= 0 ? d.items[room.sel] : null;
-    sel.hidden = !item;
-    if (item) {
+    sel.hidden = !item || Boolean(d.host);
+    if (item && !d.host) {
       const f = furnitureById()[item.item];
       sel.append(el('strong', '', f.name),
+        actionBtn('navigation', "Ko'chirish", () => {
+          room.moving = room.sel;
+          room.placing = item.item;
+          room.rot = item.r;
+          room.sel = -1;
+          room.hover = { x: item.x, z: item.z };
+          setGhost();
+          renderRoomItems();
+          renderRoomUI();
+        }, 'btn btn--ghost'),
         actionBtn('rotate', 'Burish', () => roomCall({ action: 'rotate', index: room.sel }), 'btn btn--ghost'),
         actionBtn('trash', `Sotish (+${formatNumber(Math.floor(f.price / 2))})`, () => {
           const index = room.sel;
@@ -14560,7 +14589,7 @@ import * as THREE from 'three';
           return roomCall({ action: 'remove', index }, `${f.name} sotildi`);
         }, 'btn btn--ghost'));
     }
-    $('room-hint').textContent = room.placing
+    $('room-hint').textContent = room.moving >= 0 ? "Yangi joyni bosing — mebel bepul ko'chiriladi. Esc — bekor" : room.placing
       ? (TOUCH ? 'Polga bosing — shu yerga qo\'yiladi. «Burish» — aylantirish' : "Polga bosing — shu yerga qo'yiladi. R — burish, Esc — bekor")
       : `Ro'yxatdan mebel tanlang yoki xonadagi narsani bosing. Tortib — aylantirish${TOUCH ? '' : ", g'ildirak — yaqinlashtirish"}`;
     $('room-rotate').hidden = !room.placing;
@@ -14574,6 +14603,7 @@ import * as THREE from 'three';
       room.on = true;
       room.sel = -1;
       room.placing = null;
+      room.moving = -1;
       room.hover = null;
       const portrait = window.innerWidth < window.innerHeight;
       room.cam.dist = portrait ? 640 : 420; // tik ekranda uzoqroqdan
