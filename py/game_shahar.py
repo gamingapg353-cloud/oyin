@@ -8,6 +8,7 @@ faqat ularga kunlik chegara va bildirishnoma qo'shiladi (boshqa modullar fayllar
 import json
 import math
 import random
+import threading
 import time
 
 from flask import Blueprint, g, jsonify, request
@@ -46,6 +47,9 @@ CREATE TABLE IF NOT EXISTS shahar_trade (
 );
 CREATE INDEX IF NOT EXISTS shahar_trade_to ON shahar_trade (to_key, status);
 CREATE INDEX IF NOT EXISTS shahar_trade_from ON shahar_trade (from_key, status);
+CREATE TABLE IF NOT EXISTS shahar_news (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, icon TEXT NOT NULL, text TEXT NOT NULL
+);
 """
 
 
@@ -510,6 +514,257 @@ def api_trade_action(tid: int, action: str):
 
 
 # --------------------------------------------------------------------------- #
+#  Yangiliklar lentasi (gazeta uchun): o'yindagi muhim voqealar
+# --------------------------------------------------------------------------- #
+def news_add(db, icon: str, text: str) -> None:
+    db.execute("INSERT INTO shahar_news (at, icon, text) VALUES (?, ?, ?)", (time.time(), icon, text[:200]))
+    db.execute("DELETE FROM shahar_news WHERE at < ?", (time.time() - 7 * 86400,))
+    db.commit()
+    _gazeta_cache.clear()
+
+
+# --------------------------------------------------------------------------- #
+#  2. Shahar gazetasi: har kuni yangi son (kioskda va Menyu → Shahar)
+# --------------------------------------------------------------------------- #
+KIOSK = {"x": 2480, "y": 600}       # bog'da, soat minorasi va pitsaxona orasida
+MONTHS = ("yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr")
+WEEKDAYS = ("dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba")
+TIPS = (
+    "Pulni bankka qo'ysangiz, har soat o'sadi — lekin 72 soatdan keyin o'sish to'xtaydi.",
+    "Oshxonada retseptni yodlab oling: 10 soniyada tayyorlasangiz, 1.5 barobar haq!",
+    "Qizil chiroqda to'xtang — jarima shahar byudjetiga ketadi.",
+    "Saylovda bir kishi — bir ovoz. Dasturini o'qib, eng yaxshisini tanlang!",
+    "Do'stingizga savdo taklif qiling: ikkalangiz rozi bo'lsangizgina almashinadi.",
+    "Uy vazifasini topshirsangiz, o'yinda ham mukofot bor. Avval dars, keyin o'yin!",
+    "Mini-futbolda 1 ga 1 yoki 2 ga 2 o'ynang — g'olib jamoa pul oladi.",
+)
+_gazeta_cache: dict = {}
+
+
+def _richest(db, now: float) -> list:
+    people = gs._people(db)
+    board = []
+    for r in db.execute("SELECT * FROM game_players WHERE player_key != 'owner'").fetchall():
+        if r["player_key"] in people:
+            board.append({"name": people[r["player_key"]]["name"], "wealth": gs.wealth_of(db, r, now)["wealth"]})
+    board.sort(key=lambda b: -b["wealth"])
+    return board[:3]
+
+
+def _gazeta(db) -> dict:
+    now = time.time()
+    hit = _gazeta_cache.get("v")
+    if hit and now - _gazeta_cache.get("t", 0) < 300 and _gazeta_cache.get("day") == _today():
+        return hit
+    d = _now_tk()
+    people = gs._people(db)
+    news = [{"icon": r["icon"], "text": r["text"], "at": r["at"]}
+            for r in db.execute("SELECT * FROM shahar_news WHERE at >= ? ORDER BY id DESC LIMIT 12", (now - 86400,))]
+    with game._lock:  # shahar e'lonlari (chatdagi tizim xabarlari)
+        ann = [m for m in game._chat if m.get("key") == "owner" and m.get("avatar") is None and now - m.get("t", 0) < 86400]
+    news += [{"icon": "📢", "text": f"{m['name']}: {m['text']}", "at": m["t"]} for m in ann[-8:]]
+    news.sort(key=lambda n: -n["at"])
+    for n in news:
+        n["time"] = time.strftime("%H:%M", time.localtime(n.pop("at")))
+    rows = gl._tally(db, gl.month_id())
+    mk = gl.mayor_key(db)
+    b = budget(db)
+    today_in = db.execute("SELECT COALESCE(SUM(amount), 0) FROM shahar_ledger WHERE amount > 0 AND at >= ?", (now - 86400,)).fetchone()[0]
+    games = db.execute("SELECT COUNT(*) FROM shahar_news WHERE icon = '⚽' AND at >= ?", (now - 86400,)).fetchone()[0]
+    out = {
+        "issue": d.toordinal() - 739616, "date": f"{d.day}-{MONTHS[d.month - 1]}, {WEEKDAYS[d.weekday()]}",
+        "richest": _richest(db, now), "news": news[:12],
+        "budget": {"balance": b["balance"], "today_in": today_in, "decor": len(decor_list(db))},
+        "election": {"mayor": people.get(mk, {}).get("name") if mk else None, "candidates": len(rows),
+                     "leader": {"name": people.get(rows[0]["player_key"], {}).get("name", "?"), "votes": rows[0]["votes"]}
+                     if rows and rows[0]["votes"] else None},
+        "futbol": games, "tip": TIPS[d.toordinal() % len(TIPS)], "ny": ny_active(),
+    }
+    _gazeta_cache.update(v=out, t=now, day=_today())
+    return out
+
+
+@bp.get("/api/game/shahar/gazeta")
+@login_required
+def api_gazeta():
+    db = get_db()
+    return jsonify(gazeta=_gazeta(db))
+
+
+# --------------------------------------------------------------------------- #
+#  11. Mini-futbol: shahar g'arbidagi kichik maydon, 1 ga 1 yoki 2 ga 2, 2 daqiqa yoki 5 gol
+# --------------------------------------------------------------------------- #
+PITCH = {"x": 40, "y": 2960, "w": 300, "h": 200}   # g'arbiy bo'sh mavze (x 0–380, y 2740–3420)
+PITCH_GOAL = 70           # darvoza kengligi
+MF_SECS = 120
+MF_GOALS = 5
+MF_PRIZE = 3000           # g'olib jamoaning har bir o'yinchisiga
+MF_PRIZE_DAY = 3          # kuniga shuncha g'alaba pul beradi
+MF_KICK, MF_REACH, MF_FRICTION = 420, 70, 1.3
+_mf_lock = threading.Lock()
+_mf: dict = {}
+
+
+def _mf_reset() -> None:
+    _mf.clear()
+    _mf.update(teams={"A": [], "B": []}, phase="wait", score=[0, 0], t_end=0.0, last="", goal=0, goal_by="",
+               ball={"x": PITCH["x"] + PITCH["w"] / 2, "y": PITCH["y"] + PITCH["h"] / 2, "vx": 0.0, "vy": 0.0, "t": time.time()})
+
+
+_mf_reset()
+
+
+def _mf_center() -> None:
+    _mf["ball"].update(x=PITCH["x"] + PITCH["w"] / 2, y=PITCH["y"] + PITCH["h"] / 2, vx=0.0, vy=0.0)
+
+
+def _mf_advance(now: float) -> None:
+    b = _mf["ball"]
+    dt = min(now - b["t"], 10)
+    b["t"] = now
+    cy = PITCH["y"] + PITCH["h"] / 2
+    while dt > 0 and (b["vx"] or b["vy"]):
+        st = min(1 / 60, dt)
+        dt -= st
+        b["x"] += b["vx"] * st
+        b["y"] += b["vy"] * st
+        k = math.exp(-MF_FRICTION * st)
+        b["vx"] *= k
+        b["vy"] *= k
+        lo, hi = PITCH["x"], PITCH["x"] + PITCH["w"]
+        if b["x"] < lo or b["x"] > hi:
+            if abs(b["y"] - cy) < PITCH_GOAL / 2:
+                side = 1 if b["x"] < lo else 0   # chap darvozaga (A ning) kirsa — B gol urdi
+                if _mf["phase"] == "play":
+                    _mf["score"][side] += 1
+                    _mf["goal"] += 1
+                    _mf["goal_by"] = _mf["last"]
+                _mf_center()
+                return
+            b["x"] = min(max(b["x"], lo), hi)
+            b["vx"] = -b["vx"] * 0.7
+        if b["y"] < PITCH["y"] or b["y"] > PITCH["y"] + PITCH["h"]:
+            b["y"] = min(max(b["y"], PITCH["y"]), PITCH["y"] + PITCH["h"])
+            b["vy"] = -b["vy"] * 0.7
+        if math.hypot(b["vx"], b["vy"]) < 4:
+            b["vx"] = b["vy"] = 0.0
+
+
+def _mf_json(key: str | None = None) -> dict:
+    people = _mf_names
+    b = _mf["ball"]
+    return {"phase": _mf["phase"], "score": list(_mf["score"]), "left": max(0, int(_mf["t_end"] - time.time())) if _mf["phase"] == "play" else None,
+            "teams": {t: [{"key": k, "name": people.get(k, "?")} for k in v] for t, v in _mf["teams"].items()},
+            "mine": next((t for t, v in _mf["teams"].items() if key in v), None), "goal": _mf["goal"], "goal_by": _mf["goal_by"],
+            "ball": {"x": round(b["x"], 1), "y": round(b["y"], 1), "vx": round(b["vx"], 1), "vy": round(b["vy"], 1)}}
+
+
+_mf_names: dict[str, str] = {}
+
+
+def _mf_finish(db, now: float) -> None:
+    """Vaqt tugasa yoki 5 gol bo'lsa — natija, sovrin, gazetaga yangilik."""
+    if _mf["phase"] != "play" or (now < _mf["t_end"] and max(_mf["score"]) < MF_GOALS):
+        return
+    a, b = _mf["score"]
+    teams = {t: list(v) for t, v in _mf["teams"].items()}
+    _mf["phase"] = "wait"
+    _mf["score"] = [0, 0]
+    _mf_center()
+    names = {t: ", ".join(_mf_names.get(k, "?") for k in v) for t, v in teams.items()}
+    win = "A" if a > b else "B" if b > a else None
+    paid = []
+    if win:
+        for k in teams[win]:
+            if day_count(db, k, "mf_win") < MF_PRIZE_DAY:
+                day_add(db, k, "mf_win")
+                gs.add_money(db, k, MF_PRIZE)
+                paid.append(k)
+    text = f"Mini-futbol: {names['A']} {a} : {b} {names['B']}" + (f" — {names[win]} yutdi!" if win else " — durang")
+    news_add(db, "⚽", text)
+    gp._announce("⚽ Mini-futbol", text)
+    for k in paid:
+        gs._notify(k, f"⚽ G'alaba! +{_money(MF_PRIZE)} so'm")
+
+
+def _mf_clean(now: float) -> None:
+    """O'yindan chiqib ketganlar jamoadan olib tashlanadi."""
+    for t in ("A", "B"):
+        _mf["teams"][t] = [k for k in _mf["teams"][t] if (p := game._live.get(k)) and now - p["t"] < 30]
+    if _mf["phase"] == "play" and (not _mf["teams"]["A"] or not _mf["teams"]["B"]):
+        _mf["phase"] = "wait"
+        _mf["score"] = [0, 0]
+        _mf_center()
+
+
+def _pitch_mid() -> dict:
+    return {"x": PITCH["x"] + PITCH["w"] / 2, "y": PITCH["y"] + PITCH["h"] / 2}
+
+
+@bp.post("/api/game/shahar/futbol/<action>")
+@login_required
+def api_futbol(action: str):
+    user = current_user()
+    key = game.player_key(user)
+    now = time.time()
+    data = _json()
+    db = get_db()
+    if action not in ("join", "leave", "start", "kick"):
+        return _err("Noma'lum amal", 404)
+    with _mf_lock:
+        _mf_advance(now)
+        _mf_clean(now)
+        _mf_names[key] = user["name"]
+        mine = next((t for t, v in _mf["teams"].items() if key in v), None)
+        if action == "join":
+            team = data.get("team")
+            if team not in ("A", "B"):
+                return _err("Qaysi jamoa?")
+            if not _near(key, _pitch_mid(), 320):
+                return _err("Mini-futbol maydoniga boring")
+            if _mf["phase"] == "play":
+                return _err("O'yin ketyapti — tugashini kuting")
+            if mine:
+                _mf["teams"][mine].remove(key)
+            if len(_mf["teams"][team]) >= 2:
+                return _err("Bu jamoada joy yo'q (2 kishi)")
+            _mf["teams"][team].append(key)
+        elif action == "leave":
+            if mine:
+                _mf["teams"][mine].remove(key)
+            _mf_clean(now)
+        elif action == "start":
+            if not mine:
+                return _err("Avval jamoaga qo'shiling")
+            if _mf["phase"] == "play":
+                return _err("O'yin allaqachon ketyapti")
+            na, nb = len(_mf["teams"]["A"]), len(_mf["teams"]["B"])
+            if not na or not nb or na != nb:
+                return _err("Jamoalar teng bo'lsin: 1 ga 1 yoki 2 ga 2")
+            _mf.update(phase="play", score=[0, 0], t_end=now + MF_SECS, goal=0, goal_by="")
+            _mf_center()
+            gp._announce("⚽ Mini-futbol", f"O'yin boshlandi: {na} ga {nb}! Maydon shahar g'arbida")
+        else:  # kick
+            try:
+                dx, dy = float(data.get("dx")), float(data.get("dy"))
+            except (TypeError, ValueError):
+                return _err("Noto'g'ri yo'nalish")
+            ln = math.hypot(dx, dy)
+            if not math.isfinite(ln) or ln < 1e-6:
+                return _err("Noto'g'ri yo'nalish")
+            if _mf["phase"] == "play" and not mine:
+                return _err("O'yin ketyapti — siz jamoada emassiz")
+            p = game._live_pos(key, now)
+            b = _mf["ball"]
+            if not p or math.hypot(p["x"] - b["x"], p["y"] - b["y"]) > MF_REACH:
+                return _err("To'pga yaqinroq boring")
+            b.update(vx=dx / ln * MF_KICK, vy=dy / ln * MF_KICK)
+            _mf["last"] = user["name"]
+        _mf_finish(db, now)
+        return jsonify(mf=_mf_json(key))
+
+
+# --------------------------------------------------------------------------- #
 #  5 va 38. Boshqa modullardagi amallarga chegara/bildirishnoma (ularning faylini o'zgartirmasdan)
 # --------------------------------------------------------------------------- #
 POST_DAY = 20            # pochtachi: kuniga eng ko'pi bilan shuncha posilka
@@ -520,13 +775,17 @@ GIVE_COUNT = 10          # pul sovg'asi: kuniga necha marta
 @bp.before_app_request
 def _limits():
     ep = request.endpoint or ""
-    if ep not in ("game_fun.api_job_step", "game_fun.api_job_start", "game.api_give"):
+    if ep not in ("game_fun.api_job_step", "game_fun.api_job_start", "game.api_give", "game_life.api_election_run"):
         return None
     user = current_user()
     if not user:
         return None
     key = game.player_key(user)
     db = get_db()
+    if ep == "game_life.api_election_run":   # yangi nomzodmi yoki dasturini yangilayaptimi
+        g.shahar_was_cand = bool(db.execute("SELECT 1 FROM game_candidates WHERE month = ? AND player_key = ?",
+                                            (gl.month_id(), key)).fetchone())
+        return None
     if ep == "game_fun.api_job_start":
         if (_json().get("kind") == "post") and day_count(db, key, "post") >= POST_DAY:
             return _err(f"📮 Bugun {POST_DAY} ta posilka yetkazdingiz — ertaga yana keling!")
@@ -555,7 +814,8 @@ def _limits():
 @bp.after_app_request
 def _after(resp):
     ep = request.endpoint or ""
-    if ep not in ("game_fun.api_job_step", "game.api_give", "game_city.api_fine") or resp.status_code != 200:
+    if ep not in ("game_fun.api_job_step", "game.api_give", "game_city.api_fine", "game_sarguzasht.api_qasr_dragon",
+                  "game_city.api_maze_finish", "game_city.api_cprace_check", "game_life.api_election_run") or resp.status_code != 200:
         return resp
     try:
         data = resp.get_json(silent=True) or {}
@@ -581,6 +841,18 @@ def _after(resp):
                 _bell(to, f"💰 {user['name']} sizga {_money(amount)} so'm sovg'a qildi!")
         elif ep == "game_city.api_fine" and data.get("fine"):
             budget_add(db, int(data["fine"]), "fine", key, "Qizil chiroq jarimasi")
+        elif ep == "game_sarguzasht.api_qasr_dragon" and data.get("ok"):
+            news_add(db, "🐉", f"{user['name']} ajdarhoning savollariga javob berib, qasr xazinasini oldi!")
+        elif ep in ("game_city.api_maze_finish", "game_city.api_cprace_check") and data.get("best"):
+            top = data.get("top") or []
+            if top and top[0].get("name") == user["name"]:
+                what = "labirint" if ep.endswith("maze_finish") else "poyga"
+                news_add(db, "🏁", f"{user['name']} haftalik {what} rekordini yangiladi: {data.get('time')} s")
+        elif ep == "game_life.api_election_run":
+            r = db.execute("SELECT at FROM game_candidates WHERE month = ? AND player_key = ?", (gl.month_id(), key)).fetchone()
+            if r and not g.get("shahar_was_cand"):   # yangi nomzod (dastur yangilash emas)
+                budget_add(db, gl.RUN_FEE, "fee", None, f"Nomzodlik to'lovi: {user['name']}")
+                news_add(db, "🗳️", f"{user['name']} hokimlikka nomzod bo'ldi")
     except Exception:  # hisob ishlamasa ham asosiy javob buzilmasin
         pass
     return resp
@@ -594,6 +866,13 @@ _decor_cache = {"t": 0.0, "v": []}
 
 
 def _sync_hook(db, key: str, row, now: float, response: dict) -> None:
+    p = game._live.get(key)
+    if p and math.hypot(p["x"] - PITCH["x"] - PITCH["w"] / 2, p["y"] - PITCH["y"] - PITCH["h"] / 2) < 1500:
+        with _mf_lock:
+            _mf_advance(now)
+            _mf_clean(now)
+            _mf_finish(db, now)
+            response["shf"] = _mf_json(key)
     hit = _sync_cache.get(key)
     if hit and now - hit[0] < 5:
         response["shahar"] = hit[1]
@@ -608,5 +887,8 @@ def _sync_hook(db, key: str, row, now: float, response: dict) -> None:
 
 
 game.SYNC_HOOKS.append(_sync_hook)
-game.WORLD_DATA["shahar"] = {"kitchen": KITCHEN, "tree": NY_TREE, "qorbobo": QORBOBO, "spots": DECOR_SPOTS,
+# Mini-futbol maydonidagi daraxtlarni olib tashlaymiz (maydon bo'sh bo'lsin)
+game.WORLD_DATA["trees"][:] = [t for t in game.WORLD_DATA["trees"]
+                               if not (PITCH["x"] - 60 < t["x"] < PITCH["x"] + PITCH["w"] + 60 and PITCH["y"] - 60 < t["y"] < PITCH["y"] + PITCH["h"] + 60)]
+game.WORLD_DATA["shahar"] = {"kiosk": KIOSK, "pitch": PITCH, "goal": PITCH_GOAL, "kitchen": KITCHEN, "tree": NY_TREE, "qorbobo": QORBOBO, "spots": DECOR_SPOTS,
                              "board": {"x": 2470, "y": 1105}}

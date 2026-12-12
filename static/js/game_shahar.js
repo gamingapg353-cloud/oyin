@@ -72,6 +72,7 @@ export function init(ctx) {
     S.puddles.push(p);
   }
   S.puddleMat = pm;
+  buildWave2();
 }
 
 function buildDecor(list) {
@@ -95,7 +96,8 @@ function buildDecor(list) {
 }
 
 // ---------------- Sinxron ----------------
-export function sync(d) {
+export function sync(d, all = {}) {
+  if (C && MF.view) mfSync(all.shf);
   if (!d || !C) return;
   S.ny = Boolean(d.ny);
   if (S.nyGroup) S.nyGroup.visible = S.ny;
@@ -110,6 +112,7 @@ export function step(dt, now) {
   if (!C || !S.built) return;
   const me = C.me();
   if (!me) return;
+  mfStep(dt);
   // Ko'lmaklar: yomg'ir/bo'ronda paydo bo'ladi, quyosh chiqsa asta quriydi
   const wt = C.weather();
   const wet = (wt.kind === 'rain' || wt.kind === 'storm') ? wt.level : 0;
@@ -179,6 +182,13 @@ export function snowSplash(x, y, z = 40) {
 export function spot(car) {
   const w = W();
   if (!w || car) return null;
+  if (C.twNear(w.kiosk, 110)) return { kind: 'fun', d: 1, text: '📰 Bugungi gazeta', act: () => C.openTw('shGazeta') };
+  const P = w.pitch;
+  if (Math.abs(C.me().x - P.x - P.w / 2) < P.w / 2 + 70 && Math.abs(C.me().y - P.y - P.h / 2) < P.h / 2 + 70) {
+    const s = MF.state;
+    if (!s || !s.mine) return { kind: 'fun', d: 1, text: "⚽ Mini-futbol — jamoaga qo'shilish", act: () => C.openTw('shFutbol') };
+    if (s.phase !== 'play') return { kind: 'fun', d: 1, text: "⚽ Mini-futbol — o'yinni boshlash", act: () => C.openTw('shFutbol') };
+  }
   if (C.twNear(w.kitchen, 130)) return { kind: 'fun', d: 1, text: "🍲 Oshxona: palov, somsa, lag'mon pishirish", act: () => C.openTw('shKitchen') };
   if (S.ny && C.twNear(w.qorbobo, 150)) return { kind: 'fun', d: 0, text: "🎅 Qorbobo — bugungi sovg'ani olish", act: qorbobo };
   if (C.twNear(w.board, 120)) return { kind: 'fun', d: 1, text: '🏛️ Shahar byudjeti', act: () => C.openTw('shBudget') };
@@ -195,9 +205,134 @@ function guide(pt, label) {
 }
 
 // ---------------- Oynalar (sheet) ----------------
+// ---------------- 2-to'lqin: gazeta kioski va mini-futbol maydoni ----------------
+const MF = { view: null, ball: { x: 0, y: 0, vx: 0, vy: 0 }, state: null, kickAt: 0, goal: null, hud: null };
+
+function buildWave2() {
+  const w = W();
+  const { THREE, scene, mesh, box, cyl, mat, flat, placeSign } = C;
+  const g = new THREE.Group();
+  // 📰 Gazeta kioski
+  const K = w.kiosk;
+  const kz = K.y - 40;
+  g.add(box(60, 50, 40, mat('#1e40af', { roughness: 0.7 }), K.x, 25, kz), box(70, 5, 48, mat('#f8fafc'), K.x, 52, kz),
+    box(50, 26, 2, mat('#fef3c7'), K.x, 30, kz + 21));
+  for (let i = 0; i < 4; i += 1) g.add(box(10, 13, 1, mat(['#f8fafc', '#e2e8f0', '#fde68a', '#fecaca'][i]), K.x - 18 + i * 12, 34, kz + 22.5));
+  g.add(placeSign('📰 GAZETA', 120, 24, '#1e3a8a', K.x, 84, kz + 4));
+  // ⚽ Mini-futbol maydoni
+  const P = w.pitch;
+  const cx = P.x + P.w / 2;
+  const cz = P.y + P.h / 2;
+  const white = mat('#f8fafc');
+  g.add(flat(P.w + 60, P.h + 60, mat('#15803d', { roughness: 1 }), cx, cz, 0.5), flat(P.w, P.h, mat('#22c55e', { roughness: 1 }), cx, cz, 0.6));
+  [[P.w, 3, cx, P.y], [P.w, 3, cx, P.y + P.h], [3, P.h, P.x, cz], [3, P.h, P.x + P.w, cz], [3, P.h, cx, cz]].forEach(([a, b, x, z]) => g.add(flat(a, b, white, x, z, 0.8)));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(28, 31, 32), white);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(cx, 0.8, cz);
+  g.add(ring);
+  [P.x - 12, P.x + P.w + 12].forEach((gx, i) => {
+    const d = i ? 12 : -12;
+    [-1, 1].forEach((s) => g.add(cyl(2, 2, 34, white, gx, 17, cz + s * w.goal / 2, 8)));
+    g.add(box(3, 3, w.goal, white, gx, 34, cz), box(24, 30, w.goal, new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.25, depthWrite: false }), gx + d / 2, 17, cz));
+  });
+  g.add(placeSign('⚽ MINI-FUTBOL · 1×1 / 2×2', 260, 30, '#15803d', cx, 70, P.y - 30));
+  scene.add(g);
+  MF.ball.x = cx;
+  MF.ball.y = cz;
+  MF.view = mesh(new THREE.SphereGeometry(7, 14, 10), mat('#f8fafc'), cx, 7, cz);
+  scene.add(MF.view);
+}
+
+function mfSync(s) {
+  if (!s) { MF.state = null; return; }
+  const prev = MF.state;
+  MF.state = s;
+  const b = s.ball;
+  if (performance.now() - MF.kickAt > 500 && Math.hypot(b.x - MF.ball.x, b.y - MF.ball.y) > 6) Object.assign(MF.ball, b);
+  else if (!b.vx && !b.vy && !MF.ball.vx && !MF.ball.vy) Object.assign(MF.ball, b);
+  if (prev && s.goal > prev.goal) {
+    C.sound.cash();
+    C.toast(`⚽ GOL! ${s.goal_by || ''} · Ko'klar ${s.score[0]} : ${s.score[1]} Qizillar`, 'success');
+  }
+  if (prev && prev.phase === 'play' && s.phase === 'wait' && prev.mine) C.toast("⚽ O'yin tugadi! Natija gazetada 📰", 'success');
+}
+
+function mfStep(dt) {
+  if (!MF.view) return;
+  const w = W();
+  const P = w.pitch;
+  const b = MF.ball;
+  const cz = P.y + P.h / 2;
+  if (b.vx || b.vy) {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    const k = Math.exp(-1.3 * dt);
+    b.vx *= k;
+    b.vy *= k;
+    if (b.x < P.x || b.x > P.x + P.w) {
+      if (Math.abs(b.y - cz) < w.goal / 2) { b.x = Math.min(Math.max(b.x, P.x - 18), P.x + P.w + 18); b.vx *= 0.3; } else { b.x = Math.min(Math.max(b.x, P.x), P.x + P.w); b.vx = -b.vx * 0.7; }
+    }
+    if (b.y < P.y || b.y > P.y + P.h) { b.y = Math.min(Math.max(b.y, P.y), P.y + P.h); b.vy = -b.vy * 0.7; }
+    if (Math.hypot(b.vx, b.vy) < 4) { b.vx = 0; b.vy = 0; }
+    MF.view.rotation.x += (b.vy * dt) / 7;
+    MF.view.rotation.z -= (b.vx * dt) / 7;
+  }
+  MF.view.position.set(b.x, 7, b.y);
+  const me = C.me();
+  const near = me && Math.hypot(me.x - P.x - P.w / 2, me.y - cz) < 400;
+  // O'yinchi yurib to'pga tegsa — tepadi (o'yin paytida faqat jamoadagilar)
+  const s = MF.state;
+  const canKick = !s || s.phase !== 'play' || s.mine;
+  if (near && canKick && me.moving && !me.car && me.h < 20 && performance.now() - MF.kickAt > 400 && Math.hypot(b.x - me.x, b.y - me.y) < 26) mfKick(me);
+  mfHud(near);
+}
+
+async function mfKick(me) {
+  const b = MF.ball;
+  MF.kickAt = performance.now();
+  let dx = b.x - me.x;
+  let dy = b.y - me.y;
+  const l0 = Math.hypot(dx, dy) || 1;
+  dx = dx / l0 + Math.cos(me.dir) * 0.7;
+  dy = dy / l0 + Math.sin(me.dir) * 0.7;
+  const l = Math.hypot(dx, dy) || 1;
+  b.vx = (dx / l) * 420;
+  b.vy = (dy / l) * 420;
+  try {
+    const d = await C.api('/api/game/shahar/futbol/kick', { method: 'POST', body: { dx, dy } });
+    mfSync(d.mf);
+  } catch (err) { /* uzoqda bo'lsa — server to'pni o'z joyiga qaytaradi */ }
+}
+
+function mfHud(near) {
+  const s = MF.state;
+  if (!MF.hud) {
+    MF.hud = C.el('div', 'town-hud shahar-mf');
+    MF.hud.style.top = '120px';
+    document.body.append(MF.hud);
+  }
+  const show = near && s;
+  MF.hud.hidden = !show;
+  if (!show) return;
+  const t = s.phase === 'play' ? ` · ${Math.floor(s.left / 60)}:${String(s.left % 60).padStart(2, '0')}` : ' · kutish';
+  const text = `⚽ Ko'klar ${s.score[0]} : ${s.score[1]} Qizillar${t}`;
+  if (MF.hud.textContent !== text) MF.hud.textContent = text;
+}
+
+function forecast() {
+  const out = [];
+  const now = Date.now();
+  for (let i = 0; i < 4; i += 1) {
+    const k = C.weatherAt(now + i * C.WEATHER_MS);
+    out.push(`${i ? `+${i * 5} daq` : 'Hozir'}: ${{ clear: '☀️', rain: '🌧️', snow: '❄️', storm: '⛈️' }[k] || ''} ${C.WEATHER[k].name}`);
+  }
+  return out;
+}
+
 export const TW_LOAD = {
   shBudget: (st) => C.twLoad(st, '/api/game/shahar/budget'),
   shKitchen: (st) => C.twLoad(st, '/api/game/shahar/kitchen'),
+  shGazeta: (st) => C.twLoad(st, '/api/game/shahar/gazeta', (d) => d.gazeta),
   shTrade: (st) => C.twLoad(st, '/api/game/shahar/trade'),
   shGift: (st) => C.twLoad(st, '/api/game/shahar/trade'),
 };
@@ -217,6 +352,50 @@ const numIn = (ph) => {
 };
 
 export const TW_VIEWS = {
+
+  shGazeta(body, st) {
+    const { el, setHead, row2 } = C;
+    const d = st.data;
+    setHead('book', '📰 Mahalla tongi', d ? `№${d.issue} · ${d.date}` : 'Yuklanmoqda…');
+    if (!d) return;
+    const h = (t) => body.append(el('h3', 'life-h3', t));
+    h('🌦️ Ob-havo');
+    body.append(el('p', 'sheet-note', forecast().join(' · ')));
+    h("💰 Eng boy o'yinchilar");
+    if (!d.richest.length) body.append(el('p', 'sheet-note', "Hali hech kim yo'q"));
+    d.richest.forEach((r, i) => body.append(row2(`${['🥇', '🥈', '🥉'][i]} ${r.name}`, `${fmt(r.wealth)} so'm boylik`)));
+    h('🗞️ Kunning yangiliklari');
+    if (!d.news.length) body.append(el('p', 'sheet-note', "Bugun shahar tinch. Birinchi yangilikni siz yarating!"));
+    d.news.forEach((n) => body.append(row2(`${n.icon} ${n.text}`, n.time)));
+    h('🏛️ Shahar byudjeti');
+    body.append(el('p', 'sheet-note', `Byudjetda ${fmt(d.budget.balance)} so'm, so'nggi 24 soatda +${fmt(d.budget.today_in)} so'm tushdi. Bosh maydonda ${d.budget.decor} ta bezak.`));
+    h('🗳️ Saylov');
+    const e = d.election;
+    body.append(el('p', 'sheet-note', `${e.mayor ? `Hokim: 👑 ${e.mayor}. ` : "Hozircha hokim yo'q. "}Bu hafta ${e.candidates} ta nomzod${e.leader ? `, oldinda ${e.leader.name} (${e.leader.votes} ovoz)` : ''}.`));
+    if (d.futbol) body.append(el('p', 'sheet-note', `⚽ Bugun ${d.futbol} ta mini-futbol o'yini bo'ldi.`));
+    h('💡 Kun maslahati');
+    body.append(el('p', 'kitchen__ok', d.tip));
+  },
+
+  shFutbol(body, st) {
+    const { el, setHead, actionBtn, api } = C;
+    setHead('target', '⚽ Mini-futbol', "1 ga 1 yoki 2 ga 2 · 2 daqiqa yoki 5 gol · g'oliblarga 3 000 so'm (kuniga 3 marta)");
+    const s = MF.state;
+    const post = async (action, b = {}) => {
+      try { mfSync((await api(`/api/game/shahar/futbol/${action}`, { method: 'POST', body: b })).mf); } catch (err) { C.said(err); }
+      C.twRe(st);
+    };
+    if (!s) { body.append(el('p', 'sheet-note', 'Maydonga yaqin keling…')); return; }
+    const team = (t, name) => `${name}: ${s.teams[t].map((p) => p.name).join(', ') || "bo'sh"} (${s.teams[t].length}/2)`;
+    body.append(el('p', 'kitchen__dish', `Ko'klar ${s.score[0]} : ${s.score[1]} Qizillar`),
+      el('p', 'sheet-note', team('A', '🔵 Ko\'klar')), el('p', 'sheet-note', team('B', '🔴 Qizillar')));
+    if (s.phase === 'play') { body.append(el('p', 'sheet-note', `O'yin ketyapti — ${s.left} soniya qoldi. To'pga yugurib tegsangiz, tepasiz!`)); return; }
+    body.append(actionBtn('users', "Ko'klarga qo'shilish", () => post('join', { team: 'A' }), `btn ${s.mine === 'A' ? 'btn--ghost' : 'btn--primary'} btn--block`),
+      actionBtn('users', "Qizillarga qo'shilish", () => post('join', { team: 'B' }), `btn ${s.mine === 'B' ? 'btn--ghost' : 'btn--primary'} btn--block`));
+    if (s.mine) body.append(actionBtn('target', "O'yinni boshlash", () => { post('start'); C.closeSheet(); }, 'btn btn--primary btn--block'),
+      actionBtn('x', 'Jamoadan chiqish', () => post('leave'), 'btn btn--ghost btn--block'));
+    body.append(el('p', 'sheet-note', "Jamoalar teng bo'lishi kerak. Ko'klar chap darvozani, Qizillar o'ng darvozani himoya qiladi."));
+  },
   shHub(body) {
     const { el, setHead, row2, sm } = C;
     const w = W();
@@ -224,6 +403,9 @@ export const TW_VIEWS = {
     body.append(
       row2("🍲 Oshxona", "Palov, somsa, lag'mon — tartib bilan pishiring", sm('navigation', "Yo'l", () => guide(w.kitchen, 'Oshxona'))),
       row2('📮 Pochtachi', "Posilkalarni uylarga yetkazing (kuniga 20 ta)", sm('send', 'Boshlash', () => C.startJob('post'))),
+      row2('📰 Gazeta', "Bugungi yangiliklar, eng boylar, ob-havo", sm('book', "O'qish", () => C.openTw('shGazeta'))),
+      row2('🗳️ Hokim saylovi', "Har hafta: nomzod bo'ling yoki ovoz bering", sm('vote', 'Ochish', C.openElection)),
+      row2('⚽ Mini-futbol', "1 ga 1 yoki 2 ga 2 — shahar g'arbida", sm('navigation', "Yo'l", () => guide({ x: w.pitch.x + w.pitch.w / 2, y: w.pitch.y + w.pitch.h + 40 }, 'Mini-futbol'))),
       row2("🏛️ Shahar byudjeti", "Soliq, jarima va hadyalar — hokim bezak quradi", sm('coins', 'Ochish', () => C.openTw('shBudget'))),
       row2('🏦 Bank', "Omonat (har soat o'sadi) va kredit", sm('coins', 'Ochish', C.openBank)),
       row2("🎁 Sovg'a", "Do'stga pul yoki narsa jo'nating", sm('gift', 'Ochish', () => C.openTw('shGift'))),
