@@ -36,6 +36,7 @@ export function initTransport(c) {
     S.heroCdUntil = now() + (d.hero_cd || 0) * 1000;
     if (d.economy) c.setEconomy(d.economy);
     updateHeroBtn();
+    syncItems();
   }
 
   // ---------------- Modellar ----------------
@@ -88,6 +89,7 @@ export function initTransport(c) {
       if (id === 'velo_sport') B[id] = B.bike;
       else B[id] = (color) => motoModel(color, id);
     });
+    if (B.heli) B.heli_mini = B.heli;
     S.motos = (W().motos || []).filter((id) => id !== 'velo_sport');
   }
 
@@ -248,6 +250,7 @@ export function initTransport(c) {
     kRing.position.set(K.x, 0.7, K.y);
     scene.add(kRing);
     buildHud();
+    build2();
     load();
   }
   function i0text() { return 'START / MARRA'; }
@@ -263,11 +266,13 @@ export function initTransport(c) {
   }
   function areas() {
     const T = c.world() && W();
-    return T ? [T.lake, T.track] : [];
+    return T ? [T.lake, T.track, ...(T.sky1 ? [T.sky1, T.bridge, T.sky2] : [])] : [];
   }
   function boatAreas() {
     const T = W();
     if (!T || !me().boat) return null;
+    const sa = subAreas();
+    if (sa) return sa;
     const Wt = T.water;
     return me().x >= Wt.x - 30 && me().x <= Wt.x + Wt.w + 30 && me().y >= Wt.y - 30 && me().y <= Wt.y + Wt.h + 30 ? [Wt] : null;
   }
@@ -390,6 +395,11 @@ export function initTransport(c) {
   }
   const speedK = (car) => (!car && heroOn() ? 1.6 : 1);
   function jump() {
+    if (S2.sub && me().boat) {
+      S2.dive = S2.dive > 0.5 ? 0 : 1;
+      c.toast(S2.dive ? "🫧 Sho'ng'iyapmiz…" : '⬆️ Yuzaga chiqyapmiz', 'success');
+      return true;
+    }
     if (!heroOn() || me().car) return false;
     S.heroAlt = Math.min(700, S.heroAlt + 140);
     return true;
@@ -450,6 +460,7 @@ export function initTransport(c) {
       r.human.position.y = p.car === 'moped' ? 7 : 10;
       r.human.rotation.x = p.car === 'moto_sport' ? 0.35 : 0.1;
     }
+    rig2(r, p);
   }
 
   // ---------------- Yaqin joylar (F) ----------------
@@ -457,6 +468,8 @@ export function initTransport(c) {
     const T = W();
     const m = me();
     if (!T || !m) return null;
+    const s2 = spot2(car);
+    if (s2) return s2;
     // Ko'l: qayiq
     if (!car && (m.boat ? near(T.pier, 230) && boatAreas() : near(T.pier, 110))) {
       return { kind: 'fun', d: 1, text: m.boat ? "Qirg'oqqa chiqish" : "Ko'lda qayiq ⛵ (bepul)", act: toggleLakeBoat };
@@ -557,6 +570,17 @@ export function initTransport(c) {
       body.append(grid);
       const more = c.actionBtn('hammer', "Rang, neon va disk rangi (Garaj) →", () => c.openGarage(), 'btn btn--ghost btn--block');
       body.append(more, el('p', 'sheet-note', "Rang va neon Garajda o'zgartiriladi — u ham shu yerda ochiladi."));
+      return;
+    }
+    if (st.kind === 'trx-sub') {
+      c.setHead('navigation', 'Suv osti kemasi', "Dengiz, ko'l va suv osti shahrida suzing 🟡");
+      if (!d) return;
+      if (d.sub) {
+        body.append(el('p', 'sheet-note', "Kema sizda bor. Bekatda F — kemaga tushish."));
+        return;
+      }
+      body.append(el('p', 'sheet-note', "Probel — sho'ng'ish. Portdagi tunneldan suv osti shahriga bepul suzasiz. U yerda chig'anoqlarni yig'ing — hammasini topsangiz, marvarid sandig'i ochiladi!"));
+      body.append(c.priceButton('Sotib olish', d.sub_price, buySub));
       return;
     }
     if (st.kind === 'trx-hero') {
@@ -692,9 +716,10 @@ export function initTransport(c) {
     const m = me();
     if (m.boat && !boatAreas()) {
       const sea = c.world().port.sea;
-      if (!(m.x >= sea.x - 30 && m.x <= sea.x + sea.w + 30 && m.y >= sea.y - 30 && m.y <= sea.y + sea.h + 30)) m.boat = false; // teleportdan keyin quruqlikda
+      if (!(m.x >= sea.x - 30 && m.x <= sea.x + sea.w + 30 && m.y >= sea.y - 30 && m.y <= sea.y + sea.h + 30)) { m.boat = false; S2.sub = false; } // teleportdan keyin quruqlikda
     }
     updateHeroBtn();
+    frame2(dt);
     if (S.race) {
       const secs = (now() - S.race.t0) / 1000;
       const lap = Math.min(S.race.laps, Math.floor((S.race.next - 1) / S.race.n) + 1);
@@ -716,9 +741,10 @@ export function initTransport(c) {
   }
 
   // Metro: qisqa tunnel animatsiyasi
-  function metroFx(name) {
+  function metroFx(name, title = null, iconText = '🚇') {
     if (!S.metro) return;
-    S.metroTitle.textContent = `🚇 ${name} bekatiga ketyapmiz…`;
+    S.metroTitle.textContent = title || `🚇 ${name} bekatiga ketyapmiz…`;
+    S.metro.querySelector('.tr-metro__train').textContent = iconText;
     S.metro.hidden = false;
     S.metro.classList.remove('is-go');
     void S.metro.offsetWidth;
@@ -735,10 +761,349 @@ export function initTransport(c) {
     tile('trophy', 'Poyga treki', 'Vaqtga, top-10 🏁', () => { const s = T.points[0]; c.setGuide(s.x, s.y, 'Poyga treki'); c.closeSheet(); c.toast("Metroning «Ko'l va poyga treki» bekatidan tez borasiz 🚇"); });
     tile('navigation', "Ko'lda qayiq", 'Bepul, iskaladan ⛵', () => { c.setGuide(T.pier.x, T.pier.y, "Ko'l"); c.closeSheet(); });
     tile('hammer', 'Avtoservis', 'Disk shakli, rang, neon 🔧', () => { c.setGuide(T.service.door.x, T.service.door.y, 'Avtoservis'); c.closeSheet(); });
+    if (T.docks) {
+      tile('navigation', 'Suv osti kemasi', 'Sho\'ng\'ish, suv osti shahri 🟡', () => { const d = T.docks.port; c.setGuide(d.x, d.y, 'Suv osti kemasi'); c.closeSheet(); });
+      tile('sparkles', 'Bulutlar oroli', 'Vertolyotda oltin halqaga ☁️', () => { const g = T.sky_gate; c.setGuide(g.x, g.y, 'Oltin halqa (balandda)'); c.closeSheet(); c.toast("Vertolyot yoki superqahramon bilan bog' tepasidagi oltin halqaga uching ☁️"); });
+    }
     tile('plane', 'Chipta kassasi', 'Aeroportdan boshqa joylarga ✈️', () => { c.setGuide(T.kiosk.x, T.kiosk.y, 'Chipta kassasi'); c.closeSheet(); });
   }
 
-  const flying = () => heroOn() || S.landing;
+  // =====================================================================
+  //  2-to'lqin: suv osti kemasi, suv osti shahri, bulutlar ustidagi orol
+  // =====================================================================
+  const inRect = (r, x, y, pad = 0) => r && x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+  const S2 = { sub: false, depth: 0, dive: 0, itemViews: new Map(), fish: [], gate: null, bubbles: [], tint: null };
 
-  return { flying, build, frame, spot, areas, boatAreas, solids, rig, sheet, sync, hero, speedK, jump, tiles, metroFx };
+  function subModel() {
+    const { mat, box, cyl, mesh, glow } = c;
+    const g = new THREE.Group();
+    const hull = mesh(new THREE.CapsuleGeometry(13, 46, 6, 14), mat('#facc15', { metalness: 0.4, roughness: 0.35 }), 0, 14, 0);
+    hull.rotation.x = Math.PI / 2;
+    const tower = box(12, 14, 20, mat('#eab308', { metalness: 0.4 }), 0, 30, 2);
+    const scope = cyl(1.5, 1.5, 18, mat('#475569'), 0, 44, 8, 6);
+    const glassMat = glow('#67e8f9', 0.6);
+    [-14, 0, 14].forEach((z) => [-1, 1].forEach((s) => {
+      const port = cyl(3.2, 3.2, 1, glassMat, s * 12.6, 16, z, 10);
+      port.rotation.z = Math.PI / 2;
+      g.add(port);
+    }));
+    const prop = new THREE.Group();
+    prop.position.set(0, 14, -38);
+    prop.add(box(1.2, 16, 3, mat('#334155')), box(16, 1.2, 3, mat('#334155')));
+    g.add(hull, tower, scope, prop, box(2, 12, 10, mat('#eab308'), 0, 26, -30), box(2, 12, 10, mat('#eab308'), 0, 14, -30));
+    g.add(box(6, 3, 1, glow('#fef9c3', 1.4), 0, 16, 31));
+    g.userData = { prop };
+    return g;
+  }
+
+  function subDocks() {
+    const T = W();
+    return T && T.docks ? Object.entries(T.docks) : [];
+  }
+  function nearDock(r) {
+    return subDocks().find(([, d]) => near(d, r)) || null;
+  }
+  function subAreas() {
+    const T = W();
+    const m = me();
+    if (!S2.sub || !T || !T.under) return null;
+    if (inRect(T.under, m.x, m.y, 20)) return [T.under];
+    if (inRect(T.water, m.x, m.y, 30)) return [T.water];
+    return null;   // portdagi dengiz — game.js o'zi beradi
+  }
+
+  function boardSub(dock) {
+    const m = me();
+    if (m.car && !c.setCar(null)) return;
+    m.boat = true;
+    m.dance = false;
+    S2.sub = true;
+    S2.dive = 0;
+    m.x = dock.board.x;
+    m.y = dock.board.y;
+    c.sound().door();
+    c.toast('🟡 Suv osti kemasidasiz! Probel (⬆️) — sho\'ng\'ish / suzib chiqish. Bekatda F — tushish', 'success');
+  }
+  function leaveSub(dock) {
+    const m = me();
+    m.boat = false;
+    S2.sub = false;
+    S2.dive = 0;
+    S2.depth = 0;
+    m.x = dock.x;
+    m.y = dock.y;
+    c.toast('Kemadan tushdingiz');
+  }
+  async function voyage(to) {
+    try {
+      const d = await c.api('/api/game/transport/sub/voyage', { method: 'POST', body: { to } });
+      c.bump();
+      const m = me();
+      metroFx(to === 'under' ? '🐠 Suv osti shahri' : '⚓ Port', to === 'under' ? '🫧 Chuqurlikka sho\'ng\'iyapmiz…' : '🫧 Yuzaga suzib chiqyapmiz…', '🟡');
+      m.x = d.x;
+      m.y = d.y;
+      m.boat = true;
+      S2.dive = to === 'under' ? 1 : 0;
+    } catch (e) {
+      err(e);
+    }
+  }
+
+  function openSub() { c.openSheet({ kind: 'trx-sub', v: 0 }); load().then(() => c.renderSheet()); }
+  async function buySub() {
+    const d = await c.api('/api/game/transport/sub/buy', { method: 'POST' });
+    c.bump();
+    applyState(d);
+    c.sound().cash();
+    c.toast('🟡 Suv osti kemasi sizniki! Bekatda F — kemaga tushish', 'success');
+    c.closeSheet();
+  }
+
+  async function pickItem(kind, it) {
+    try {
+      const d = await c.api(`/api/game/transport/${kind}`, { method: 'POST', body: { i: it.i } });
+      c.bump();
+      applyState(d);
+      c.sound().cash();
+      const left = kind === 'shell' ? d.shells.length : d.stars.length;
+      c.toast(d.bonus
+        ? (kind === 'shell' ? `🦪 Hammasi topildi! Marvarid sandig'i: +${c.fmt(d.pay)} so'm` : `🏆 Barcha yulduzlar! Osmon sandig'i: +${c.fmt(d.pay)} so'm`)
+        : `${kind === 'shell' ? '🐚 Chig\'anoq' : '⭐ Yulduz'} +${c.fmt(d.pay)} so'm · qoldi: ${left}`, 'success');
+    } catch (e) {
+      err(e);
+    }
+  }
+  async function skyGo() {
+    try {
+      const d = await c.api('/api/game/transport/sky/go', { method: 'POST' });
+      c.bump();
+      const m = me();
+      metroFx('☁️ Bulutlar oroli', '☁️ Bulutlar orasidan uchyapmiz…', '🚁');
+      m.x = d.x;
+      m.y = d.y;
+      c.toast('☁️ Bulutlar ustidagi orolga xush kelibsiz! Yulduzlarni yig\'ing, kamalak ko\'prikdan o\'ting', 'success');
+    } catch (e) {
+      err(e);
+    }
+  }
+  async function skyBack() {
+    try {
+      const d = await c.api('/api/game/transport/sky/back', { method: 'POST' });
+      c.bump();
+      const m = me();
+      metroFx('🏙️ Shahar', '☁️ Bulutdan pastga sirg\'anyapmiz…', '🪂');
+      m.x = d.x;
+      m.y = d.y;
+      m.h = 0;
+    } catch (e) {
+      err(e);
+    }
+  }
+
+  function spot2(car) {
+    const T = W();
+    const m = me();
+    if (!T || !T.docks) return null;
+    const flyingNow = (car && car.flies) || heroOn();
+    // Oltin halqa (shahar tepasida)
+    if (flyingNow && m.h > 110 && near(T.sky_gate, 280)) return { kind: 'fun', d: 0, text: '☁️ Bulutlar oroliga uchish', act: skyGo };
+    if (!car && !m.boat && near(T.sky_down, 160)) return { kind: 'fun', d: 1, text: '⬇️ Shaharga tushish (bulut sirpanchig\'i)', act: skyBack };
+    // Suv osti kemasi
+    if (S2.sub) {
+      const dk = nearDock(230);
+      if (dk && S2.depth < 0.3) return { kind: 'fun', d: 1, text: 'Kemadan tushish ⚓', act: () => leaveSub(dk[1]) };
+      if (near(T.tunnel, 220)) return { kind: 'fun', d: 0, text: '🐠 Suv osti shahriga suzish (tunnel)', act: () => voyage('under') };
+      if (inRect(T.under, m.x, m.y) && near(T.docks.under.board, 200)) return { kind: 'fun', d: 0, text: '⚓ Portga suzib qaytish', act: () => voyage('port') };
+    } else if (!car && !m.boat) {
+      const dk = nearDock(120);
+      if (dk) {
+        const own = S.data && S.data.sub;
+        return { kind: 'fun', d: 1, text: own ? '🟡 Suv osti kemasiga tushish' : `🟡 Suv osti kemasi — ${c.fmt((S.data && S.data.sub_price) || 120000)} so'm`, act: own ? () => boardSub(dk[1]) : openSub };
+      }
+    }
+    // Chig'anoqlar va yulduzlar
+    const d = S.data;
+    if (d && d.shells && inRect(T.under, m.x, m.y, 20)) {
+      const it = d.shells.find((s) => near(s, S2.sub ? 120 : 90));
+      if (it) return { kind: 'fun', d: 0, text: '🐚 Chig\'anoqni olish', act: () => pickItem('shell', it) };
+    }
+    if (d && d.stars && !car) {
+      const it = d.stars.find((s) => near(s, 90));
+      if (it) return { kind: 'fun', d: 0, text: '⭐ Yulduzni olish', act: () => pickItem('star', it) };
+    }
+    return null;
+  }
+
+  function build2() {
+    const T = W();
+    if (!T || !T.docks) return;
+    const { mat, box, cyl, mesh, flat, placeSign, glow } = c;
+    const scene = c.scene();
+    // Suv osti kemasi bekatlari
+    Object.entries(T.docks).forEach(([id, d]) => {
+      scene.add(box(70, 6, 70, mat('#facc15'), d.x, 3, d.y));
+      scene.add(placeSign('🟡 SUV OSTI KEMASI (F)', 190, 26, '#a16207', d.x, 48, d.y - 40));
+      if (id !== 'under') scene.add(cyl(5, 5, 40, mat('#94a3b8'), d.x + 40, 20, d.y, 8));
+    });
+    // Portdagi tunnel (suzuvchi buy)
+    const tu = T.tunnel;
+    const buoy = new THREE.Group();
+    buoy.add(mesh(new THREE.TorusGeometry(70, 8, 10, 32), glow('#22d3ee', 1.1), 0, 4, 0));
+    buoy.children[0].rotation.x = Math.PI / 2;
+    buoy.add(cyl(10, 14, 30, mat('#ef4444'), 0, 14, 0, 10), placeSign('🐠 SUV OSTI SHAHRIGA', 190, 26, '#0e7490', 0, 52, 0));
+    buoy.position.set(tu.x, 0, tu.y);
+    scene.add(buoy);
+    // Suv osti shahri: cho'kkan kema va marvarid saroyi
+    const wr = T.wreck;
+    const ship = new THREE.Group();
+    const wood = mat('#5b3a1e', { roughness: 1 });
+    ship.add(box(70, 40, 200, wood, 0, 16, 0), box(60, 8, 160, mat('#3f2a14'), 0, 38, -10), cyl(4, 4, 120, wood, 0, 90, 20, 6));
+    const sail = mesh(new THREE.PlaneGeometry(70, 60), mat('#e7e5e4', { side: THREE.DoubleSide, transparent: true, opacity: 0.6 }), 0, 100, 20);
+    ship.add(sail);
+    ship.rotation.z = 0.25;
+    ship.rotation.y = 0.6;
+    ship.position.set(wr.x, 0, wr.y);
+    scene.add(ship, placeSign('⚓ CHO\'KKAN KEMA', 170, 26, '#7c2d12', wr.x, 120, wr.y + 120));
+    const pl = T.palace;
+    const pearlMat = glow('#f5f5f4', 0.9);
+    scene.add(cyl(90, 110, 60, mat('#0f766e'), pl.x, 30, pl.y), mesh(new THREE.SphereGeometry(80, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat('#5eead4', { transparent: true, opacity: 0.55 }), pl.x, 60, pl.y));
+    const pearl = mesh(new THREE.SphereGeometry(20, 18, 14), pearlMat, pl.x, 90, pl.y);
+    scene.add(pearl, placeSign('🦪 MARVARID SAROYI', 180, 26, '#0f766e', pl.x, 165, pl.y + 100));
+    S2.pearl = pearl;
+    [-1, 1].forEach((s) => scene.add(cyl(8, 10, 140, mat('#14b8a6'), pl.x + s * 100, 70, pl.y + 60, 8)));
+    // Baliq to'dalari
+    const U = T.under;
+    for (let i = 0; i < 24; i += 1) {
+      const f = new THREE.Group();
+      const col = ['#f472b6', '#fde047', '#60a5fa', '#fb923c'][i % 4];
+      f.add(box(12, 7, 5, mat(col)), box(1, 7, 6, mat(col), -8, 0, 0));
+      scene.add(f);
+      S2.fish.push({ m: f, cx: U.x + 200 + (i % 4) * 260, cz: U.y + 250 + Math.floor(i / 4) * 140, r: 60 + (i % 3) * 30, a: i, s: 0.6 + (i % 5) * 0.15, y: 30 + (i % 6) * 14 });
+    }
+    // Bulutlar ustidagi orol
+    const sea = flat(3200, 2600, mat('#f8fafc', { roughness: 1 }), 15700, 1850, 0.25);
+    scene.add(sea);
+    const puff = mat('#ffffff', { roughness: 1 });
+    for (let i = 0; i < 70; i += 1) {
+      const x = 14150 + ((i * 397) % 3000);
+      const z = 650 + ((i * 541) % 2400);
+      if (inRect(T.sky1, x, z, 60) || inRect(T.sky2, x, z, 60) || inRect(T.bridge, x, z, 60)) continue;
+      const r = 40 + (i % 5) * 18;
+      scene.add(mesh(new THREE.SphereGeometry(r, 12, 8), puff, x, r * 0.3, z));
+    }
+    const grass = mat('#86efac', { roughness: 1 });
+    [T.sky1, T.sky2].forEach((r) => {
+      scene.add(flat(r.w, r.h, grass, r.x + r.w / 2, r.y + r.h / 2, 0.6));
+      for (let x = r.x; x <= r.x + r.w; x += 90) [r.y, r.y + r.h].forEach((z) => scene.add(mesh(new THREE.SphereGeometry(45, 10, 8), puff, x, 6, z)));
+      for (let z = r.y; z <= r.y + r.h; z += 90) [r.x, r.x + r.w].forEach((x) => scene.add(mesh(new THREE.SphereGeometry(45, 10, 8), puff, x, 6, z)));
+    });
+    // Kamalak ko'prik
+    const B = T.bridge;
+    ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#8b5cf6'].forEach((col, i) => {
+      scene.add(flat(B.w + 40, B.h / 6, glow(col, 0.5), B.x + B.w / 2, B.y + (i + 0.5) * (B.h / 6), 0.9));
+    });
+    scene.add(placeSign('🌈 KAMALAK KO\'PRIK', 180, 26, '#7c3aed', B.x + B.w / 2, 60, B.y - 20));
+    // Osmon qasri va sandiq
+    const ch = T.sky_chest;
+    scene.add(cyl(120, 140, 30, mat('#e0f2fe'), ch.x, 15, ch.y - 60), cyl(26, 30, 150, mat('#f8fafc'), ch.x - 100, 75, ch.y - 120, 12), cyl(26, 30, 150, mat('#f8fafc'), ch.x + 100, 75, ch.y - 120, 12));
+    scene.add(mesh(new THREE.ConeGeometry(34, 60, 12), mat('#60a5fa'), ch.x - 100, 180, ch.y - 120), mesh(new THREE.ConeGeometry(34, 60, 12), mat('#60a5fa'), ch.x + 100, 180, ch.y - 120));
+    S2.chest = box(50, 34, 34, mat('#b45309'), ch.x, 47, ch.y);
+    scene.add(S2.chest, box(52, 8, 36, mat('#facc15', { metalness: 0.6 }), ch.x, 66, ch.y), placeSign('🏰 OSMON QASRI', 160, 26, '#0369a1', ch.x, 230, ch.y - 120));
+    // Pastga tushish buluti va qo'nish joyi
+    const dn = T.sky_down;
+    scene.add(mesh(new THREE.SphereGeometry(60, 14, 10), mat('#bae6fd'), dn.x, 10, dn.y), placeSign('⬇️ SHAHARGA (F)', 140, 24, '#0369a1', dn.x, 70, dn.y));
+    scene.add(placeSign('☁️ BULUTLAR OROLI', 240, 34, '#0284c7', T.sky_land.x + 200, 80, T.sky_land.y + 60));
+    // Shahar tepasidagi oltin halqa
+    const gt = T.sky_gate;
+    const gate = new THREE.Group();
+    const ring = mesh(new THREE.TorusGeometry(110, 10, 12, 40), glow('#facc15', 1.3), 0, 0, 0);
+    gate.add(ring);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      gate.add(mesh(new THREE.SphereGeometry(40, 10, 8), puff, Math.cos(a) * 150, Math.sin(a) * 40 - 20, Math.sin(a) * 60));
+    }
+    gate.add(placeSign('☁️ BULUTLAR OROLIGA (F)', 230, 30, '#ca8a04', 0, 150, 0));
+    gate.position.set(gt.x, gt.h, gt.y);
+    scene.add(gate);
+    S2.gate = gate;
+    // Suv ostida: ko'k parda
+    const tint = c.el('div', 'tr-deep');
+    tint.hidden = true;
+    document.body.append(tint);
+    S2.tint = tint;
+  }
+
+  // Yig'iladigan narsalar (chig'anoq / yulduz) ko'rinishlari
+  function syncItems() {
+    const d = S.data;
+    if (!d || !c.scene()) return;
+    const want = new Map();
+    (d.shells || []).forEach((s) => want.set(`sh${s.i}`, { ...s, kind: 'shell' }));
+    (d.stars || []).forEach((s) => want.set(`st${s.i}`, { ...s, kind: 'star' }));
+    S2.itemViews.forEach((v, k) => {
+      if (!want.has(k)) {
+        c.scene().remove(v);
+        S2.itemViews.delete(k);
+      }
+    });
+    want.forEach((it, k) => {
+      if (S2.itemViews.has(k)) return;
+      const v = it.kind === 'shell'
+        ? c.mesh(new THREE.ConeGeometry(9, 16, 8), c.glow('#fda4af', 0.8), it.x, 10, it.y)
+        : c.mesh(new THREE.OctahedronGeometry(14), c.glow('#facc15', 1.2), it.x, 30, it.y);
+      c.scene().add(v);
+      S2.itemViews.set(k, v);
+    });
+  }
+
+  function frame2(dt) {
+    const T = W();
+    if (!T || !T.docks) return;
+    const t = now() / 1000;
+    const m = me();
+    if (S2.sub && !m.boat) S2.sub = false;
+    S2.depth += (S2.dive - S2.depth) * Math.min(1, dt * 1.5);
+    if (!S2.sub) S2.depth = 0;
+    const deep = S2.sub && (S2.depth > 0.4 || inRect(T.under, m.x, m.y));
+    if (S2.tint) S2.tint.hidden = !deep;
+    S2.fish.forEach((f, i) => {
+      f.a += dt * f.s;
+      f.m.position.set(f.cx + Math.cos(f.a) * f.r, f.y + Math.sin(t * 2 + i) * 4, f.cz + Math.sin(f.a) * f.r);
+      f.m.rotation.y = -f.a;
+    });
+    if (S2.pearl) S2.pearl.position.y = 90 + Math.sin(t * 1.5) * 6;
+    if (S2.gate) S2.gate.rotation.y += dt * 0.3;
+    // Oltin halqadan uchib o'tish — o'zi bulutlar oroliga olib chiqadi
+    const flyNow = (m.car && c.cars()[m.car]?.flies) || heroOn();
+    if (flyNow && m.h > 110 && near(T.sky_gate, 150) && !S2.gateBusy && now() > (S2.gateAt || 0)) {
+      S2.gateBusy = true;
+      S2.gateAt = now() + 8000;
+      skyGo().finally(() => { S2.gateBusy = false; });
+    }
+    S2.itemViews.forEach((v) => { v.rotation.y += dt * 2; });
+    if (S2.chest) S2.chest.visible = !(S.data && S.data.sky_prize);
+  }
+
+  function rig2(r, p) {
+    const depth = r.isMe ? (S2.sub ? S2.depth : null) : (p.boat && p.ex && typeof p.ex.sub === 'number' ? p.ex.sub : null);
+    if (depth !== null && p.boat) {
+      if (!r.trSub) {
+        r.trSub = subModel();
+        r.holder.add(r.trSub);
+      }
+      r.trSub.visible = true;
+      if (r.boatView) r.boatView.visible = false;
+      r.human.visible = false;
+      r.root.position.y = -depth * 30 + Math.sin(now() / 500) * 1.2;
+      r.trSub.userData.prop.rotation.z += 0.3;
+      r.label.position.y = 70;
+    } else if (r.trSub) {
+      r.trSub.visible = false;
+    }
+  }
+
+  const flying = () => heroOn() || S.landing;
+  const subDepth = () => (S2.sub ? Math.round(S2.depth * 100) / 100 : null);
+
+  return { flying, subDepth, build, frame, spot, areas, boatAreas, solids, rig, sheet, sync, hero, speedK, jump, tiles, metroFx };
 }

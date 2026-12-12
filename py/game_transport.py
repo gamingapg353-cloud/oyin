@@ -6,9 +6,10 @@ Pul faqat serverda hisoblanadi: brauzer faqat "nima qilmoqchiman" deb so'raydi.
 """
 import json
 import math
+import random
 import time
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
 
 import game
 import game_plus as gp
@@ -190,6 +191,8 @@ def _pb(db, key: str):
 def _state_json(db, key: str) -> dict:
     st = _state(db, key)
     _publish(key, st)
+    if st.get("sub"):
+        _sub_owners.add(key)
     now = time.time()
     until = _hero_until(key)
     run = _runs.get(key)
@@ -201,6 +204,7 @@ def _state_json(db, key: str) -> dict:
         "tickets": [{"id": t["id"], "name": t["name"], "price": t["price"]} for t in TICKETS],
         "pb": _pb(db, key), "top": _records_top(db),
         "race": {"next": run["i"], "t": round(now - run["t"], 2)} if run else None,
+        **_wave2_json(st),
     }
 
 
@@ -342,6 +346,7 @@ def api_tr_land():
     if time.time() < f["at"] - 0.5:
         return _err("Hali uchyapmiz…")
     _flights.pop(key, None)
+    _sub_owners.discard(key)
     to = TICKETS_BY_ID[f["dest"]]["to"]
     _teleport(key, to["x"], to["y"])
     return jsonify(ok=True, x=to["x"], y=to["y"], name=TICKETS_BY_ID[f["dest"]]["name"])
@@ -467,10 +472,209 @@ def _forget(db, key: str) -> None:
     _flights.pop(key, None)
 
 
-game.SYNC_HOOKS.extend([_race_hook, _hero_hook])
+# =========================================================================== #
+#  2-to'lqin: kichik vertolyot, suv osti kemasi, suv osti shahri (kengaytma), bulutlar ustidagi orol
+# =========================================================================== #
+game.add_custom_car({"id": "heli_mini", "name": "Kichik vertolyot 🚁", "price": 350000, "speed": 1.9, "fare": 1.5,
+                     "color": "#f59e0b", "style": "heli", "flies": True})
+game.CARS.sort(key=lambda c: c["price"])
+
+SUB_PRICE = 120000
+UNDER = w2.UNDER
+game.BOAT_WATERS.append(UNDER)     # suv osti shahrida — faqat suv osti kemasi bilan suziladi
+SUB_DOCKS = {
+    "port": {"x": 6950, "y": 3950, "board": {"x": 7100, "y": 3950}},
+    "lake": {"x": 1000, "y": 4590, "board": {"x": 1000, "y": 4730}},
+    "under": {"x": UNDER["x"] + 180, "y": UNDER["y"] + UNDER["h"] - 40, "board": {"x": UNDER["x"] + 260, "y": UNDER["y"] + UNDER["h"] - 120}},
+}
+SUB_TUNNEL = {"x": 7650, "y": 3250}                 # portdagi dengizda: suv osti shahriga yo'l (sho'ng'ib)
+UNDER_WRECK = {"x": UNDER["x"] + 170, "y": UNDER["y"] + 170}    # cho'kkan kema (shimoli-g'arb burchagi)
+UNDER_PALACE = {"x": UNDER["x"] + UNDER["w"] - 170, "y": UNDER["y"] + 170}   # marvarid saroyi
+SHELLS_PER_DAY = 6
+SHELL_PAY = 500
+PEARL_PRIZE = 6000
+_sub_owners: set = set()
+
+# Bulutlar ustidagi orol (x 14000–17000)
+SKY1 = {"x": 14600, "y": 1400, "w": 1000, "h": 900}
+SKY_BRIDGE = {"x": 15560, "y": 1790, "w": 580, "h": 140}      # kamalak ko'prik
+SKY2 = {"x": 16100, "y": 1500, "w": 700, "h": 700}
+SKY_LAND = {"x": 14800, "y": 2150}
+SKY_DOWN = {"x": 14700, "y": 1500}                              # pastga tushish buluti
+SKY_CHEST = {"x": 16450, "y": 1650}
+SKY_GATE = {"x": 2370, "y": 1500, "h": 170}                      # shahar ustidagi oltin halqa (bog' tepasida)
+SKY_RETURN = {"x": 2370, "y": 1300}
+STARS_PER_DAY = 8
+STAR_PAY = 400
+SKY_PRIZE = 8000
+game.EXTRA_AREAS.extend([SKY1, SKY_BRIDGE, SKY2])
+
+
+def _day_spots(kind: str, rects: list, n: int, avoid=None) -> list:
+    rnd = random.Random(f"{kind}|{_today()}")
+    out = []
+    while len(out) < n:
+        r = rects[len(out) % len(rects)]
+        x = r["x"] + 80 + rnd.random() * (r["w"] - 160)
+        y = r["y"] + 80 + rnd.random() * (r["h"] - 160)
+        if avoid and math.hypot(x - avoid["x"], y - avoid["y"]) < avoid["r"]:
+            continue
+        out.append({"i": len(out), "x": round(x), "y": round(y)})
+    return out
+
+
+def _got(st: dict, kind: str) -> list:
+    g = st.get(kind)
+    return g["got"] if isinstance(g, dict) and g.get("d") == _today() else []
+
+
+def _wave2_json(st: dict) -> dict:
+    shells_got, stars_got = _got(st, "shells"), _got(st, "stars")
+    return {
+        "sub": bool(st.get("sub")), "sub_price": SUB_PRICE,
+        "shells": [p for p in _day_spots("shell", [UNDER], SHELLS_PER_DAY) if p["i"] not in shells_got],
+        "shells_total": SHELLS_PER_DAY, "pearl": bool((st.get("shells") or {}).get("prize")) if (st.get("shells") or {}).get("d") == _today() else False,
+        "stars": [p for p in _day_spots("star", [SKY1, SKY2], STARS_PER_DAY, {**SKY_LAND, "r": 120}) if p["i"] not in stars_got],
+        "stars_total": STARS_PER_DAY, "sky_prize": bool((st.get("stars") or {}).get("prize")) if (st.get("stars") or {}).get("d") == _today() else False,
+    }
+
+
+def _flying(key: str, p) -> bool:
+    info = game.CARS_BY_ID.get(p.get("car") or "")
+    return bool(info and info.get("flies")) or _hero_fly(key)
+
+
+@bp.post("/api/game/transport/sub/buy")
+@login_required
+def api_tr_sub_buy():
+    key = _me()
+    db = get_db()
+    st = _state(db, key)
+    if st.get("sub"):
+        return _err("Suv osti kemasi sizda bor")
+    if not any(_near(key, d, 220) for d in SUB_DOCKS.values()):
+        return _err("Suv osti kemasi bekatiga boring (port, ko'l yoki suv osti shahri)")
+    err = _pay(db, key, SUB_PRICE, "Suv osti kemasi")
+    if err:
+        return err
+    st["sub"] = True
+    _save(db, key, st)
+    _sub_owners.add(key)
+    return jsonify({**_state_json(db, key), "economy": _econ(db, key)})
+
+
+@bp.post("/api/game/transport/sub/voyage")
+@login_required
+def api_tr_sub_voyage():
+    """Suv osti kemasida: portdagi tunneldan suv osti shahriga va qaytib."""
+    key = _me()
+    db = get_db()
+    if not _state(db, key).get("sub"):
+        return _err("Avval suv osti kemasini oling")
+    p = _live(key)
+    if not p or not p.get("boat"):
+        return _err("Suv osti kemasida bo'ling")
+    to = _json().get("to")
+    if to == "under":
+        if math.hypot(p["x"] - SUB_TUNNEL["x"], p["y"] - SUB_TUNNEL["y"]) > 220:
+            return _err("Portdagi suv osti tunneliga suzing")
+        dest = SUB_DOCKS["under"]["board"]
+    elif to == "port":
+        if not w2._in(p, UNDER, 20):
+            return _err("Siz suv osti shahrida emassiz")
+        dest = {"x": SUB_TUNNEL["x"], "y": SUB_TUNNEL["y"] + 150}
+    else:
+        return _err("?")
+    w2._teleport(key, dest["x"], dest["y"])
+    with game._lock:   # qayiq (kema) holati saqlansin
+        if game._live.get(key):
+            game._live[key]["boat"] = True
+    return jsonify(ok=True, x=dest["x"], y=dest["y"])
+
+
+def _pick(kind: str, spots_fn, total: int, pay: int, prize: int, need_near: float):
+    key = _me()
+    db = get_db()
+    i = _json().get("i")
+    st = _state(db, key)
+    spots = {p["i"]: p for p in spots_fn()}
+    if not isinstance(i, int) or i not in spots:
+        return _err("Bunday narsa yo'q")
+    if not _near(key, spots[i], need_near):
+        return _err("Yaqinroq boring")
+    g = st.get(kind) if isinstance(st.get(kind), dict) and st[kind].get("d") == _today() else {"d": _today(), "got": []}
+    if i in g["got"]:
+        return _err("Buni allaqachon oldingiz")
+    g["got"].append(i)
+    total_pay = pay
+    bonus = False
+    if len(g["got"]) >= total and not g.get("prize"):
+        g["prize"] = True
+        total_pay += prize
+        bonus = True
+    st[kind] = g
+    _save(db, key, st)
+    gs.add_money(db, key, total_pay)
+    return jsonify({**_state_json(db, key), "economy": _econ(db, key), "pay": total_pay, "bonus": bonus})
+
+
+@bp.post("/api/game/transport/shell")
+@login_required
+def api_tr_shell():
+    return _pick("shells", lambda: _day_spots("shell", [UNDER], SHELLS_PER_DAY), SHELLS_PER_DAY, SHELL_PAY, PEARL_PRIZE, 140)
+
+
+@bp.post("/api/game/transport/star")
+@login_required
+def api_tr_star():
+    return _pick("stars", lambda: _day_spots("star", [SKY1, SKY2], STARS_PER_DAY, {**SKY_LAND, "r": 120}), STARS_PER_DAY, STAR_PAY, SKY_PRIZE, 120)
+
+
+@bp.post("/api/game/transport/sky/go")
+@login_required
+def api_tr_sky_go():
+    key = _me()
+    p = _live(key)
+    if not p or not _flying(key, p):
+        return _err("Bulutlar oroliga faqat uchib boriladi (vertolyot yoki superqahramon)")
+    if p.get("h", 0) < 110 or math.hypot(p["x"] - SKY_GATE["x"], p["y"] - SKY_GATE["y"]) > 280:
+        return _err("Bog' tepasidagi oltin halqaga uching (balandda)")
+    w2._teleport(key, SKY_LAND["x"], SKY_LAND["y"])
+    with game._lock:
+        if game._live.get(key):
+            game._live[key]["car"] = p.get("car")
+    return jsonify(ok=True, x=SKY_LAND["x"], y=SKY_LAND["y"])
+
+
+@bp.post("/api/game/transport/sky/back")
+@login_required
+def api_tr_sky_back():
+    key = _me()
+    if not _near(key, SKY_DOWN, 220):
+        return _err("Pastga tushish bulutiga boring")
+    w2._teleport(key, SKY_RETURN["x"], SKY_RETURN["y"])
+    return jsonify(ok=True, x=SKY_RETURN["x"], y=SKY_RETURN["y"])
+
+
+def _sub_hook(db, key: str, row, now: float, response: dict) -> None:
+    """Suv osti kemasi: chuqurlik boshqalarga ko'rinadi (faqat kemasi bor va suvda bo'lsa)."""
+    ex = game.PLAYER_EXTRA.get(key)
+    p = game._live.get(key)
+    data = request.get_json(silent=True) or {}
+    depth = data.get("tr_sub")
+    if key in _sub_owners and p and p.get("boat") and isinstance(depth, (int, float)) and not isinstance(depth, bool):
+        game.PLAYER_EXTRA.setdefault(key, {})["sub"] = round(min(max(float(depth), 0.0), 1.0), 2)
+    elif ex:
+        ex.pop("sub", None)
+
+
+game.SYNC_HOOKS.extend([_race_hook, _hero_hook, _sub_hook])
 game.FORGET_HOOKS.append(_forget)
 game.WORLD_DATA["tr"] = {
     "lake": LAKE, "water": LAKE_WATER, "pier": LAKE_PIER, "track": RTRACK, "loop": LOOP, "points": CHECKPOINTS,
     "laps": LAPS, "service": SERVICE, "kiosk": KIOSK, "station": STATION, "motos": MOTO_IDS,
     "hero_seconds": HERO_FLY_SECONDS,
+    "docks": SUB_DOCKS, "tunnel": SUB_TUNNEL, "under": UNDER, "wreck": UNDER_WRECK, "palace": UNDER_PALACE,
+    "sky1": SKY1, "sky2": SKY2, "bridge": SKY_BRIDGE, "sky_land": SKY_LAND, "sky_down": SKY_DOWN, "sky_chest": SKY_CHEST,
+    "sky_gate": SKY_GATE,
 }

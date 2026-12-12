@@ -7210,6 +7210,18 @@ button.hud-online:hover {
   }
 }
 
+.tr-deep {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(14, 116, 144, 0.18), rgba(8, 47, 73, 0.55));
+}
+
+.tr-deep[hidden] {
+  display: none;
+}
+
 .uy-tabs .chip.is-on,
 .uy-lessons .chip.is-on,
 .uy-palette .chip.is-on,

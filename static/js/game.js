@@ -14983,7 +14983,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
             x: Math.round(me.x), y: Math.round(me.y), h: Math.round(me.h), dir: me.dir, car: me.car,
             chat_since: chatSince, voice_since: voiceSince, pose: me.sit ? 'sit' : (me.dance && !me.car ? 'dance' : null),
             para: Boolean(me.para), dirt: dirtOf(me.car), pm_since: pmSince, boat: Boolean(me.boat), web: zip ? me.web : null,
-            drift: Boolean(me.car) && drifting(),
+            drift: Boolean(me.car) && drifting(), tr_sub: tr.subDepth(),
           },
         });
         applySync(data, version === localVersion);

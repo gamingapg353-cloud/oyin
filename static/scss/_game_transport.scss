@@ -156,3 +156,13 @@
   .tr-race { top: 60px; }
   .tr-fly__plane, .tr-metro__train { font-size: 64px; }
 }
+
+// Suv osti kemasida sho'ng'iganda: ko'k parda
+.tr-deep {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(14, 116, 144, .18), rgba(8, 47, 73, .55));
+  &[hidden] { display: none; }
+}
