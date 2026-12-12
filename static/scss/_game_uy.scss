@@ -1,0 +1,239 @@
+// O'yin — uy va hovli (bog', qurilish, pet uyi, ijara) va Kod maktabi (static/js/game_uy.js)
+
+.uy-tabs,
+.uy-lessons,
+.uy-palette,
+.uy-garden .chips {
+  .chip.is-on {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    color: var(--text);
+  }
+
+  .chip:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.uy-tabs {
+  margin-bottom: 4px;
+}
+
+.uy-garden {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.uy-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+
+  &.is-empty {
+    border-style: dashed;
+  }
+
+  .chips {
+    gap: 5px;
+  }
+
+  .chip {
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+}
+
+.uy-slot__emoji {
+  font-size: 30px;
+  line-height: 1;
+}
+
+.uy-slot__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.uy-color {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--c);
+  cursor: pointer;
+
+  &.is-on {
+    border-color: var(--text);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+    transform: scale(1.08);
+  }
+}
+
+.uy-gate {
+  color: var(--muted);
+}
+
+.uy-build {
+  display: grid;
+  grid-template-columns: repeat(var(--w), 1fr);
+  gap: 4px;
+  max-width: 460px;
+  padding: 8px;
+  border-radius: $radius-sm;
+  background: #65a30d;
+}
+
+.uy-cell {
+  aspect-ratio: 1;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 6px;
+  background: var(--c, rgba(255, 255, 255, 0.18));
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 800;
+  text-shadow: 0 0 3px #fff;
+  cursor: pointer;
+
+  &:hover {
+    outline: 2px solid #fff;
+  }
+}
+
+.uy-rentform {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.uy-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+// ---- Kod maktabi ----
+.uy-lessons .chip {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.uy-task {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid #6366f1;
+  border-radius: $radius-sm;
+  background: var(--surface-2);
+
+  p {
+    margin: 0;
+  }
+}
+
+.uy-hint {
+  summary {
+    cursor: pointer;
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  pre {
+    margin: 6px 0 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--field);
+    white-space: pre-wrap;
+    font-size: 13px;
+  }
+}
+
+.uy-editors {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.uy-code {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.uy-code__lang {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+
+  &--html {
+    color: #f97316;
+  }
+
+  &--css {
+    color: #3b82f6;
+  }
+
+  &--js {
+    color: #eab308;
+  }
+}
+
+.uy-code__area {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--text);
+  font: 13px/1.45 ui-monospace, "Cascadia Code", Consolas, monospace;
+  tab-size: 2;
+  resize: vertical;
+
+  &:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+}
+
+.uy-out {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 14px;
+
+  &.is-ok {
+    background: rgba(34, 197, 94, 0.15);
+    color: #16a34a;
+    font-weight: 700;
+  }
+
+  &.is-bad {
+    background: rgba(239, 68, 68, 0.13);
+    color: #ef4444;
+    font-weight: 600;
+  }
+}
+
+.uy-preview {
+  width: 100%;
+  height: 190px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+@media (min-width: 900px) {
+  .uy-editors {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}
