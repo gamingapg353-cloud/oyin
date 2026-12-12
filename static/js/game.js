@@ -7937,7 +7937,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
   }
   function renderElectionSheet(body, st) {
     const d = st.data;
-    setHead('vote', 'Mahalla raisi saylovi', d ? `${d.month} · ovoz berishga ${d.days_left} kun qoldi` : 'Yuklanmoqda…');
+    setHead('vote', 'Hokim saylovi (har hafta)', d ? `${d.month} · ovoz berishga ${d.days_left ? `${d.days_left} kun` : `${d.hours_left} soat`} qoldi` : 'Yuklanmoqda…');
     if (!d) return;
     const post = async (url, b) => {
       try {
@@ -7949,8 +7949,8 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
         if (!handleAuthError(err)) toast(err.message, 'warn');
       }
     };
-    body.append(el('p', 'sheet-note', d.mayor ? `👑 Hozirgi rais: ${d.mayor.name} (o'tgan oy g'olibi)` : "Hozircha rais yo'q — shu oy saylovida g'olib bo'lgan keyingi oy rais bo'ladi."),
-      el('p', 'sheet-note', `Rais imtiyozi: ismi yonida 👑 toj va har kuni ${formatNumber(d.salary)} so'm maosh.`));
+    body.append(el('p', 'sheet-note', d.mayor ? `👑 Hozirgi hokim: ${d.mayor.name} (o'tgan hafta g'olibi)` : "Hozircha hokim yo'q — shu hafta saylovida g'olib bo'lgan keyingi hafta hokim bo'ladi."),
+      el('p', 'sheet-note', `Hokim imtiyozi: ismi yonida 👑 toj, shahar byudjetini boshqaradi va har kuni ${formatNumber(d.salary)} so'mgacha maosh (byudjetdan). Nomzodlik to'lovi byudjetga tushadi. Bir kishi — bir ovoz, o'zingizga emas.`));
     if (d.can_salary) {
       body.append(actionBtn('coins', `Kunlik maoshni olish (+${formatNumber(d.salary)})`, async () => {
         try {
@@ -7958,7 +7958,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
           localVersion += 1;
           setEconomy(r.economy);
           sound.cash();
-          toast(`Rais maoshi: +${formatNumber(r.paid)} so'm 👑`, 'success');
+          toast(`Hokim maoshi: +${formatNumber(r.paid)} so'm 👑`, 'success');
           loadInto(st, '/api/game/election', (x) => { st.data = x; });
         } catch (err) { toast(err.message, 'warn'); }
       }, 'btn btn--primary btn--block'));
@@ -13896,7 +13896,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     tile('users', "Hayvonot bog'i", "Sher, fil, jirafa…", () => { setGuide(1980, -60, "Hayvonot bog'i"); closeSheet(); toast("Hayvonot bog'i — shimoldagi o'rmonda (1940-ko'cha oxiri)"); });
     tile('navigation', 'Port va qayiq', 'Dengizda suzish', () => { setGuide(world.port.pier.x, world.port.pier.y, 'Port'); closeSheet(); toast("Port — janubi-sharqda (3420-ko'cha oxiri)"); });
     tile('megaphone', 'Konsert sahnasi', "Qo'shiq ayting — qarsak = pul", () => { const sp = world.places.stage.spot; setGuide(sp.x, sp.y, 'Sahna'); closeSheet(); });
-    tile('vote', 'Mahalla raisi saylovi', "Ovoz bering yoki nomzod bo'ling 👑", openElection);
+    tile('vote', 'Hokim saylovi', "Har hafta: ovoz bering yoki nomzod bo'ling 👑", openElection);
     tile('car', 'Haydovchilik testi', "Tez mashinalar uchun guvohnoma 🪪", openLicense);
     tile('home', 'Ferma', "Ekin eking, hosil yig'ib soting 🌾", () => openFarm(null));
     tile('coffee', 'Oshxona', "Kafengizda taom tayyorlang 🍳", openKitchen);
@@ -14954,7 +14954,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
     if (data.decree && (!plus.decree || plus.decree.at !== data.decree.at)) { plus.decree = data.decree; showDecree(data.decree); }
     setFlag(data.flag || null);
     setComet(data.comet || null);
-    shahar.sync(data.shahar);
+    shahar.sync(data.shahar, data);
     townSync(data, fresh);
     weddings = data.weddings || [];
     onPm(data.pm);
@@ -15137,7 +15137,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons } from 'game-uy'; // uy, hovli,
         THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, makeLabel, makeHuman, dispose: disposeTree,
         world: () => world, me: () => me, weather: () => weather, lampMat: () => lampMat,
         el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, sm, twPost, twRe, twLoad, twNear, openTw,
-        closeSheet, setGuide, startJob, openBank, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
+        closeSheet, setGuide, startJob, openBank, openElection, weatherAt, WEATHER, WEATHER_MS, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
         TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
       });
       tr.build();

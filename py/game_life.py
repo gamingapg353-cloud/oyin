@@ -26,19 +26,20 @@ def _money(n: int) -> str:
 
 
 # --------------------------------------------------------------------------- #
-#  16. Mahalla raisi saylovi (har oy). G'olib keyingi oy rais: toj va kunlik maosh
+#  16. Hokim saylovi (har hafta). G'olib keyingi hafta hokim: toj, shahar byudjeti va kunlik maosh (byudjetdan).
+#  Nomi "month" bo'lib qolgan ustun/funksiyalar endi hafta raqamini saqlaydi (masalan "2026-W50").
 # --------------------------------------------------------------------------- #
 RUN_FEE = 20000
 MAYOR_SALARY = 25000
 
 
 def month_id(dt: datetime | None = None) -> str:
-    return (dt or datetime.now(gf.TASHKENT)).strftime("%Y-%m")
+    """Saylov davri — hafta (ISO): "2026-W50"."""
+    return gf.week_id(dt or datetime.now(gf.TASHKENT))
 
 
 def _prev_month() -> str:
-    first = datetime.now(gf.TASHKENT).replace(day=1)
-    return month_id(first - timedelta(days=1))
+    return month_id(datetime.now(gf.TASHKENT) - timedelta(days=7))
 
 
 def _tally(db, month: str) -> list:
@@ -71,11 +72,11 @@ def api_election():
     vote = db.execute("SELECT cand FROM game_votes WHERE month = ? AND voter = ?", (month, key)).fetchone()
     mk = mayor_key(db)
     now = datetime.now(gf.TASHKENT)
-    nxt = (now.replace(day=1) + timedelta(days=32)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    nxt = (now + timedelta(days=7 - now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
     today = now.strftime("%Y-%m-%d")
     paid = db.execute("SELECT 1 FROM game_mayor_pay WHERE day = ?", (today,)).fetchone()
     return jsonify(
-        month=month, days_left=max(0, (nxt - now).days),
+        month=month, days_left=max(0, (nxt - now).days), hours_left=max(0, int((nxt - now).total_seconds() // 3600)),
         mayor={"key": mk, "name": people.get(mk, {}).get("name", "?"), "avatar": people.get(mk, {}).get("avatar")} if mk else None,
         am_mayor=mk == key, can_salary=mk == key and not paid,
         candidates=[{"key": r["player_key"], "name": people.get(r["player_key"], {}).get("name", "?"),
@@ -116,7 +117,7 @@ def api_election_run():
         return err
     with game._lock:
         game._chat.append({"id": next(game._msg_ids), "key": "owner", "name": "🗳️ Saylov", "avatar": None, "t": time.time(),
-                           "text": f"{user['name']} mahalla raisligiga nomzod bo'ldi! Telefon → Saylov orqali ovoz bering"})
+                           "text": f"{user['name']} hokimlikka nomzod bo'ldi! Menyu → Shahar → Saylov orqali ovoz bering"})
     return api_election()
 
 
@@ -135,7 +136,7 @@ def api_election_vote():
     cur = db.execute("INSERT OR IGNORE INTO game_votes (month, voter, cand) VALUES (?, ?, ?)", (month, key, cand))
     db.commit()
     if not cur.rowcount:
-        return jsonify(error="Bu oy ovoz berib bo'lgansiz"), 400
+        return jsonify(error="Bu hafta ovoz berib bo'lgansiz"), 400
     return api_election()
 
 
@@ -145,14 +146,20 @@ def api_election_salary():
     key = _me()
     db = get_db()
     if mayor_key(db) != key:
-        return jsonify(error="Maoshni faqat mahalla raisi oladi"), 403
+        return jsonify(error="Maoshni faqat hokim oladi"), 403
     today = datetime.now(gf.TASHKENT).strftime("%Y-%m-%d")
     cur = db.execute("INSERT OR IGNORE INTO game_mayor_pay (day, player_key) VALUES (?, ?)", (today, key))
     db.commit()
     if not cur.rowcount:
         return jsonify(error="Bugungi maosh olingan — ertaga keling"), 400
-    gs.add_money(db, key, MAYOR_SALARY)
-    return jsonify(ok=True, paid=MAYOR_SALARY, economy=gf._econ(db, key))
+    import game_shahar  # maosh shahar byudjetidan (yetmasa — borini)
+    paid = min(MAYOR_SALARY, game_shahar.budget(db)["balance"])
+    if paid <= 0 or not game_shahar.budget_spend(db, paid, key, "Hokim maoshi"):
+        db.execute("DELETE FROM game_mayor_pay WHERE day = ? AND player_key = ?", (today, key))
+        db.commit()
+        return jsonify(error="Shahar byudjetida pul yo'q — avval soliq va hadyalar yig'ilsin"), 400
+    gs.add_money(db, key, paid)
+    return jsonify(ok=True, paid=paid, economy=gf._econ(db, key))
 
 
 # --------------------------------------------------------------------------- #
