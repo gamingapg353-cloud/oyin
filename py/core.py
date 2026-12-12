@@ -439,6 +439,8 @@ def init_db() -> None:
         db.executescript(game_biz.SCHEMA)
         import game_world2
         db.executescript(game_world2.SCHEMA)
+        import game_sarguzasht  # xazina, meteor, kon, qasr
+        game_sarguzasht.upgrade(db)
         # Eski bazada yangi ustunlar bo'lmasa — qo'shamiz
         columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
         if "score" not in columns:

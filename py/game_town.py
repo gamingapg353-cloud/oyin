@@ -18,6 +18,7 @@ from flask import Blueprint, jsonify, request
 import game
 import game_city as gc
 import game_fun as gf
+import game_shashka as sk
 import game_social as gs
 import quiz
 from core import RATING_SQL, current_user, get_db, get_setting, login_required, set_setting
@@ -616,7 +617,8 @@ def api_me2():
 #  MINI-O'YINLAR: stol o'yinlari (shaxmat, domino, bilim jangi, kurash)
 # =========================================================================== #
 TABLE_GAMES = {"chess": {"name": "Shaxmat", "prize": 5000}, "domino": {"name": "Domino", "prize": 3000},
-               "duel": {"name": "Bilim jangi", "prize": 3000}, "kurash": {"name": "Kurash", "prize": 2000}}
+               "duel": {"name": "Bilim jangi", "prize": 3000}, "kurash": {"name": "Kurash", "prize": 2000},
+               "shashka": {"name": "Shashka", "prize": 4000}}
 TABLE_WINS_PER_DAY = 5
 _tables: dict[int, dict] = {}
 _tby: dict[str, int] = {}
@@ -719,6 +721,10 @@ def _new_table(game_id: str, a: str, b: str, names: dict) -> dict:
     if game_id == "chess":
         t["board"] = ch_init()
         t["colors"] = {a: "w", b: "b"}
+    elif game_id == "shashka":
+        t["board"] = sk.init()
+        t["colors"] = {a: "w", b: "b"}
+        t["chain"] = None
     elif game_id == "domino":
         tiles = [[x, y] for x in range(7) for y in range(x, 7)]
         random.shuffle(tiles)
@@ -799,6 +805,10 @@ def _table_json(t: dict, key: str, now: float) -> dict:
         color = t["colors"][key]
         out.update(board=t["board"], color=color, check=ch_in_check(t["board"], color),
                    moves=ch_legal(t["board"], color) if t["turn"] == key and not t["winner"] and not t["draw"] else [])
+    elif g == "shashka":
+        mine = t["turn"] == key and not t["winner"] and not t["draw"]
+        out.update(board=t["board"], color=t["colors"][key], chain=t["chain"],
+                   moves=[list(m) for m in sk.legal(t["board"], t["colors"][key], t["chain"])] if mine else [])
     elif g == "domino":
         hand = t["hands"][key]
         out.update(hand=hand, chain=t["chain"], bone=len(t["bone"]), other_count=len(t["hands"][other]),
@@ -895,7 +905,7 @@ def api_table_move():
             return jsonify(table=_table_json(t, key, now))
         other = t["b"] if key == t["a"] else t["a"]
         g = t["game"]
-        if g in ("chess", "domino") and t["turn"] != key:
+        if g in ("chess", "domino", "shashka") and t["turn"] != key:
             return _err("Hozir raqibingiz navbati")
         if g == "chess":
             m = data.get("move")
@@ -911,6 +921,16 @@ def api_table_move():
                 else:
                     _finish(t, None, draw=True)   # pat
             t["turn"] = other
+        elif g == "shashka":
+            m = data.get("move")
+            res = sk.play(t["board"], t["colors"][key], tuple(m), t["chain"]) if isinstance(m, list) and len(m) == 2 else None
+            if not res:
+                return _err("Bunday yurish mumkin emas (urish majburiy)")
+            t["board"], t["chain"] = res
+            if t["chain"] is None:
+                t["turn"] = other
+                if sk.lost(t["board"], t["colors"][other]):
+                    _finish(t, key)
         elif g == "domino":
             hand = t["hands"][key]
             legal = dm_legal(t, hand)
