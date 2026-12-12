@@ -43,7 +43,12 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
   const north = { gondola: null, ride: null, tree: null, ornN: -1, gifts: new Map(), wall: null, wallAt: 0, nyAt: 0, ny: null, b3: null, ice: null, parties: [], partyViews: new Map(), facLoaded: false }; // qishki park
   const JUMP_SPEED = 330;
   const GRAVITY = 980;
-  let selectedCar = null;
+  // E bosilganda chiqadigan mashina («Yar» yoki «Haydash» bilan tanlanadi, brauzerda eslab qolinadi)
+  let selectedCar = (() => { try { return localStorage.getItem('eCar') || null; } catch { return null; } })();
+  function pickECar(id) {
+    selectedCar = id;
+    try { localStorage.setItem('eCar', id); } catch { /* xotira yopiq */ }
+  }
   let taxiOn = false;            // "Yandex" bosilganda yoqiladi: yo'lovchilar faqat shunda ko'rinadi
   let sheetState = null;         // {kind: 'plot', id} | {kind: 'quiz', ...} | {kind: 'shop'} | {kind: 'mine'}
 
@@ -3826,11 +3831,24 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
         btn.disabled = driving;
         btn.addEventListener('click', () => {
           if (!setCar(car.id)) return;
-          selectedCar = car.id;
+          pickECar(car.id);
           closeSheet();
           toast(`${car.name}dasiz. Tushish uchun — E`);
         });
-        row.append(btn);
+        // «Yar»: E bosilganda shu mashina chiqadi
+        const isE = bestCar() === car.id;
+        const yar = el('button', isE ? 'btn btn--primary car-row__yar is-on' : 'btn btn--ghost car-row__yar');
+        yar.type = 'button';
+        yar.title = 'E bosilganda shu mashina chiqadi';
+        yar.append(icon('star'), el('span', '', 'Yar'));
+        yar.addEventListener('click', () => {
+          pickECar(car.id);
+          toast(`⭐ Endi E bosilsa ${car.name} chiqadi`, 'success');
+          renderSheet();
+        });
+        const pair = el('div', 'car-row__btns');
+        pair.append(yar, btn);
+        row.append(pair);
       } else if (near) {
         row.append(priceButton('Olish', car.price, async () => {
           const data = await api(`/api/game/cars/${car.id}`, { method: 'POST' });

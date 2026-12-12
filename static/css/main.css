@@ -7020,6 +7020,22 @@ button.hud-online:hover {
   background: rgba(244, 114, 182, 0.15);
 }
 
+.car-row__btns {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.car-row__btns .car-row__yar {
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+
+.car-row__btns .car-row__yar.is-on {
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+  color: #fff;
+}
+
 .tr-race {
   top: 128px;
 }
