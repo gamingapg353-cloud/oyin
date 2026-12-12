@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zindon (game_sarguzasht.js)
 import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
+import { initTransport } from 'game_transport';
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -1436,6 +1437,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
     updateBoat(rig, p);
     updatePet(rig, p, dt);
     w2RigFx(rig, p);
+    tr.rig(rig, p, dt);
   }
 
   function removeRig(rig) {
@@ -2229,7 +2231,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
       if (r.level > 0) solids.push({ ...world.buildings[r.plot], top: buildingTop(r.kind, r.level) });
     });
     const t = world.airport.terminal;
-    solids.push({ ...t, top: 70 }, { x: t.x + 110, y: t.y + 560, w: 60, h: 60, top: 150 }, ...placeSolids(), ...riverSolids(), ...citySolids(), ...townSolids());
+    solids.push({ ...t, top: 70 }, { x: t.x + 110, y: t.y + 560, w: 60, h: 60, top: 150 }, ...placeSolids(), ...riverSolids(), ...citySolids(), ...townSolids(), ...tr.solids());
   }
 
   const inside = (x, y, s, r = 0) => x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h;
@@ -2237,7 +2239,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
   // Yurish mumkin bo'lgan joy: odatda shahar, poyga paytida — o'rmondagi trassa
   function areas() {
     if (trackOn()) return [world.track.rect];
-    if (me && me.boat) return [world.port.sea]; // qayiqda — faqat dengizda
+    if (me && me.boat) return tr.boatAreas() || [world.port.sea]; // qayiqda — faqat dengizda (yoki ko'lda)
     return [{ x: 0, y: 0, w: world.w, h: world.h }, world.airport.rect, world.aqua.rect, world.zoo.rect, world.port.rect,
       ...(world.river ? [world.river.rect] : []), ...(world.maze ? [world.maze.area] : []), ...(world.craft ? [world.craft] : []), ...townAreas()];
   }
@@ -2874,7 +2876,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
       dx /= len;
       dz /= len;
       const speed = walkSpeed * (car ? car.speed * tuneSpeed(me.car) : 1) * (car && drifting() ? 1.08 : 1)
-        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1);
+        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1) * tr.speedK(car);
       wantX = dx * speed;
       wantZ = dz * speed;
       me.dir = Math.atan2(dz, dx);
@@ -2911,7 +2913,9 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
     arenaTick(dt);
     factorySmoke(dt);
     northTick(dt);
-    if (me.para) {
+    if (tr.hero(dt, car)) {
+      // Superqahramon uchyapti (game_transport.js)
+    } else if (me.para) {
       // Parashyut: sekin tushadi
       me.h = Math.max(0, me.h - 75 * dt);
       me.vh = 0;
@@ -3009,7 +3013,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
     const car = carInfo();
     // uchganda kamera ham ko'tariladi (sakrashda emas); do'stning uchayotgan mashinasida ham
     // parashyutda va o'rgimchak odam tomda yurganda ham kamera odamni kuzatadi
-    const lift = (car && car.flies) || me.seat || me.para || me.spider ? me.h : 0;
+    const lift = (car && car.flies) || me.seat || me.para || me.spider || tr.flying() ? me.h : 0;
     const target = new THREE.Vector3(me.x, 24 + lift, me.y);
     const pitch = droneOn ? 1.25 : cam.pitch; // dron: shahar tepadan
     const dist = droneOn ? Math.max(1300, cam.dist) : cam.dist;
@@ -4245,6 +4249,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
     else if (sheetState.kind === 'flights') renderFlightsSheet(body, sheetState);
     else if (sheetState.kind === 'festadmin') renderFestAdminSheet(body, sheetState);
     else if (sheetState.kind === 'metro') renderMetroSheet(body, sheetState);
+    else if (sheetState.kind.startsWith('trx-')) tr.sheet(body, sheetState);
     else if (sheetState.kind === 'phone') renderPhoneSheet(body, sheetState);
     else if (sheetState.kind === 'chat') renderChatSheet(body, sheetState);
     else if (sheetState.kind === 'stocks') renderStocksSheet(body, sheetState);
@@ -4319,6 +4324,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
 
   function jump() {
     if (!me || sheetState || me.seat || me.para || slide) return;
+    if (tr.jump()) return;
     if (me.car) {
       toggleFly(); // Teslada — uchish/qo'nish
       return;
@@ -6582,8 +6588,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
             setEconomy(d.economy);
             closeSheet();
             if (me.car) setCar(null);
-            document.body.classList.add('is-fade');
-            setTimeout(() => document.body.classList.remove('is-fade'), 900);
+            tr.metroFx(m.name);
             sound.whoosh(true);
             toast(`Metro: ${m.name} bekatiga keldingiz 🚇`, 'success');
           } catch (err) {
@@ -7110,6 +7115,8 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
       return { kind: 'fun', d: 0, text: biting ? 'TORT! 🎣' : "Kuting… po'kakni kuzating (F — tortish)", act: pullLine };
     }
     if (!car && me.h < 5 && nearPondEdge()) return { kind: 'fun', d: 1, text: 'Baliq ovlash 🎣', act: castLine };
+    const trF = tr.spot(car);
+    if (trF) return trF;
     if (!car && !me.spider && spiderBug && d(spiderBug.x, spiderBug.y) < 75) {
       return { kind: 'fun', d: 0, text: "O'rgimchakni ushlash 🕷️", act: catchSpider };
     }
@@ -10248,7 +10255,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
   }
   const townAreas = () => {
     const T = TW();
-    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : [])] : [])] : [];
+    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : [])] : []), ...tr.areas()] : [];
   };
 
   // ---- Shahar holati (haykal, reyting, klan uylari, bezaklar, hududlar) — har daqiqada ----
@@ -13695,6 +13702,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
     tile('check', 'Kunlik vazifalar', 'Har kuni 3 ta vazifa + bonus', openDaily);
     tile('rotate', "Omad g'ildiragi", 'Kuniga 1 marta bepul', openSpin);
     tile('hammer', 'Garaj', "Bo'yash, tezlik, neon", openGarage);
+    tr.tiles(tile);
     tile('users', 'Avtobus ishi', "Bekatlarda yo'lovchi tashish", () => {
       if (carInfo() && carInfo().style === 'bus') {
         closeSheet();
@@ -14766,6 +14774,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
       toast(`Bayram sovg'asi: +${formatNumber(data.fest_paid)} so'm! 🎉`, 'success');
     }
     if (data.ball) setBall(data.ball);
+    tr.sync(data);
   }
 
   async function syncLoop() {
@@ -14824,6 +14833,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
     stepSpider(dt);
     stepNpcSpider();
     stepDrone(dt);
+    tr.frame(dt, now);
     stepCity(performance.now());
     stepTown(dt);
     updateStageUi();
@@ -14869,6 +14879,18 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
     }
     requestAnimationFrame(loop);
   }
+
+  // Transport (game_transport.js): metro, mototsikl, ko'l, aeroport, poyga treki, avtoservis, superqahramon
+  const tr = initTransport({
+    THREE, api, el, icon, toast: (...a) => toast(...a), authErr: handleAuthError, fmt: formatNumber,
+    world: () => world, me: () => me, scene: () => scene, economy: () => economy, cars: () => carsById,
+    sheetState: () => sheetState, sound: () => sound, carBuilders: () => CAR_BUILDERS, bump: () => { localVersion += 1; },
+    openSheet: (st) => openSheet(st), closeSheet: () => closeSheet(), renderSheet: () => renderSheet(), setHead: (...a) => setHead(...a),
+    priceButton: (...a) => priceButton(...a), actionBtn: (...a) => actionBtn(...a), setEconomy: (d) => setEconomy(d),
+    setGuide: (...a) => setGuide(...a), setCar: (id) => setCar(id), openGarage: () => openGarage(), topUnder: (...a) => topUnder(...a),
+    mat: (...a) => mat(...a), box: (...a) => box(...a), cyl: (...a) => cyl(...a), mesh: (...a) => mesh(...a), flat: (...a) => flat(...a),
+    placeSign: (...a) => placeSign(...a), glow: (...a) => glow(...a),
+  });
 
   async function start() {
     try {
@@ -14923,6 +14945,7 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
         closeSheet, setGuide, startJob, openBank, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
         TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
       });
+      tr.build();
       plusStart();
       loadPet();
       initPhone();

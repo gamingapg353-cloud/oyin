@@ -345,6 +345,7 @@ ZOO = {"rect": {"x": 1700, "y": -1300, "w": 1700, "h": 1360},
 PORT = {"rect": {"x": 6600, "y": 2850, "w": 1600, "h": 1350},
         "sea": {"x": 7000, "y": 2900, "w": 1150, "h": 1250},
         "pier": {"x": 6960, "y": 3460}}
+BOAT_WATERS = [PORT["sea"]]      # qayiqda suzish mumkin bo'lgan suvlar (game_transport: ko'l)
 METRO = [{"id": 0, "name": "Shimoli-g'arb", "x": 200, "y": 250}, {"id": 1, "name": "Aeroport yo'li", "x": 6680, "y": 2040},
          {"id": 2, "name": "Stadion", "x": 2840, "y": 3380}, {"id": 3, "name": "Janubi-g'arb", "x": 200, "y": 3600}]
 # Avtobus bekatlari (yo'l chetidagi trotuarda), aylana yo'nalish
@@ -696,6 +697,7 @@ _teleports: dict = {}        # player_key -> (x, y, dir): keyingi sinxronda shu 
 PLAYER_EXTRA: dict = {}     # game_plus: o'yinchi haqida qo'shimcha (uy hayvoni darajasi, hiylasi)
 CHAT_GUARD = lambda key: None   # game_plus: chatda jim qilingan bo'lsa — xato matni
 ROOF_TOP = lambda x, y: 0   # game_plus: shu nuqtadagi osmono'par tomi balandligi (lift bilan chiqiladi)
+HERO_FLY = lambda key: False   # game_transport: superqahramon kiyimida uchyapti
 SYNC_HOOKS: list = []   # game_social qo'shadi: hook(db, key, row, now, response)
 LOOKS = {
     "skin": ["#f0c08a", "#e0a96d", "#c68642", "#8d5524", "#ffdbac"],
@@ -854,7 +856,7 @@ def api_sync():
     if para and prev0:
         height = min(height, prev0.get("h", 0))  # parashyutda faqat pastga tushiladi
     spider = bool(row["spider"]) and not car
-    cap = FLY_HEIGHT + 20 if (flying or para or spider) else 120
+    cap = FLY_HEIGHT + 20 if (flying or para or spider or (not car and HERO_FLY(key))) else 120
     if not car:
         cap = max(cap, ROOF_TOP(x, y) + 5, prev0.get("h", 0) if para and prev0 else 0)  # osmono'par tomida turish
     height = min(max(height, 0), cap)
@@ -912,7 +914,7 @@ def api_sync():
         emote = prev.get("emote") if prev else None
         _live[key] = {"x": x, "y": y, "h": height if (flying or not car or seat) else 0, "dir": direction,
                       "para": para and height > 0, "emote": emote, "ring": bool(row["spouse"]), "pet": row["pet"],
-                      "boat": bool(data.get("boat")) and not car and _overlaps(x, y, PORT["sea"], 20),
+                      "boat": bool(data.get("boat")) and not car and any(_overlaps(x, y, w, 20) for w in BOAT_WATERS),
                       "dirt": _unit(data.get("dirt")),
                       "spider": spider, "web": _web(data.get("web")) if spider else None,
                       "car": car, "t": now, "name": user["name"], "avatar": user["avatar"],
