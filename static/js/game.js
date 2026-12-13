@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zindon (game_sarguzasht.js)
 import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
 import { initTransport } from 'game_transport';
-import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-uy'; // uy, hovli, ijara, kod maktabi
+import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from 'game-uy'; // uy, hovli, ijara, kod maktabi
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -5162,6 +5162,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
     };
     if (guide) mark(guide.x, guide.y, '#2563eb');
     if (ride) mark(ride.tx, ride.ty, '#16a34a');
+    uyMap(mark, mctx, u); // game_hodisa.js: hodisa, yarmarka, zombilar
     mctx.fillStyle = '#f472b6';
     others.forEach((p, key) => {
       if (mgHiddenKey(key)) return; // yashirinmachoqda qidiruvchi xaritada ko'rmaydi
