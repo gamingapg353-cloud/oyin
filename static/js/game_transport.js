@@ -3,6 +3,8 @@
 // poyga treki (vaqtga, top-10), avtoservis (disk shakli) va superqahramon kiyimi (plash + 60 s uchish).
 // game.js ichidan initTransport(ctx) bilan ulanadi: ctx — o'yinning kerakli funksiyalari.
 
+import { initBirga } from 'game_birga';
+
 export function initTransport(c) {
   const { THREE } = c;
   const S = {
@@ -10,6 +12,7 @@ export function initTransport(c) {
     landing: false, hud: null, card: null, fly: null, metro: null, motos: [],
   };
   const W = () => c.world().tr;
+  const bg = initBirga(c);
   const me = () => c.me();
   const near = (pt, r) => pt && Math.hypot(pt.x - me().x, pt.y - me().y) < r;
   const now = () => performance.now();
@@ -251,6 +254,7 @@ export function initTransport(c) {
     scene.add(kRing);
     buildHud();
     build2();
+    bg.build();
     load();
   }
   function i0text() { return 'START / MARRA'; }
@@ -262,11 +266,11 @@ export function initTransport(c) {
     const Sv = T.service;
     const O = T.loop;
     const stand = { x: O.cx - 350, y: O.cy - O.r - O.w / 2 - 50 - 3 * 22 - 11, w: 700, h: 88, top: 40 };
-    return [{ x: Sv.x, y: Sv.y, w: Sv.w, h: Sv.h, top: 80 }, { x: K.x - 40, y: K.y - 70, w: 80, h: 40, top: 58 }, stand];
+    return [{ x: Sv.x, y: Sv.y, w: Sv.w, h: Sv.h, top: 80 }, { x: K.x - 40, y: K.y - 70, w: 80, h: 40, top: 58 }, stand, ...bg.solids()];
   }
   function areas() {
     const T = c.world() && W();
-    return T ? [T.lake, T.track, ...(T.sky1 ? [T.sky1, T.bridge, T.sky2] : [])] : [];
+    return T ? [T.lake, T.track, ...(T.sky1 ? [T.sky1, T.bridge, T.sky2] : []), ...bg.areas()] : [];
   }
   function boatAreas() {
     const T = W();
@@ -461,6 +465,7 @@ export function initTransport(c) {
       r.human.rotation.x = p.car === 'moto_sport' ? 0.35 : 0.1;
     }
     rig2(r, p);
+    bg.rig(r, p);
   }
 
   // ---------------- Yaqin joylar (F) ----------------
@@ -468,6 +473,8 @@ export function initTransport(c) {
     const T = W();
     const m = me();
     if (!T || !m) return null;
+    const sb = bg.spot(car);
+    if (sb) return sb;
     const s2 = spot2(car);
     if (s2) return s2;
     // Ko'l: qayiq
@@ -512,6 +519,7 @@ export function initTransport(c) {
   function sheet(body, st) {
     const { el } = c;
     const d = S.data;
+    if (st.kind.startsWith('trx-bg')) { bg.sheet(body, st); return; }
     if (st.kind === 'trx-ticket') {
       c.setHead('plane', 'Chipta kassasi', "Samolyotda boshqa joyga uching ✈️");
       if (!d) { load().then(() => c.renderSheet()); return; }
@@ -688,6 +696,7 @@ export function initTransport(c) {
     try { await c.api('/api/game/transport/race/quit', { method: 'POST' }); } catch (e) { c.authErr(e); }
   }
   function sync(data) {
+    bg.sync(data);
     const r = data.tr_race;
     if (r && S.race) {
       if (r.next) S.race.next = r.next;
@@ -720,6 +729,7 @@ export function initTransport(c) {
     }
     updateHeroBtn();
     frame2(dt);
+    bg.frame(dt);
     if (S.race) {
       const secs = (now() - S.race.t0) / 1000;
       const lap = Math.min(S.race.laps, Math.floor((S.race.next - 1) / S.race.n) + 1);
@@ -761,6 +771,7 @@ export function initTransport(c) {
     tile('trophy', 'Poyga treki', 'Vaqtga, top-10 🏁', () => { const s = T.points[0]; c.setGuide(s.x, s.y, 'Poyga treki'); c.closeSheet(); c.toast("Metroning «Ko'l va poyga treki» bekatidan tez borasiz 🚇"); });
     tile('navigation', "Ko'lda qayiq", 'Bepul, iskaladan ⛵', () => { c.setGuide(T.pier.x, T.pier.y, "Ko'l"); c.closeSheet(); });
     tile('hammer', 'Avtoservis', 'Disk shakli, rang, neon 🔧', () => { c.setGuide(T.service.door.x, T.service.door.y, 'Avtoservis'); c.closeSheet(); });
+    bg.tiles(tile);
     if (T.docks) {
       tile('navigation', 'Suv osti kemasi', 'Sho\'ng\'ish, suv osti shahri 🟡', () => { const d = T.docks.port; c.setGuide(d.x, d.y, 'Suv osti kemasi'); c.closeSheet(); });
       tile('sparkles', 'Bulutlar oroli', 'Vertolyotda oltin halqaga ☁️', () => { const g = T.sky_gate; c.setGuide(g.x, g.y, 'Oltin halqa (balandda)'); c.closeSheet(); c.toast("Vertolyot yoki superqahramon bilan bog' tepasidagi oltin halqaga uching ☁️"); });
