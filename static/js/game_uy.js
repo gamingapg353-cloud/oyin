@@ -3,6 +3,7 @@
 // game.js uyInit(ctx) ni chaqiradi; bu yerda game.js ichidagi yordamchilar ctx orqali ishlatiladi.
 
 import { olamInit, olamSpot, olamSolids, olamAreas, olamFrame } from 'game-olam';
+import { hodisaInit, hodisaSpot, hodisaFrame, hodisaMap } from 'game-hodisa';
 
 let C = null;                       // game.js konteksti
 const yardViews = new Map();        // plot -> {sig, g}
@@ -19,10 +20,11 @@ export function uySolids() {
 
 // Yangi olamlar (game_olam.js): yuriladigan hududlar va har kadr
 export const uyAreas = () => olamAreas();
-export function uyFrame(dt) { if (C) olamFrame(dt); }
+export function uyFrame(dt) { if (C) { olamFrame(dt); hodisaFrame(dt); } }
+export function uyMap(mark, mctx, u) { if (C) hodisaMap(mark, mctx, u); }
 
 export function uySpot(car) {
-  const ol = C ? olamSpot(car) : null;
+  const ol = C ? (hodisaSpot(car) || olamSpot(car)) : null;
   if (ol) return ol;
   if (!C || !C.world || !C.world.uy || car) return null;
   const S = C.world.uy.school;
@@ -578,6 +580,7 @@ function codeView(body, st) {
 export function uyInit(ctx) {
   C = ctx;
   olamInit(ctx);
+  hodisaInit(ctx);
   Object.assign(ctx.TW_VIEWS, { uyyard: yardView, uyrents: rentsView, uycode: codeView });
   Object.assign(ctx.TW_LOAD, {
     uyyard: (st) => C.api(`/api/game/uy/yard/${st.plot}`).then((d) => { st.data = d; C.twRe(st); }).catch(C.said),
