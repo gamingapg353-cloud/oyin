@@ -445,6 +445,8 @@ def init_db() -> None:
         game_shahar.upgrade(db)
         import game_transport
         game_transport.upgrade(db)
+        import game_birga
+        game_birga.upgrade(db)
         import game_uy  # uy, hovli, ijara, kod maktabi
         game_uy.upgrade(db)
         # Eski bazada yangi ustunlar bo'lmasa — qo'shamiz

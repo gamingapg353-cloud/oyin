@@ -7238,6 +7238,129 @@ button.hud-online:hover {
   display: none;
 }
 
+.bg-card .race-card__text {
+  min-width: 210px;
+}
+
+.bg-bar {
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+
+.bg-bar[hidden] {
+  display: none;
+}
+
+.bg-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ef4444, #f97316);
+  transition: width .2s;
+}
+
+.bg-blind {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  text-align: center;
+  color: #fff;
+  background: #020617;
+  pointer-events: none;
+}
+
+.bg-blind[hidden] {
+  display: none;
+}
+
+.bg-blind .bg-blind__eyes {
+  font-size: 72px;
+}
+
+.bg-blind strong {
+  font-size: 22px;
+}
+
+.bg-hub {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.bg-hub__row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bg-hub__row strong, .bg-hub__row small {
+  display: block;
+}
+
+.bg-hub__row small {
+  opacity: .75;
+}
+
+.bg-hub__icon {
+  font-size: 26px;
+}
+
+.bg-hub + .btn, .bg-hub ~ .btn {
+  margin-top: 8px;
+}
+
+.bg-code {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(99, 102, 241, 0.15);
+}
+
+.bg-code__code {
+  font-size: 32px;
+  letter-spacing: .2em;
+}
+
+.bg-use {
+  display: flex;
+  gap: 8px;
+}
+
+.bg-use .input {
+  flex: 1;
+  text-transform: uppercase;
+}
+
+.bg-friends {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 10px;
+}
+
+.bg-room {
+  padding: 10px;
+  margin: 8px 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.bg-room--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .uy-tabs .chip.is-on,
 .uy-lessons .chip.is-on,
 .uy-palette .chip.is-on,
