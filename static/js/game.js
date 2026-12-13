@@ -3,6 +3,7 @@
 // bino turini tanlash (Uy / Magazin / Kafe / Ofis) va 100 qavatgacha ko'tarish,
 // Avtosalon (BMW, Mercedes, Lamborghini, uchadigan Tesla) va mashina ovozlari.
 import * as THREE from 'three';
+import * as gfx from 'grafika';   // grafika: sifat, suv, osmon, effektlar (game_grafika.js)
 import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zindon (game_sarguzasht.js)
 import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
 import { initTransport } from 'game_transport';
@@ -455,7 +456,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
 
   function disposeTree(obj) {
     obj.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
+      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
       if (o.isSprite && o.material.map) {
         o.material.map.dispose();
         o.material.dispose();
@@ -464,6 +465,16 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
   }
 
   // ---------------- Odam ----------------
+  // Umumiy geometriyalar (har odamga qayta yaratilmaydi)
+  const LIMB_LEG = new THREE.CapsuleGeometry(3.6, 15, 4, 10);
+  const LIMB_ARM = new THREE.CapsuleGeometry(2.8, 12.5, 4, 10);
+  const HAND_GEO = new THREE.SphereGeometry(2.8, 10, 8);
+  const TORSO_GEO = new THREE.CapsuleGeometry(9.5, 3, 6, 14);
+  const SHOE_GEO = new THREE.CapsuleGeometry(3.8, 4, 4, 10).rotateX(Math.PI / 2).scale(1.05, 0.75, 1);
+  const EYE_SHINE = new THREE.SphereGeometry(0.45, 6, 4);
+  const SMILE_GEO = new THREE.TorusGeometry(2.4, 0.45, 6, 12, Math.PI);
+  const MOUTH_O_GEO = new THREE.SphereGeometry(1.6, 10, 8);
+  [LIMB_LEG, LIMB_ARM, HAND_GEO, TORSO_GEO, SHOE_GEO, EYE_SHINE, SMILE_GEO, MOUTH_O_GEO].forEach((g) => { g.userData.shared = true; });
   // Shapka: kepka, shlyapa, do'ppi (beanie) yoki toj
   function makeHat(kind) {
     const g = new THREE.Group();
@@ -650,20 +661,22 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
     const leg = (side) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * 5, 24, 0);
-      pivot.add(box(7, 22, 7, pants, 0, -11, 0), box(8, 4, 11, shoe, 0, -22, 2));
+      pivot.add(mesh(LIMB_LEG, pants, 0, -10.5, 0), mesh(SHOE_GEO, shoe, 0, -21.5, 2));
       g.add(pivot);
       return pivot;
     };
     const arm = (side) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * 12.5, 44, 0);
-      pivot.add(box(5.5, 18, 5.5, shirt, 0, -9, 0), box(5, 5, 5, skin, 0, -20, 0));
+      pivot.add(mesh(LIMB_ARM, shirt, 0, -8.5, 0), mesh(HAND_GEO, skin, 0, -19.5, 0));
       g.add(pivot);
       return pivot;
     };
     const legL = leg(-1);
     const legR = leg(1);
-    g.add(box(19, 22, 11, shirt, 0, 35, 0));                       // tana
+    const torso = mesh(TORSO_GEO, shirt, 0, 35, 0);                 // tana (yumaloq yelkali)
+    torso.scale.z = 0.6;
+    g.add(torso);
     const armL = arm(-1);
     const armR = arm(1);
     g.add(mesh(new THREE.SphereGeometry(8.5, 18, 14), skin, 0, 55, 0)); // bosh
@@ -672,9 +685,41 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
     if (L.mask) g.add(makeMask(L.mask));
     const eye = new THREE.SphereGeometry(1.3, 8, 6);
     g.add(mesh(eye, mat('#111111'), -3, 56, 7.6, false), mesh(eye, mat('#111111'), 3, 56, 7.6, false));
+    g.add(mesh(EYE_SHINE, mat('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.6 }), -2.6, 56.5, 8.7, false),
+      mesh(EYE_SHINE, mat('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.6 }), 3.4, 56.5, 8.7, false));
+    // Yuz ifodasi: og'iz va qoshlar (kulish, hayron bo'lish, xafa)
+    const faceMat = mat('#3b1d12');
+    const mouth = mesh(SMILE_GEO, faceMat, 0, 52.6, 7.9, false);
+    mouth.rotation.z = Math.PI;
+    const mouthO = mesh(MOUTH_O_GEO, mat('#7f1d1d'), 0, 52.4, 8, false);
+    mouthO.scale.set(1, 1, 0.4);
+    mouthO.visible = false;
+    const browL = box(3.2, 0.7, 0.6, faceMat, -3, 59.3, 7.6);
+    const browR = box(3.2, 0.7, 0.6, faceMat, 3, 59.3, 7.6);
+    [browL, browR].forEach((b) => { b.castShadow = false; });
+    g.add(mouth, mouthO, browL, browR);
     if (L.glasses) g.add(makeGlasses(L.glasses));
-    g.userData = { legL, legR, armL, armR };
+    g.userData = { legL, legR, armL, armR, face: { mouth, mouthO, browL, browR, kind: 'smile' } };
     return g;
+  }
+
+  // Yuz ifodasini o'rnatish: smile | laugh | wow | sad | angry
+  const FACE_OF = { '😂': 'laugh', '🤣': 'laugh', '😄': 'laugh', '😁': 'laugh', '😆': 'laugh', '😀': 'laugh', '🥳': 'laugh',
+    '😮': 'wow', '😱': 'wow', '😲': 'wow', '🤯': 'wow', '😳': 'wow', '😢': 'sad', '😭': 'sad', '😞': 'sad', '😔': 'sad', '😡': 'angry', '😠': 'angry' };
+  function setFace(h, kind) {
+    const f = h && h.userData.face;
+    if (!f || f.kind === kind) return;
+    f.kind = kind;
+    f.mouth.visible = kind !== 'wow' && kind !== 'laugh';
+    f.mouthO.visible = kind === 'wow' || kind === 'laugh';
+    f.mouthO.scale.set(kind === 'laugh' ? 1.5 : 0.8, kind === 'laugh' ? 0.8 : 1, 0.4);
+    f.mouth.rotation.z = kind === 'sad' || kind === 'angry' ? 0 : Math.PI;
+    f.mouth.position.y = kind === 'sad' || kind === 'angry' ? 51.6 : 52.6;
+    const up = kind === 'wow' ? 1.2 : (kind === 'laugh' ? 0.6 : 0);
+    f.browL.position.y = 59.3 + up;
+    f.browR.position.y = 59.3 + up;
+    f.browL.rotation.z = kind === 'angry' ? -0.4 : (kind === 'sad' ? 0.35 : 0);
+    f.browR.rotation.z = kind === 'angry' ? 0.4 : (kind === 'sad' ? -0.35 : 0);
   }
 
   function animateHuman(h, walk, moving, airborne = false, wave = null, sit = false, dance = null) {
@@ -1543,6 +1588,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
     }
     const emote = rig.isMe ? (me.emote && performance.now() < me.emote.until ? me.emote.e : null) : p.emote;
     setEmote(rig, emote);
+    setFace(rig.human, p.act === 'laugh' ? 'laugh' : (FACE_OF[emote] || (p.dance || (rig.isMe && me.dance) ? 'laugh' : 'smile')));
     if (rig.emoteSprite) rig.emoteSprite.position.y = rig.label.position.y + 34;
     updateBoat(rig, p);
     updatePet(rig, p, dt);
@@ -2727,6 +2773,11 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
   // ---------------- Pul, mashina ----------------
   let sheetSig = '';
   function setEconomy(next) {
+    if (economy && next && me) {
+      // Passiv daromaddan tashqari pul tushsa — tangalar sachraydi
+      const gain = next.money - (economy.money + (economy.rate * (Date.now() - economyAt)) / 1000);
+      if (gain >= 50) gfx.coins(gain);
+    }
     economy = next;
     economyAt = Date.now();
     if (me && me.car && !economy.cars.includes(me.car) && !(me.car === 'bike' && me.rentBike)) me.car = null;
@@ -11225,6 +11276,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
 
   const TW_LOAD = {
     ...sarguzasht.TW_LOAD,
+    ...gfx.TW_LOAD,
     ...shahar.TW_LOAD,
     temur: (st) => twLoad(st, '/api/game/temur', (d) => d.temur),
     alochi: (st) => twLoad(st, '/api/game/alochi', (d) => d.alochi),
@@ -11310,6 +11362,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
 
   const TW_VIEWS = {
     ...sarguzasht.TW_VIEWS,
+    ...gfx.TW_VIEWS,
     ...shahar.TW_VIEWS,
     temur(body, st) {
       const d = st.data;
@@ -13848,6 +13901,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
     };
     tile('sparkles', 'Yangi shahar ✨', "Joylar, o'yinlar, do'stlar, dars, transport", openTownHub);
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
+    tile('sparkles', 'Grafika ✨', "Past / O'rta / Yuqori sifat", () => openTw('gfx'));
     tile('map', 'Sarguzashtlar 🗺️', "Xazina, meteor, kon, qasr va ajdarho", () => openTw('sgHub'));
     tile('building', 'Shahar 🏙️', "Oshxona, byudjet, savdo, sovg'a, Qorbobo", () => openTw('shHub'));
     tile('message', 'Pochta qutisi', "Xat va sovg'a 📮", openMail);
@@ -15082,6 +15136,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
     checkNear(now);
     updateArrow();
     skyTick(dt);
+    gfx.step(dt, now);
     renderer.render(scene, camera);
     drawMinimap(now);
     updateHud();
@@ -15145,6 +15200,11 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame } from 'game-
       buildRiver();
       buildCity();
       buildTown();
+      gfx.init({
+        THREE, renderer, scene, camera, sun, TOUCH, SUN_DIR, mat, resize, dayLight, weatherCloud,
+        weatherRain: () => (weather.kind === 'rain' || weather.kind === 'storm' ? weather.level : 0),
+        me: () => me, el, toast, setHead, row2, sm, twRe, renderSheet,
+      });
       sarguzasht.init({
         THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, row2, dispose: disposeTree,
         world: () => world, me: () => me,
