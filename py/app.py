@@ -46,6 +46,7 @@ import game_world2
 import game_sarguzasht
 import game_moda
 import game_shahar
+import game_shahar_yol
 import game_transport
 import game_uy
 import game_olam
@@ -131,6 +132,7 @@ app.register_blueprint(tts.bp)
 app.register_blueprint(game_trade.bp)
 app.register_blueprint(game_plus.bp)
 app.register_blueprint(game_shahar.bp)
+app.register_blueprint(game_shahar_yol.bp)
 app.after_request(portal.after_request)
 
 

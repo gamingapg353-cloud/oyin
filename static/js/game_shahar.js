@@ -98,6 +98,7 @@ function buildDecor(list) {
 // ---------------- Sinxron ----------------
 export function sync(d, all = {}) {
   if (C && MF.view) mfSync(all.shf);
+  if (C && all.shy) yolSync(all.shy);
   if (!d || !C) return;
   S.ny = Boolean(d.ny);
   if (S.nyGroup) S.nyGroup.visible = S.ny;
@@ -334,6 +335,8 @@ export const TW_LOAD = {
   shKitchen: (st) => C.twLoad(st, '/api/game/shahar/kitchen'),
   shGazeta: (st) => C.twLoad(st, '/api/game/shahar/gazeta', (d) => d.gazeta),
   shTrade: (st) => C.twLoad(st, '/api/game/shahar/trade'),
+  shStory: (st) => C.twLoad(st, '/api/game/shahar/story'),
+  shBadges: (st) => C.twLoad(st, '/api/game/shahar/badges'),
   shGift: (st) => C.twLoad(st, '/api/game/shahar/trade'),
 };
 
@@ -352,6 +355,70 @@ const numIn = (ph) => {
 };
 
 export const TW_VIEWS = {
+
+  shStory(body, st) {
+    const { el, setHead, row2, sm, actionBtn } = C;
+    const d = st.data;
+    setHead('book', "📖 Hikoya yo'li", d ? levelText(d.level) : 'Yuklanmoqda…');
+    if (!d) return;
+    body.append(levelBar(d.level));
+    const s = d.story;
+    if (s.cur) {
+      const c = s.cur;
+      body.append(el('h3', 'life-h3', `${c.icon} ${c.n}-bob: ${c.title}`), el('p', 'sheet-note', c.intro));
+      c.steps.forEach((x) => {
+        const done = x.have >= x.need;
+        const btn = !done && x.guide ? sm('navigation', "Yo'l", () => guide(x.guide, x.guide.label)) : el('span', '', done ? '✅' : '');
+        body.append(row2(`${done ? '✅' : '⬜'} ${x.text}`, x.need > 1 ? `${x.have}/${x.need}` : (done ? 'Bajarildi' : 'Hali emas'), btn));
+      });
+      body.append(el('p', 'kitchen__ok', `🎁 Sovg'a: ${fmt(c.prize)} so'm va ${c.xp} XP`));
+      if (c.ready) {
+        body.append(actionBtn('gift', "Sovg'ani olish va keyingi bob", () => C.twPost('/api/game/shahar/story/claim', {}, (r) => {
+          C.sound.cash();
+          C.toast(`🎁 +${fmt(r.prize)} so'm, +${r.xp} XP!`, 'success');
+          Y.hide = 0;
+          C.TW_LOAD_RE(st);
+        }), 'btn btn--primary btn--block'));
+      }
+    } else {
+      body.append(el('p', 'kitchen__ok', "👑 Siz hikoyani oxirigacha bosib o'tdingiz — shahar afsonasisiz! Endi kunlik vazifalar va nishonlar sizni kutmoqda."));
+    }
+    body.append(el('h3', 'life-h3', 'Boblar'));
+    s.chapters.forEach((c) => body.append(row2(`${c.done ? '✅' : c.n === s.chapter + 1 ? '▶️' : '🔒'} ${c.n}. ${c.icon} ${c.title}`, c.done ? 'Tugadi' : c.n === s.chapter + 1 ? 'Hozirgi bob' : 'Yopiq')));
+    body.append(el('p', 'sheet-note', `Unvonlar: ${d.level.titles.map((t) => `${t.lv}-daraja — ${t.title}`).join(' · ')}`));
+  },
+
+  shBadges(body, st) {
+    const { el, setHead } = C;
+    const d = st.data;
+    setHead('trophy', '🏅 Yutuqlar devori', d ? `${d.got} / ${d.total} nishon · ${levelText(d.level)}` : 'Yuklanmoqda…');
+    if (!d) return;
+    if (d.friends.length) {
+      body.append(el('h3', 'life-h3', "👫 Do'stlarim"));
+      body.append(el('p', 'sheet-note', d.friends.map((f) => `${f.name} — ⭐${f.lv}, ${f.badges} ta nishon`).join(' · ')));
+    } else {
+      body.append(el('p', 'sheet-note', "Do'st orttirsangiz, ular qaysi nishonlarni olganini shu yerda ko'rasiz (Telefon → Do'stlar)."));
+    }
+    const COL = ['#b45309', '#64748b', '#ca8a04', '#0891b2'];
+    d.groups.forEach((g) => {
+      const box = el('div', 'sh-badge');
+      box.style.cssText = 'margin:8px 0;padding:8px 10px;border-radius:12px;background:rgba(148,163,184,.12)';
+      box.append(el('div', 'kitchen__dish', `${g.icon} ${g.name} · ${fmt(g.value)}`));
+      const row = el('div', '');
+      row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px';
+      g.tiers.forEach((t, i) => {
+        const chip = el('span', '', `${t.got ? g.icon : '🔒'} ${t.tier}`);
+        chip.title = `${t.desc}${t.friends.length ? ` — do'stlar: ${t.friends.join(', ')}` : ''}`;
+        chip.style.cssText = `padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;${t.got ? `background:${COL[i]};color:#fff` : 'background:rgba(100,116,139,.18);color:#64748b'}`;
+        row.append(chip);
+      });
+      box.append(row);
+      const next = g.tiers.find((t) => !t.got);
+      const who = [...new Set(g.tiers.flatMap((t) => t.friends))];
+      box.append(el('p', 'sheet-note', `${next ? `Keyingisi: ${next.desc}` : 'Hammasi olingan! 💎'}${who.length ? ` · 👫 ${who.join(', ')}` : ''}`));
+      body.append(box);
+    });
+  },
 
   shGazeta(body, st) {
     const { el, setHead, row2 } = C;
@@ -400,6 +467,12 @@ export const TW_VIEWS = {
     const { el, setHead, row2, sm } = C;
     const w = W();
     setHead('building', "🏙️ Shahar hayoti", "Ish, byudjet, savdo va sovg'alar");
+    const y = Y.state;
+    body.append(
+      row2(`📖 Hikoya yo'li${y && y.story ? ` · ${y.story.n}-bob` : ''}`, y && y.story ? y.story.title : "Hamma boblar tugagan 👑", sm('book', 'Ochish', () => C.openTw('shStory'))),
+      row2('🏅 Yutuqlar devori', "100 ta nishon — do'stlaringiz nimalarni olgan?", sm('trophy', 'Ochish', () => C.openTw('shBadges'))),
+      row2('✅ Kunlik vazifalar', "Har kuni 3 ta vazifa + bonus, XP ham beradi", sm('check', 'Ochish', C.openDaily)),
+    );
     body.append(
       row2("🍲 Oshxona", "Palov, somsa, lag'mon — tartib bilan pishiring", sm('navigation', "Yo'l", () => guide(w.kitchen, 'Oshxona'))),
       row2('📮 Pochtachi', "Posilkalarni uylarga yetkazing (kuniga 20 ta)", sm('send', 'Boshlash', () => C.startJob('post'))),
@@ -556,3 +629,78 @@ export const TW_VIEWS = {
     el('p', 'sheet-note', `Taklif 1 soat turadi. Rad etilsa yoki bekor qilinsa — narsangiz qaytadi. Puldan ${Math.round(d.fee * 100)}% yig'im shahar byudjetiga.`));
   },
 };
+
+// ---------------- 3-to'lqin: hikoya kartasi, daraja (XP) ----------------
+const Y = { state: null, card: null, key: '', hide: 0, autoGuided: false };
+
+function levelText(l) {
+  return `⭐${l.lv} ${l.title}`;
+}
+
+function levelBar(l) {
+  const wrap = C.el('div', '');
+  const pct = l.next ? Math.round(((l.xp - l.from) / (l.next - l.from)) * 100) : 100;
+  wrap.append(C.el('p', 'kitchen__dish', `${levelText(l)} · ${fmt(l.xp)} XP${l.next ? ` (keyingi daraja: ${fmt(l.next)})` : ''}`));
+  const bar = C.el('div', '');
+  bar.style.cssText = 'height:8px;border-radius:99px;background:rgba(100,116,139,.2);overflow:hidden;margin:2px 0 8px';
+  const fill = C.el('div', '');
+  fill.style.cssText = `height:100%;width:${pct}%;background:linear-gradient(90deg,#22c55e,#facc15)`;
+  bar.append(fill);
+  wrap.append(bar);
+  return wrap;
+}
+
+function storageGet(k) {
+  try { return localStorage.getItem(k); } catch (err) { return null; }
+}
+function storageSet(k, v) {
+  try { localStorage.setItem(k, v); } catch (err) { /* maxfiy rejim */ }
+}
+
+function yolSync(y) {
+  const first = !Y.state;
+  Y.state = y;
+  if (first) Y.hide = Number(storageGet('shYolHide') || 0);
+  const s = y.story;
+  // Birinchi kirish: qisqa ko'rsatma va yo'l ko'rsatish
+  if (first && s && s.n === 1 && s.done === 0 && !storageGet('shYolIntro')) {
+    storageSet('shYolIntro', '1');
+    C.toast("👋 Xush kelibsiz! Chapdagi kartada birinchi vazifa — ko'k strelka yo'lni ko'rsatadi", 'success');
+    if (s.step && s.step.guide) C.setGuide(s.step.guide.x, s.step.guide.y, s.step.guide.label);
+  }
+  renderCard();
+}
+
+function renderCard() {
+  const y = Y.state;
+  const s = y && y.story;
+  if (!Y.card) {
+    Y.card = C.el('div', 'sh-yol');
+    Y.card.style.cssText = 'position:fixed;left:12px;top:112px;z-index:30;width:250px;max-width:calc(100vw - 24px);padding:8px 10px;'
+      + 'border-radius:14px;background:rgba(15,23,42,.78);color:#f8fafc;font-size:12px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+    document.body.append(Y.card);
+  }
+  const hidden = !s || (Y.hide === s.n && !s.ready);
+  const key = JSON.stringify([y && y.lv, y && y.xp, s, hidden]);
+  if (key === Y.key) return;
+  Y.key = key;
+  Y.card.hidden = hidden;
+  Y.card.replaceChildren();
+  if (hidden) return;
+  const top = C.el('div', '');
+  top.style.cssText = 'display:flex;justify-content:space-between;gap:6px;font-weight:700';
+  const x = C.el('button', '', '×');
+  x.type = 'button';
+  x.title = 'Yashirish';
+  x.style.cssText = 'background:none;border:0;color:#cbd5e1;font-size:16px;line-height:1;cursor:pointer;padding:0 2px';
+  x.addEventListener('click', () => { Y.hide = s.n; storageSet('shYolHide', String(s.n)); Y.key = ''; renderCard(); });
+  top.append(C.el('span', '', `${s.icon} ${s.n}-bob: ${s.title} (${s.done}/${s.steps})`), x);
+  const lv = C.el('div', '', `⭐${y.lv} ${y.title} · ${fmt(y.xp)} XP`);
+  lv.style.cssText = 'color:#facc15;font-weight:700;margin:2px 0';
+  const txt = C.el('div', '', s.ready ? "🎁 Bob tugadi! Sovg'ani oling" : s.step ? `▶ ${s.step.text}${s.step.need > 1 ? ` (${s.step.have}/${s.step.need})` : ''}` : '');
+  const btns = C.el('div', '');
+  btns.style.cssText = 'display:flex;gap:6px;margin-top:6px';
+  if (!s.ready && s.step && s.step.guide) btns.append(C.sm('navigation', "Yo'l", () => C.setGuide(s.step.guide.x, s.step.guide.y, s.step.guide.label)));
+  btns.append(C.sm(s.ready ? 'gift' : 'book', s.ready ? "Sovg'a" : 'Hikoya', () => C.openTw('shStory'), true));
+  Y.card.append(top, lv, txt, btns);
+}
