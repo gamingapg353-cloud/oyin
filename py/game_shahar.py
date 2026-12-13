@@ -57,6 +57,8 @@ def upgrade(db) -> None:
     db.executescript(SCHEMA)
     db.execute("INSERT OR IGNORE INTO shahar_budget (id, balance) VALUES (1, 0)")
     db.commit()
+    import game_shahar_yol   # hikoya, XP, yutuqlar devori
+    game_shahar_yol.upgrade(db)
 
 
 _me, _err, _json, _money, _today, _now_tk = gp._me, gp._err, gp._json, gp._money, gp._today, gp._now_tk
@@ -190,6 +192,7 @@ def api_donate():
     if err:
         return err
     budget_add(db, amount, "donate", key, "Shaharga hadya")
+    game.emit(db, key, "donate")
     return jsonify(ok=True, economy=_econ(db, key), budget=budget(db))
 
 
@@ -326,6 +329,7 @@ def api_qorbobo_take():
     gs.add_money(db, key, pay)
     if item:
         gc.add_item(db, key, item)
+    game.emit(db, key, "qorbobo")
     thing = f" va {gc.ITEMS[item]['icon']} {gc.ITEMS[item]['name']}" if item else ""
     return jsonify(ok=True, pay=pay, item=item, msg=f"🎅 Qorbobo sovg'asi: +{_money(pay)} so'm{thing}! Yangi yilingiz bilan!",
                    economy=_econ(db, key))
@@ -508,6 +512,8 @@ def api_trade_action(tid: int, action: str):
         budget_add(db, fee_b, "fee", t["from_key"], "Savdo yig'imi")
     db.execute("UPDATE shahar_trade SET status = 'done' WHERE id = ?", (tid,))
     db.commit()
+    game.emit(db, key, "trade")
+    game.emit(db, t["from_key"], "trade")
     _bell(t["from_key"], f"🤝 {user['name']} savdoga rozi bo'ldi! Siz oldingiz: {_bag_text(want, t['want_money'])}")
     return jsonify(ok=True, **_trades_json(db, key), items=gc._items_json(db, key), economy=_econ(db, key),
                    msg=f"Savdo bo'ldi! Siz oldingiz: {_bag_text(give, t['give_money'])}")
@@ -588,6 +594,10 @@ def _gazeta(db) -> dict:
 @login_required
 def api_gazeta():
     db = get_db()
+    key = _me()
+    if day_count(db, key, "gazeta") == 0:   # kuniga bir marta hisoblanadi (kunlik vazifa, hikoya)
+        day_add(db, key, "gazeta")
+        game.emit(db, key, "gazeta")
     return jsonify(gazeta=_gazeta(db))
 
 
@@ -673,6 +683,11 @@ def _mf_finish(db, now: float) -> None:
     _mf_center()
     names = {t: ", ".join(_mf_names.get(k, "?") for k in v) for t, v in teams.items()}
     win = "A" if a > b else "B" if b > a else None
+    for t, v in teams.items():
+        for k in v:
+            game.emit(db, k, "mf_play")
+            if t == win:
+                game.emit(db, k, "mf_win")
     paid = []
     if win:
         for k in teams[win]:
@@ -826,6 +841,7 @@ def _after(resp):
         db = get_db()
         if ep == "game_fun.api_job_step" and g.get("shahar_post") and data.get("pay"):
             day_add(db, key, "post")
+            game.emit(db, key, "post")
             n = day_count(db, key, "post")
             if isinstance(data.get("message"), str):
                 data["message"] += f" · bugun {n}/{POST_DAY}"
@@ -837,6 +853,7 @@ def _after(resp):
             if isinstance(amount, int) and key != "owner":
                 day_add(db, key, "give", amount)
                 day_add(db, key, "give_n")
+            game.emit(db, key, "gift")
             if isinstance(to, str) and isinstance(amount, int):
                 _bell(to, f"💰 {user['name']} sizga {_money(amount)} so'm sovg'a qildi!")
         elif ep == "game_city.api_fine" and data.get("fine"):

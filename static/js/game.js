@@ -2709,7 +2709,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     list.forEach((p) => {
       const n = riders.get(p.key) || 0;
       const tag = p.clan ? `[${p.clan.tag}] ` : '';
-      setRigLabel(others.get(p.key).rig, `${mayorKey === p.key ? '👑 ' : ''}${p.spider ? '🕷️ ' : ''}${tag}${p.ring ? '💍 ' : ''}${p.deco && p.deco.frame === 'toj' ? '👑 ' : ''}${p.name}${p.ex && p.ex.gt ? ` ${p.ex.gt}` : ''}${n ? ` (+${n})` : ''}${p.deco && p.deco.title ? ` · ${p.deco.title}` : ''}`, p.avatar, p.deco);
+      setRigLabel(others.get(p.key).rig, `${mayorKey === p.key ? '👑 ' : ''}${p.spider ? '🕷️ ' : ''}${tag}${p.ring ? '💍 ' : ''}${p.deco && p.deco.frame === 'toj' ? '👑 ' : ''}${p.name}${p.ex && p.ex.gt ? ` ${p.ex.gt}` : ''}${p.ex && p.ex.lv ? ` ${p.ex.lv}` : ''}${n ? ` (+${n})` : ''}${p.deco && p.deco.title ? ` · ${p.deco.title}` : ''}`, p.avatar, p.deco);
     });
     const mine = riders.get(me.key) || 0;
     setRigLabel(me.rig, `${mayorKey === me.key ? '👑 ' : ''}${mine ? `Siz (+${mine})` : 'Siz'}`, me.avatar, town.decoMe);
@@ -15217,7 +15217,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
         THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, makeLabel, makeHuman, dispose: disposeTree,
         world: () => world, me: () => me, weather: () => weather, lampMat: () => lampMat,
         el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, sm, twPost, twRe, twLoad, twNear, openTw,
-        closeSheet, setGuide, startJob, openBank, openElection, weatherAt, WEATHER, WEATHER_MS, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
+        closeSheet, setGuide, startJob, openBank, openElection, openDaily, weatherAt, WEATHER, WEATHER_MS, setEconomy: (e) => { localVersion += 1; setEconomy(e); },
         TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
       });
       tr.build();
