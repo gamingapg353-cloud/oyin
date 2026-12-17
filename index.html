@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="uz">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,10 +15,11 @@
   <meta property="og:image" content="{{ site_url }}/static/icons/icon-512.png">
   {% if google_verify %}<meta name="google-site-verification" content="{{ google_verify }}">{% endif %}
   <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": site_name, "alternateName": ["Uzummarket O'yin", "Uzummarket", "Oyin"], "url": site_url ~ "/", "description": site_description}|tojson }}</script>
-  <script>try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script>try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) { }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{{ asset('css/main.css') }}">
   <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
   <link rel="icon" href="/static/icons/icon-192.png" type="image/png" sizes="192x192">
@@ -26,6 +28,7 @@
   <meta name="theme-color" content="#0a1020">
   <meta name="apple-mobile-web-app-title" content="O'yin">
 </head>
+
 <body class="page-auth">
   <main class="auth">
     <section class="auth-card">
@@ -49,8 +52,8 @@
           <label class="field__label" for="login">Login</label>
           <div class="input">
             {{ icon('user', 18) }}
-            <input id="login" name="login" type="text" placeholder="login" autocomplete="username"
-                   autocapitalize="none" spellcheck="false" required>
+            <input id="login" name="login" type="text" placeholder="login" autocomplete="username" autocapitalize="none"
+              spellcheck="false" required>
           </div>
         </div>
 
@@ -58,9 +61,9 @@
           <label class="field__label" for="password">Parol</label>
           <div class="input input--action">
             {{ icon('lock', 18) }}
-            <input id="password" name="password" type="password" placeholder="••••••••"
-                   autocomplete="current-password" required>
-            <button type="button" class="input__action" data-toggle-password aria-label="Parolni ko'rsatish">
+            <input id="password" name="password" type="password" placeholder="••••••••" autocomplete="current-password"
+              required>
+            <button type="button" class="input__action" data-toggle-password hidden aria-label="Parolni ko'rsatish">
               {{ icon('eye', 18) }}{{ icon('eye-off', 18) }}
             </button>
           </div>
@@ -70,7 +73,8 @@
           <label class="field__label" for="code">Authenticator kodi</label>
           <div class="input">
             {{ icon('shield', 18) }}
-            <input id="code" name="code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+            <input id="code" name="code" type="text" inputmode="numeric" maxlength="6" placeholder="123456"
+              autocomplete="one-time-code">
           </div>
         </div>
 
@@ -84,4 +88,5 @@
   <script src="{{ asset('js/common.js') }}"></script>
   <script src="{{ asset('js/login.js') }}"></script>
 </body>
+
 </html>

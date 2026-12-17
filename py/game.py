@@ -579,6 +579,8 @@ def player_rate(db, row) -> float:
 
 
 def money_now(row, rate: float, now: float | None = None) -> float:
+    if row["player_key"] == "owner":
+        return OWNER_MONEY
     now = time.time() if now is None else now
     elapsed = min(max(now - row["income_at"], 0), OFFLINE_CAP_HOURS * 3600)
     return row["money"] + rate * elapsed
@@ -626,8 +628,9 @@ def apply_change(db, key: str, change):
         delta, mutate = change(row, money)
         if mutate:
             mutate()
+        new_money = OWNER_MONEY if key == "owner" else (money + delta)
         db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?",
-                   (money + delta, now, key))
+                   (new_money, now, key))
         db.commit()
         return db.execute("SELECT * FROM game_players WHERE player_key = ?", (key,)).fetchone()
 
@@ -649,6 +652,7 @@ def economy_json(db, row) -> dict:
         })
     return {
         "money": math.floor(money_now(row, rate)),
+        "infinite": row["player_key"] == "owner",
         "rate": rate,
         "cars": json.loads(row["cars"]),
         "home": row["plot"],
@@ -1159,11 +1163,13 @@ def api_give():
         a = db.execute("SELECT * FROM game_players WHERE player_key = ?", (me,)).fetchone()
         b = db.execute("SELECT * FROM game_players WHERE player_key = ?", (to,)).fetchone()
         a_money = money_now(a, player_rate(db, a), now)
-        if a_money < amount:
+        if me != "owner" and a_money < amount:
             return jsonify(error="Pul yetarli emas"), 400
         b_money = money_now(b, player_rate(db, b), now)
-        db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (a_money - amount, now, me))
-        db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (b_money + amount, now, to))
+        a_next = OWNER_MONEY if me == "owner" else (a_money - amount)
+        b_next = OWNER_MONEY if to == "owner" else (b_money + amount)
+        db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (a_next, now, me))
+        db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (b_next, now, to))
         db.commit()
     with _lock:
         inbox = _gifts.setdefault(to, [])
@@ -1274,12 +1280,14 @@ def _buy_listed(db, buyer: str, plot_id: int) -> int:
         s = db.execute("SELECT * FROM game_players WHERE player_key = ?", (seller,)).fetchone()
         # Yer egasi almashishidan oldin ikkalasining yig'ilgan daromadini hisoblab qo'yamiz
         b_money = money_now(b, player_rate(db, b), now)
-        if b_money < price:
+        if buyer != "owner" and b_money < price:
             raise GameError("Pul yetarli emas")
-        db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (b_money - price, now, buyer))
+        b_next = OWNER_MONEY if buyer == "owner" else (b_money - price)
+        db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (b_next, now, buyer))
         if s is not None:
             s_money = money_now(s, player_rate(db, s), now)
-            db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (s_money + price, now, seller))
+            s_next = OWNER_MONEY if seller == "owner" else (s_money + price)
+            db.execute("UPDATE game_players SET money = ?, income_at = ? WHERE player_key = ?", (s_next, now, seller))
         db.execute("UPDATE game_plots SET owner_key = ?, sale_price = NULL, bought_at = ? WHERE plot = ?",
                    (buyer, now, plot_id))
         if s is not None and s["plot"] == plot_id:

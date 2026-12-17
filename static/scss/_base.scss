@@ -373,6 +373,10 @@ a {
     background: transparent;
     color: var(--muted);
 
+    &[hidden] {
+      display: none;
+    }
+
     &:hover {
       color: var(--text);
       background: var(--surface-2);

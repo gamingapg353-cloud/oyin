@@ -24,10 +24,10 @@
   <!-- Yuqori panel: orqaga, pul, kim o'ynayapti -->
   <header class="hud hud--top">
     <a class="hud-btn" href="/panel#games" title="Panelga qaytish" aria-label="Panelga qaytish">{{ icon('arrow-left') }}</a>
-    <div class="hud-money" title="Pulingiz">
+    <div class="hud-money" title="{{ 'Cheksiz pul' if user.role == 'owner' else 'Pulingiz' }}">
       <span class="hud-money__icon">{{ icon('coins', 22) }}</span>
       <div class="hud-money__text">
-        <strong><span id="money">0</span> so'm</strong>
+        <strong><span id="money">{{ '$' if user.role == 'owner' else '0' }}</span><span id="money-unit"{% if user.role == 'owner' %} hidden{% endif %}> so'm</span></strong>
         <small id="rate">+0 so'm / sek</small>
       </div>
     </div>

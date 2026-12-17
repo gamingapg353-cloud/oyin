@@ -10,8 +10,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import config
 import core
 import game
-from core import (RATING_SQL, avatar_url, bump_session_version, current_user, get_db, get_setting, login_required,
-                  owner_required, set_setting, text_field)
+from core import (RATING_SQL, avatar_url, bump_session_version, current_user, get_db, get_setting, hash_password,
+                  login_required, owner_required, set_setting, text_field, verify_password)
 
 bp = Blueprint("accounts", __name__)
 
@@ -210,11 +210,12 @@ def change_my_password():
 
     db = get_db()
     row = db.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
-    if not check_password_hash(row["password_hash"], current):
+    ok, _ = verify_password(row["password_hash"], current)
+    if not ok:
         return jsonify(error="Hozirgi parol noto'g'ri"), 400
     if not new or len(new) > MAX_PASSWORD:
         return jsonify(error=f"Yangi parol 1 dan {MAX_PASSWORD} belgigacha bo'lsin"), 400
-    db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new), user["id"]))
+    db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new), user["id"]))
     # Boshqa qurilmalardagi sessiyalar bekor bo'ladi, shu qurilmada esa kirgan holda qolasiz
     session["sv"] = bump_session_version(user["id"])
     db.commit()
@@ -242,6 +243,9 @@ def set_user_credentials(user_id: int):
         return jsonify(error="Foydalanuvchi topilmadi"), 404
     login_changed = bool(login) and login != row["login"]
     if login_changed:
+        others = db.execute("SELECT login FROM users WHERE id != ?", (user_id,)).fetchall()
+        if any(r["login"].casefold() == login.casefold() for r in others):
+            return jsonify(error=f"«{login}» logini allaqachon band"), 409
         try:
             db.execute("UPDATE users SET login = ? WHERE id = ?", (login, user_id))
         except sqlite3.IntegrityError:
@@ -250,7 +254,7 @@ def set_user_credentials(user_id: int):
     if name:
         db.execute("UPDATE users SET name = ? WHERE id = ?", (name, user_id))
     if password:
-        db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(password), user_id))
+        db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), user_id))
     # Login yoki parol almashsa — u odam hamma qurilmadan chiqib ketadi (faqat ism almashsa — yo'q)
     if login_changed or password:
         bump_session_version(user_id)
@@ -267,7 +271,7 @@ def set_user_password(user_id: int):
     if not new or len(new) > MAX_PASSWORD:
         return jsonify(error=f"Yangi parol 1 dan {MAX_PASSWORD} belgigacha bo'lsin"), 400
     db = get_db()
-    cur = db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(new), user_id))
+    cur = db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new), user_id))
     if cur.rowcount == 0:
         return jsonify(error="Foydalanuvchi topilmadi"), 404
     bump_session_version(user_id)

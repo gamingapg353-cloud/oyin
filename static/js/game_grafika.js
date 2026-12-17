@@ -39,7 +39,7 @@ export function applyQuality(q, save = true) {
       sun.shadow.mapSize.set(size, size);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
-    renderer.shadowMap.type = q === 'high' ? C.THREE.PCFSoftShadowMap : C.THREE.PCFShadowMap;
+    renderer.shadowMap.type = C.THREE.PCFShadowMap;
   }
   // Materiallar soya rejimi o'zgarganda qayta yig'iladi
   C.scene.traverse((o) => { if (o.material && o.material.needsUpdate !== undefined) o.material.needsUpdate = true; });

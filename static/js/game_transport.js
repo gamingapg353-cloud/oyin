@@ -884,28 +884,44 @@ export function initTransport(c) {
       err(e);
     }
   }
-  async function skyGo() {
+  async function skyGo(auto = false) {
+    const m = me();
     try {
-      const d = await c.api('/api/game/transport/sky/go', { method: 'POST' });
+      const d = await c.api('/api/game/transport/sky/go', {
+        method: 'POST',
+        body: { x: Math.round(m.x), y: Math.round(m.y), h: Math.round(m.h), car: m.car || null },
+      });
+      S2.gateAt = now() + 8000;
       c.bump();
-      const m = me();
       metroFx('☁️ Bulutlar oroli', '☁️ Bulutlar orasidan uchyapmiz…', '🚁');
+      m.fly = false;
+      m.h = 0;
+      m.vx = 0;
+      m.vz = 0;
+      if (m.car) c.setCar(null);
       m.x = d.x;
       m.y = d.y;
       c.toast('☁️ Bulutlar ustidagi orolga xush kelibsiz! Yulduzlarni yig\'ing, kamalak ko\'prikdan o\'ting', 'success');
     } catch (e) {
-      err(e);
+      S2.gateAt = now() + 1000;
+      if (!auto) err(e);
     }
   }
   async function skyBack() {
+    const m = me();
     try {
-      const d = await c.api('/api/game/transport/sky/back', { method: 'POST' });
+      const d = await c.api('/api/game/transport/sky/back', {
+        method: 'POST',
+        body: { x: Math.round(m.x), y: Math.round(m.y) },
+      });
       c.bump();
-      const m = me();
       metroFx('🏙️ Shahar', '☁️ Bulutdan pastga sirg\'anyapmiz…', '🪂');
+      m.fly = false;
       m.x = d.x;
       m.y = d.y;
       m.h = 0;
+      m.vx = 0;
+      m.vz = 0;
     } catch (e) {
       err(e);
     }
@@ -917,8 +933,9 @@ export function initTransport(c) {
     if (!T || !T.docks) return null;
     const flyingNow = (car && car.flies) || heroOn();
     // Oltin halqa (shahar tepasida)
-    if (flyingNow && m.h > 110 && near(T.sky_gate, 280)) return { kind: 'fun', d: 0, text: '☁️ Bulutlar oroliga uchish', act: skyGo };
-    if (!car && !m.boat && near(T.sky_down, 160)) return { kind: 'fun', d: 1, text: '⬇️ Shaharga tushish (bulut sirpanchig\'i)', act: skyBack };
+    if (flyingNow && m.h >= 70 && near(T.sky_gate, 300)) return { kind: 'fun', d: 0, text: '☁️ Bulutlar oroliga uchish', act: () => skyGo(false) };
+    if (car && car.flies && m.h < 70 && near(T.sky_gate, 260)) return { kind: 'fun', d: 1, text: "☁️ Bulutlar oroli — Probel bilan ko'tariling", act: () => c.toast("Probel tugmasini bosib oltin halqaga ko'tariling ☁️") };
+    if (!car && !m.boat && near(T.sky_down, 180)) return { kind: 'fun', d: 1, text: '⬇️ Shaharga tushish (bulut sirpanchig\'i)', act: skyBack };
     // Suv osti kemasi
     if (S2.sub) {
       const dk = nearDock(230);
@@ -1086,10 +1103,9 @@ export function initTransport(c) {
     if (S2.gate) S2.gate.rotation.y += dt * 0.3;
     // Oltin halqadan uchib o'tish — o'zi bulutlar oroliga olib chiqadi
     const flyNow = (m.car && c.cars()[m.car]?.flies) || heroOn();
-    if (flyNow && m.h > 110 && near(T.sky_gate, 150) && !S2.gateBusy && now() > (S2.gateAt || 0)) {
+    if (flyNow && m.h >= 80 && near(T.sky_gate, 180) && !S2.gateBusy && now() > (S2.gateAt || 0)) {
       S2.gateBusy = true;
-      S2.gateAt = now() + 8000;
-      skyGo().finally(() => { S2.gateBusy = false; });
+      skyGo(true).finally(() => { S2.gateBusy = false; });
     }
     S2.itemViews.forEach((v) => { v.rotation.y += dt * 2; });
     if (S2.chest) S2.chest.visible = !(S.data && S.data.sky_prize);

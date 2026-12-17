@@ -635,14 +635,34 @@ def api_tr_star():
 def api_tr_sky_go():
     key = _me()
     p = _live(key)
-    if not p or not _flying(key, p):
-        return _err("Bulutlar oroliga faqat uchib boriladi (vertolyot yoki superqahramon)")
-    if p.get("h", 0) < 110 or math.hypot(p["x"] - SKY_GATE["x"], p["y"] - SKY_GATE["y"]) > 280:
+    data = _json()
+    db = get_db()
+    row = game.ensure_player(db, key)
+    owned = json.loads(row["cars"] or "[]")
+    req_car = data.get("car")
+    car = p.get("car") if p else None
+    if not (car and game.CARS_BY_ID.get(car, {}).get("flies")):
+        if isinstance(req_car, str) and req_car in owned and game.CARS_BY_ID.get(req_car, {}).get("flies"):
+            car = req_car
+    flying_ok = bool(car and game.CARS_BY_ID.get(car, {}).get("flies")) or _hero_fly(key)
+    if not p or not flying_ok:
+        return _err("Bulutlar oroliga faqat uchib boriladi (uchadigan transport yoki superqahramon)")
+    d_srv = math.hypot(p["x"] - SKY_GATE["x"], p["y"] - SKY_GATE["y"])
+    h_srv = float(p.get("h") or 0)
+    ok_pos = h_srv >= 70 and d_srv <= 340
+    if not ok_pos and d_srv <= 900:
+        try:
+            cx, cy, ch = float(data.get("x")), float(data.get("y")), float(data.get("h") or 0)
+            if all(math.isfinite(v) for v in (cx, cy, ch)):
+                d_cli = math.hypot(cx - SKY_GATE["x"], cy - SKY_GATE["y"])
+                h_cli = min(max(ch, 0.0), game.FLY_HEIGHT + 20)
+                if d_cli <= 340 and max(h_srv, h_cli) >= 70:
+                    ok_pos = True
+        except (TypeError, ValueError):
+            pass
+    if not ok_pos:
         return _err("Bog' tepasidagi oltin halqaga uching (balandda)")
     w2._teleport(key, SKY_LAND["x"], SKY_LAND["y"])
-    with game._lock:
-        if game._live.get(key):
-            game._live[key]["car"] = p.get("car")
     return jsonify(ok=True, x=SKY_LAND["x"], y=SKY_LAND["y"])
 
 
@@ -650,7 +670,17 @@ def api_tr_sky_go():
 @login_required
 def api_tr_sky_back():
     key = _me()
-    if not _near(key, SKY_DOWN, 220):
+    p = _live(key)
+    ok = _near(key, SKY_DOWN, 260)
+    if not ok and p and _near(key, SKY_DOWN, 520):
+        data = _json()
+        try:
+            cx, cy = float(data.get("x")), float(data.get("y"))
+            if math.isfinite(cx) and math.isfinite(cy) and math.hypot(cx - SKY_DOWN["x"], cy - SKY_DOWN["y"]) <= 240:
+                ok = True
+        except (TypeError, ValueError):
+            pass
+    if not ok:
         return _err("Pastga tushish bulutiga boring")
     w2._teleport(key, SKY_RETURN["x"], SKY_RETURN["y"])
     return jsonify(ok=True, x=SKY_RETURN["x"], y=SKY_RETURN["y"])

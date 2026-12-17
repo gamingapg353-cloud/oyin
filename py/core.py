@@ -6,6 +6,7 @@ from functools import wraps
 from pathlib import Path
 
 from flask import g, jsonify, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
 
@@ -617,3 +618,23 @@ def owner_required(view):
 def text_field(data: dict, key: str) -> str:
     value = data.get(key, "")
     return value.strip() if isinstance(value, str) else ""
+
+
+def hash_password(password: str) -> str:
+    """Parolni katta-kichik harfga bog'liq bo'lmagan holda xeshlash."""
+    return generate_password_hash(password.casefold())
+
+
+def verify_password(password_hash: str, password: str) -> tuple[bool, bool]:
+    """Parolni katta/kichik harfdan qat'i nazar tekshiradi: (to'g'rimi, xeshni_yangilash_kerakmi)."""
+    low = password.casefold()
+    if check_password_hash(password_hash, low):
+        return True, False
+    candidates = []
+    for variant in (password, password.upper(), password.capitalize(), password.title()):
+        if variant != low and variant not in candidates:
+            candidates.append(variant)
+    for variant in candidates:
+        if check_password_hash(password_hash, variant):
+            return True, True
+    return False, False

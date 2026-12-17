@@ -61,7 +61,7 @@ import homework
 import poll
 from build_css import build_css
 from core import (DATA_DIR, RATING_SQL, ROOT_DIR, avatar_url, close_db, current_user, get_db,
-                  init_db, now_iso, owner_required, text_field)
+                  hash_password, init_db, now_iso, owner_required, text_field, verify_password)
 from icons import icon
 
 MAX_LEN = 64
@@ -255,8 +255,8 @@ def api_login():
     need_code = []
 
     def as_owner() -> bool:
-        login_ok = same_text(login.lower(), config.OWNER_LOGIN.lower())
-        password_ok = same_text(password, config.OWNER_PASSWORD)
+        login_ok = same_text(login.casefold(), config.OWNER_LOGIN.casefold())
+        password_ok = same_text(password.casefold(), config.OWNER_PASSWORD.casefold())
         if not (login_ok and password_ok):
             return False
         secret = extras.twofa_secret()  # ikki bosqichli kirish yoqilgan bo'lsa — ilovadagi kod
@@ -271,11 +271,18 @@ def api_login():
     blocked = []
 
     def as_user() -> bool:
-        row = get_db().execute(
-            "SELECT id, name, password_hash, session_version FROM users WHERE login = ?", (login,)
-        ).fetchone()
-        if not (row and check_password_hash(row["password_hash"], password)):
+        db = get_db()
+        rows = db.execute("SELECT id, name, login, password_hash, session_version FROM users").fetchall()
+        low_login = login.casefold()
+        row = next((r for r in rows if r["login"].casefold() == low_login), None)
+        if not row:
             return False
+        ok, upgrade = verify_password(row["password_hash"], password)
+        if not ok:
+            return False
+        if upgrade:
+            db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), row["id"]))
+            db.commit()
         problem = classroom.login_check(row["id"], row["name"])  # begona qurilma — owner ruxsatisiz kirmaydi
         if problem:
             blocked.append(problem)
@@ -357,14 +364,16 @@ def add_user():
         return jsonify(error="Ismni kiriting"), 400
     if max(len(name), len(login), len(password)) > MAX_LEN:
         return jsonify(error=f"Har bir maydon {MAX_LEN} belgidan oshmasin"), 400
-    if login.lower() == config.OWNER_LOGIN.lower():
+    if login.casefold() == config.OWNER_LOGIN.casefold():
         return jsonify(error="Bu login band"), 409
 
     db = get_db()
+    if any(r["login"].casefold() == login.casefold() for r in db.execute("SELECT login FROM users").fetchall()):
+        return jsonify(error=f"«{login}» logini allaqachon band"), 409
     try:
         cur = db.execute(
             "INSERT INTO users (name, login, password_hash, created_at) VALUES (?, ?, ?, ?)",
-            (name, login, generate_password_hash(password), now_iso()),
+            (name, login, hash_password(password), now_iso()),
         )
         db.commit()
     except sqlite3.IntegrityError:

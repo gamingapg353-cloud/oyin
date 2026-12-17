@@ -247,7 +247,7 @@
       return node;
     };
     grid.append(
-      item('coins', 'Pul', `${formatNumber(g.money)} so'm`),
+      item('coins', 'Pul', g.infinite ? '$' : `${formatNumber(g.money)} so'm`),
       item('home', `Yerlar va binolar (${g.buildings.length} ta)`, g.buildings.length
         ? g.buildings.map((b) => (b.level ? `${b.name} (${b.level} qavat)` : b.name) + (b.home ? ' — Ota hovli' : '')).join(', ')
         : "Hali yo'q"),

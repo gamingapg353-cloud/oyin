@@ -77,8 +77,9 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     box.replaceChildren(el('span', '', message));
   }
 
-  // Pul har soniyada o'sadi (binolar daromadi so'm/soniya)
+  // Pul har soniyada o'sadi (binolar daromadi so'm/soniya; ownerda cheksiz)
   function money() {
+    if (IS_OWNER || (economy && economy.infinite)) return Infinity;
     if (!economy) return 0;
     return economy.money + (economy.rate * (Date.now() - economyAt)) / 1000;
   }
@@ -274,7 +275,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = TOUCH ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
   const SKY = new THREE.Color('#9fd3f7');
@@ -299,7 +300,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     fog: false,
     uniforms: { top: { value: SKY_TOP }, bottom: { value: SKY } },
     vertexShader: 'varying vec3 vP; void main() { vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main() { float h = clamp(vP.y * 1.5, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.65)), 1.0); #include <tonemapping_fragment>\n #include <colorspace_fragment>\n }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main() { float h = clamp(vP.y * 1.5, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.65)), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   }));
   skyDome.renderOrder = -1;
   skyDome.frustumCulled = false;
@@ -2281,11 +2282,19 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     new Set([...before.keys(), ...town.shops.keys()]).forEach((id) => { if ((before.get(id) || '') !== shopSig(id)) renderPlot(id); });
   }
 
-  // "SOTUVDA" taxtachasi darvoza yonida
+  // "SOTUVDA" taxtachasi darvoza yonida (har ikki tomondan to'g'ri o'qiladi)
   function saleBoard(group, gx, near, out, price) {
     const post = box(3, 30, 3, mat('#78350f'), gx + 50, 15, near - out * 18);
-    const board = signPlane(`SOTUVDA\n${formatNumber(price)} so'm`, 62, 30, '#b45309', '#ffffff');
+    const txt = `SOTUVDA\n${formatNumber(price)} so'm`;
+    const board = new THREE.Group();
     board.position.set(gx + 50, 34, near - out * 18);
+    [0, Math.PI].forEach((rot) => {
+      const face = signPlane(txt, 62, 30, '#b45309', '#ffffff');
+      face.material.side = THREE.FrontSide;
+      face.rotation.y = rot;
+      face.position.z = rot ? -0.4 : 0.4;
+      board.add(face);
+    });
     if (out < 0) board.rotation.y = Math.PI;
     group.add(post, board);
   }
@@ -2773,7 +2782,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
   // ---------------- Pul, mashina ----------------
   let sheetSig = '';
   function setEconomy(next) {
-    if (economy && next && me) {
+    if (economy && next && me && !IS_OWNER && !next.infinite) {
       // Passiv daromaddan tashqari pul tushsa — tangalar sachraydi
       const gain = next.money - (economy.money + (economy.rate * (Date.now() - economyAt)) / 1000);
       if (gain >= 50) gfx.coins(gain);
@@ -3185,7 +3194,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
       lift + Math.sin(pitch) * dist,
       me.y + Math.cos(cam.yaw) * horiz,
     );
-    const k = camReady ? 1 - Math.exp(-dt * 8) : 1;
+    const k = !camReady || camPos.distanceTo(want) > 900 ? 1 : 1 - Math.exp(-dt * 8);
     camPos.lerp(want, k);
     camLook.lerp(target, k);
     camReady = true;
@@ -4307,7 +4316,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
 
   function renderGiveSheet(body, st) {
     const p = st.person;
-    setHead('coins', `${p.name}ga pul berish`, `Sizda ${formatNumber(money())} so'm bor`);
+    setHead('coins', `${p.name}ga pul berish`, IS_OWNER ? 'Sizda cheksiz pul ($) bor' : `Sizda ${formatNumber(money())} so'm bor`);
     const box2 = el('div', 'sale');
     box2.append(el('strong', 'sale__title', 'Qancha berasiz?'));
     const row = el('div', 'sale__row');
@@ -14024,10 +14033,10 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     const stats = el('div', 'bank-stats');
     const stat = (label, value, cls = '') => {
       const c = el('div', `bank-stat ${cls}`);
-      c.append(el('small', '', label), el('strong', '', `${formatNumber(value)} so'm`));
+      c.append(el('small', '', label), el('strong', '', value === Infinity ? '$' : `${formatNumber(value)} so'm`));
       stats.append(c);
     };
-    stat('Hamyonda', Math.floor(money()));
+    stat('Hamyonda', money() === Infinity ? Infinity : Math.floor(money()));
     stat('Bankda', d.bank, 'bank-stat--good');
     stat('Qarz', d.loan, d.loan ? 'bank-stat--bad' : '');
     const box2 = el('div', 'sale');
@@ -14938,12 +14947,15 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
   $('btn-menu').addEventListener('click', () => openSheet({ kind: 'hub' }));
 
   // ---------------- HUD ----------------
-  let shownMoney = -1;
+  let shownMoney = null;
   function updateHud() {
-    const value = Math.floor(money());
+    const inf = IS_OWNER || Boolean(economy && economy.infinite);
+    const value = inf ? '$' : Math.floor(money());
     if (value !== shownMoney) {
       shownMoney = value;
-      $('money').textContent = formatNumber(value);
+      $('money').textContent = inf ? '$' : formatNumber(value);
+      const unit = $('money-unit');
+      if (unit) unit.hidden = inf;
     }
     const rateText = `+${fmtRate(economy.rate)} so'm / sek`;
     if ($('rate').textContent !== rateText) $('rate').textContent = rateText;

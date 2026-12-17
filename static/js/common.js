@@ -20,16 +20,31 @@
     });
   });
 
-  // Parolni ko'rsatish / yashirish
+  // Parolni ko'rsatish / yashirish: birinchi harf yozilishi bilan ko'z paydo bo'ladi
   document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+    const input = btn.parentElement.querySelector('input');
+    if (!input) return;
+    const syncEye = () => {
+      const hasText = input.value.length > 0;
+      btn.hidden = !hasText;
+      if (!hasText && input.type !== 'password') {
+        input.type = 'password';
+        btn.classList.remove('is-on');
+        btn.setAttribute('aria-label', "Parolni ko'rsatish");
+      }
+    };
+    input.addEventListener('input', syncEye);
+    input.addEventListener('change', syncEye);
+    if (input.form) input.form.addEventListener('reset', () => requestAnimationFrame(syncEye));
     btn.addEventListener('click', () => {
-      const input = btn.parentElement.querySelector('input');
       const show = input.type === 'password';
       input.type = show ? 'text' : 'password';
       btn.classList.toggle('is-on', show);
       btn.setAttribute('aria-label', show ? 'Parolni yashirish' : "Parolni ko'rsatish");
       input.focus();
     });
+    syncEye();
+    setTimeout(syncEye, 250);
   });
 
   // Ismga qarab doimiy avatar rangi

@@ -56,7 +56,7 @@
       const info = el('div', '');
       info.append(nm, el('small', 'muted', (d.titles.find((x) => x.id === d.title) || {}).name || 'Unvonsiz'));
       prev.append(av, info);
-      body.append(prev, el('p', 'muted', `Profilda, reytingda, chatda va o'yinda ko'rinadi. Hamyoningiz: ${formatNumber(Math.floor(d.money))} so'm`));
+      body.append(prev, el('p', 'muted', `Profilda, reytingda, chatda va o'yinda ko'rinadi. Hamyoningiz: ${APP.role === 'owner' ? '$' : `${formatNumber(Math.floor(d.money))} so'm`}`));
       const set = (kind, id, x) => {
         if (!x.own && x.price && !window.confirm(`«${x.name}» — ${formatNumber(x.price)} so'm (o'yin puli). Olasizmi?`)) return;
         api('/api/deco', { method: 'POST', body: { kind, id } }).then(draw).catch(fail);

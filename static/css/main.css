@@ -413,6 +413,10 @@ a {
   color: var(--muted);
 }
 
+.input__action[hidden] {
+  display: none;
+}
+
 .input__action:hover {
   color: var(--text);
   background: var(--surface-2);
