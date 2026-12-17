@@ -1324,8 +1324,55 @@ textarea.input { resize: vertical; }
   background: linear-gradient(135deg, rgba(239, 68, 68, 0.1), transparent 60%), var(--surface);
 
   h2 { margin: 0 0 4px; }
-  .sx-row { margin-top: 12px; }
+  .sx-row { margin-top: 12px; flex-wrap: wrap; }
   &__icon { font-size: 40px; animation: lv-pulse 1.6s infinite; }
+}
+
+.lv-obs {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  &__fields {
+    display: grid;
+    gap: 10px;
+  }
+
+  &__row {
+    display: grid;
+    gap: 6px;
+
+    .sx-in {
+      flex: 1 1 220px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+  }
+
+  &__guide {
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
 }
 
 .lv-tag {

@@ -7,7 +7,12 @@ ma'lumotini uzatadi — shuning uchun bepul serverga og'irlik tushmaydi. Holat x
 Kalendar: darslar, imtihonlar, tadbirlar (owner/admin hammaga qo'yadi), shaxsiy eslatmalar, tug'ilgan kunlar,
 uy vazifa muddatlari va dars jadvali bitta oylik jadvalda.
 """
+import base64
+import hashlib
+import hmac
 import itertools
+import json
+import os
 import time
 from datetime import date, timedelta
 
@@ -31,11 +36,95 @@ CREATE INDEX IF NOT EXISTS idx_cal_day ON cal_event (day);
 
 KINDS = {"dars": "📚", "imtihon": "📝", "tadbir": "🎉", "eslatma": "📌"}
 HOST_TIMEOUT = 25
+OBS_TIMEOUT = 6 * 3600
 VIEWER_TIMEOUT = 20
 CHAT_KEEP = 200
 _streams: dict = {}
 _ids = itertools.count(1)
 _msg_ids = itertools.count(1)
+_obs_loaded = False
+
+
+def _obs_env() -> dict:
+    return {
+        "url": os.environ.get("LIVEKIT_URL", "").strip(),
+        "api_key": os.environ.get("LIVEKIT_API_KEY", "").strip(),
+        "api_secret": os.environ.get("LIVEKIT_API_SECRET", "").strip(),
+        "room": os.environ.get("LIVEKIT_OBS_ROOM", "oyin-obs").strip() or "oyin-obs",
+        "whip_url": os.environ.get("LIVEKIT_OBS_WHIP_URL", "").strip(),
+        "whip_key": os.environ.get("LIVEKIT_OBS_WHIP_KEY", "").strip(),
+        "rtmp_url": os.environ.get("LIVEKIT_OBS_RTMP_URL", "").strip(),
+        "rtmp_key": os.environ.get("LIVEKIT_OBS_RTMP_KEY", "").strip(),
+    }
+
+
+def _obs_ready() -> bool:
+    c = _obs_env()
+    has_ingest = bool((c["whip_url"] and c["whip_key"]) or (c["rtmp_url"] and c["rtmp_key"]))
+    return bool(c["url"] and c["api_key"] and c["api_secret"] and has_ingest)
+
+
+def _b64u(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _lk_viewer_token(identity: str, name: str, room: str) -> str:
+    """LiveKit tomoshabin tokeni (HS256 JWT — tashqi tarmoq kerak emas, faqat ko'rish huquqi)."""
+    c = _obs_env()
+    now = int(time.time())
+    hdr = _b64u(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    claims = {
+        "iss": c["api_key"],
+        "sub": identity,
+        "name": name,
+        "nbf": now - 10,
+        "exp": now + 3 * 3600,
+        "video": {"roomJoin": True, "room": room, "canPublish": False, "canSubscribe": True, "canPublishData": False},
+    }
+    pay = _b64u(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
+    sig = _b64u(hmac.new(c["api_secret"].encode("utf-8"), f"{hdr}.{pay}".encode("ascii"), hashlib.sha256).digest())
+    return f"{hdr}.{pay}.{sig}"
+
+
+def _save_obs(stream: dict | None) -> None:
+    try:
+        if stream is None:
+            core.set_setting("live_obs", "")
+        else:
+            core.set_setting("live_obs", json.dumps({
+                "id": stream["id"], "host": stream["host"], "name": stream["name"], "avatar": stream["avatar"],
+                "title": stream["title"], "started": stream["started"], "room": stream["room"],
+            }))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _restore_obs(now: float) -> None:
+    global _obs_loaded
+    if _obs_loaded:
+        return
+    _obs_loaded = True
+    try:
+        raw = core.get_setting("live_obs", "")
+        if not raw:
+            return
+        d = json.loads(raw)
+        if not isinstance(d, dict) or now - float(d.get("started") or 0) > OBS_TIMEOUT:
+            core.set_setting("live_obs", "")
+            return
+        sid = int(d.get("id") or next(_ids))
+        while True:
+            cur = next(_ids)
+            if cur > sid:
+                break
+        _streams[sid] = {
+            "id": sid, "mode": "obs", "room": d.get("room") or _obs_env()["room"],
+            "host": d["host"], "name": d["name"], "avatar": d.get("avatar"),
+            "title": d.get("title") or "OBS jonli efir", "started": float(d["started"]),
+            "ping": now, "viewers": {}, "chat": [],
+        }
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def upgrade(db) -> None:
@@ -55,9 +144,14 @@ def _staff(user) -> bool:
 #  Jonli efir
 # --------------------------------------------------------------------------- #
 def _cleanup(now: float) -> None:
+    _restore_obs(now)
     for sid, s in list(_streams.items()):
-        if now - s["ping"] > HOST_TIMEOUT:
+        limit = OBS_TIMEOUT if s.get("mode") == "obs" else HOST_TIMEOUT
+        ref = s["started"] if s.get("mode") == "obs" else s["ping"]
+        if now - ref > limit:
             _streams.pop(sid, None)
+            if s.get("mode") == "obs":
+                _save_obs(None)
             continue
         for vk, v in list(s["viewers"].items()):
             if now - v["t"] > VIEWER_TIMEOUT:
@@ -65,8 +159,8 @@ def _cleanup(now: float) -> None:
 
 
 def _public(s: dict, me: str) -> dict:
-    return {"id": s["id"], "title": s["title"], "host": s["host"], "name": s["name"], "avatar": s["avatar"],
-            "started": s["started"], "viewers": len(s["viewers"]), "mine": s["host"] == me}
+    return {"id": s["id"], "mode": s.get("mode", "webrtc"), "title": s["title"], "host": s["host"], "name": s["name"],
+            "avatar": s["avatar"], "started": s["started"], "viewers": len(s["viewers"]), "mine": s["host"] == me}
 
 
 @bp.get("/api/live")
@@ -74,7 +168,24 @@ def _public(s: dict, me: str) -> dict:
 def api_live_list():
     user = current_user()
     _cleanup(time.time())
-    return jsonify(streams=[_public(s, user["key"]) for s in _streams.values()], can_host=_staff(user))
+    staff = _staff(user)
+    return jsonify(streams=[_public(s, user["key"]) for s in _streams.values()], can_host=staff,
+                   obs_ready=_obs_ready() if staff else False)
+
+
+@bp.get("/api/live/obs/config")
+@login_required
+def api_live_obs_config():
+    user = current_user()
+    if not _staff(user):
+        return _err("Faqat owner yoki admin uchun", 403)
+    c = _obs_env()
+    return jsonify(
+        ready=_obs_ready(),
+        room=c["room"],
+        whip={"url": c["whip_url"], "key": c["whip_key"]} if (c["whip_url"] and c["whip_key"]) else None,
+        rtmp={"url": c["rtmp_url"], "key": c["rtmp_key"]} if (c["rtmp_url"] and c["rtmp_key"]) else None,
+    )
 
 
 @bp.post("/api/live/start")
@@ -83,17 +194,45 @@ def api_live_start():
     user = current_user()
     if not _staff(user):
         return _err("Jonli efirni faqat owner yoki admin boshlaydi", 403)
-    title = str((request.get_json(silent=True) or {}).get("title") or "").strip()[:80] or "Jonli dars"
+    body = request.get_json(silent=True) or {}
+    mode = "obs" if body.get("mode") == "obs" else "webrtc"
+    if mode == "obs" and not _obs_ready():
+        return _err("OBS / LiveKit sozlanmagan (.env faylini tekshiring)")
+    title = str(body.get("title") or "").strip()[:80] or ("OBS jonli efir" if mode == "obs" else "Jonli dars")
     now = time.time()
     _cleanup(now)
     for s in list(_streams.values()):
-        if s["host"] == user["key"]:
+        if s["host"] == user["key"] or (mode == "obs" and s.get("mode") == "obs"):
             _streams.pop(s["id"], None)
+            if s.get("mode") == "obs":
+                _save_obs(None)
     sid = next(_ids)
-    _streams[sid] = {"id": sid, "host": user["key"], "name": user["name"], "avatar": user.get("avatar"), "title": title,
-                     "started": now, "ping": now, "viewers": {}, "chat": []}
+    stream = {"id": sid, "mode": mode, "room": _obs_env()["room"] if mode == "obs" else "",
+              "host": user["key"], "name": user["name"], "avatar": user.get("avatar"), "title": title,
+              "started": now, "ping": now, "viewers": {}, "chat": []}
+    _streams[sid] = stream
+    if mode == "obs":
+        _save_obs(stream)
     classroom.notify_all_users(f"🔴 {user['name']} jonli efirda: {title}", f"#live/{sid}")
-    return jsonify(stream=_public(_streams[sid], user["key"]))
+    return jsonify(stream=_public(stream, user["key"]))
+
+
+@bp.get("/api/live/<int:sid>/obs/token")
+@login_required
+def api_live_obs_token(sid: int):
+    """OBS (LiveKit) efirini ko'rish uchun qisqa muddatli tomoshabin tokeni."""
+    user = current_user()
+    s = _stream(sid)
+    if s is None or s.get("mode") != "obs":
+        return _err("OBS efir topilmadi", 404)
+    if not _obs_ready():
+        return _err("LiveKit sozlanmagan", 500)
+    if s["host"] != user["key"]:
+        s["viewers"][user["key"]] = {"t": time.time(), "n": 0}
+    c = _obs_env()
+    identity = f"{user['key']}-{int(time.time() * 1000) % 100000}"
+    token = _lk_viewer_token(identity, user["name"], s["room"])
+    return jsonify(url=c["url"], token=token, room=s["room"])
 
 
 def _stream(sid: int):
@@ -156,6 +295,8 @@ def api_live_watch(sid: int):
     s = _stream(sid)
     if s is None:
         return jsonify(ended=True)
+    if s.get("mode") == "obs" and s["host"] != user["key"]:
+        s["viewers"][user["key"]] = {"t": time.time(), "n": 0}
     v = s["viewers"].get(user["key"])
     if v:
         v["t"] = time.time()
@@ -180,6 +321,8 @@ def api_live_stop(sid: int):
     s = _streams.get(sid)
     if s and (s["host"] == user["key"] or user["role"] == "owner"):
         _streams.pop(sid, None)
+        if s.get("mode") == "obs":
+            _save_obs(None)
     return jsonify(ok=True)
 
 

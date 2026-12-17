@@ -15,27 +15,58 @@
   }
 
   // =====================================================================
-  //  Jonli efir
+  //  Jonli efir (WebRTC kamera/ekran + OBS LiveKit)
   // =====================================================================
-  const lv = { sid: null, role: null, timer: 0, pcs: {}, pc: null, stream: null, cam: null, screen: null, after: 0, n: 0, applied: 0, badAt: 0 };
-  function stopLive(sendStop) {
+  const lv = { sid: null, role: null, mode: null, timer: 0, pcs: {}, pc: null, room: null, audioEl: null, stream: null, cam: null, screen: null, after: 0, n: 0, applied: 0, badAt: 0 };
+  let lkPromise = null;
+  function loadLiveKit() {
+    if (window.LivekitClient) return Promise.resolve(window.LivekitClient);
+    if (!lkPromise) {
+      lkPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = '/static/vendor/livekit-client.umd.min.js';
+        s.onload = () => (window.LivekitClient ? resolve(window.LivekitClient) : reject(new Error('LiveKit SDK yuklanmadi')));
+        s.onerror = () => reject(new Error('LiveKit SDK yuklanmadi'));
+        document.head.append(s);
+      });
+    }
+    return lkPromise;
+  }
+  function copyText(text, label) {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast(`${label} nusxalandi ✓`)).catch(() => toast('Nusxalab bo\'lmadi'));
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast(`${label} nusxalandi ✓`);
+    }
+  }
+  function stopLive(sendStop, forceStopObs = false) {
     clearInterval(lv.timer);
     lv.timer = 0;
     Object.values(lv.pcs).forEach((p) => p.pc.close());
     lv.pcs = {};
     lv.pc?.close();
     lv.pc = null;
+    if (lv.room) { try { lv.room.disconnect(); } catch { /* */ } lv.room = null; }
+    if (lv.audioEl) { lv.audioEl.remove(); lv.audioEl = null; }
     [lv.cam, lv.screen].forEach((s) => s?.getTracks().forEach((t) => t.stop()));
     lv.cam = lv.screen = lv.stream = null;
-    if (lv.sid && lv.role === 'host' && sendStop) api(`/api/live/${lv.sid}/stop`, { method: 'POST' }).catch(() => {});
+    if (lv.sid && lv.role === 'host' && sendStop && (lv.mode !== 'obs' || forceStopObs)) {
+      api(`/api/live/${lv.sid}/stop`, { method: 'POST' }).catch(() => {});
+    }
     if (lv.sid && lv.role === 'viewer') api(`/api/live/${lv.sid}/leave`, { method: 'POST' }).catch(() => {});
-    lv.sid = lv.role = null;
+    lv.sid = lv.role = lv.mode = null;
   }
   window.addEventListener('hashchange', () => {
-    if (lv.sid && window.location.hash !== `#live/${lv.sid}`) stopLive(true);
+    if (lv.sid && window.location.hash !== `#live/${lv.sid}`) stopLive(true, false);
   });
   window.addEventListener('beforeunload', () => {
-    if (lv.sid && lv.role === 'host') navigator.sendBeacon?.(`/api/live/${lv.sid}/stop`);
+    if (lv.sid && lv.role === 'host' && lv.mode !== 'obs') navigator.sendBeacon?.(`/api/live/${lv.sid}/stop`);
   });
 
   async function liveBadge() {
@@ -48,6 +79,63 @@
   liveBadge();
   setInterval(liveBadge, 30000);
 
+  function renderObsCreds(box, cfg) {
+    box.replaceChildren();
+    const hasWhip = Boolean(cfg.whip);
+    const hasRtmp = Boolean(cfg.rtmp);
+    let proto = hasWhip ? 'whip' : 'rtmp';
+    const tabs = el('div', 'lv-obs__tabs');
+    const body = el('div', 'lv-obs__fields');
+    const guide = el('p', 'sx-muted lv-obs__guide');
+
+    function draw() {
+      const cur = proto === 'whip' ? cfg.whip : cfg.rtmp;
+      body.replaceChildren();
+      const row = (label, value, secret) => {
+        const r = el('div', 'lv-obs__row');
+        r.append(el('small', 'sx-muted', label));
+        const grp = el('div', 'sx-row');
+        const inp = el('input', 'sx-in');
+        inp.readOnly = true;
+        inp.type = secret ? 'password' : 'text';
+        inp.value = value;
+        inp.addEventListener('focus', () => inp.select());
+        grp.append(inp);
+        if (secret) {
+          const eyeBtn = btn('btn btn--ghost', '👁', () => {
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+            eyeBtn.textContent = inp.type === 'password' ? '👁' : '🙈';
+          }, "Kodni ko'rsatish");
+          grp.append(eyeBtn);
+        }
+        grp.append(btn('btn btn--ghost', 'Nusxalash', () => copyText(value, label)));
+        r.append(grp);
+        return r;
+      };
+      body.append(
+        row('Server URL', cur.url, false),
+        row(proto === 'whip' ? 'Bearer Token (Efir kodi)' : 'Stream Key (Efir kodi)', cur.key, true),
+      );
+      guide.textContent = proto === 'whip'
+        ? "OBS Studio → Settings → Stream → Service: WHIP → Server va Bearer Token ni qo'ying → OK → Start Streaming (eng tez va tejamli: 0.5 soniya kechikish)."
+        : "OBS Studio → Settings → Stream → Service: Custom... → Server va Stream Key ni qo'ying → OK → Start Streaming.";
+      tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('is-on', b.dataset.p === proto));
+    }
+
+    if (hasWhip) {
+      const b = btn('lv-btn', '⚡ WHIP (tavsiya — tez)', () => { proto = 'whip'; draw(); });
+      b.dataset.p = 'whip';
+      tabs.append(b);
+    }
+    if (hasRtmp) {
+      const b = btn('lv-btn', '📡 RTMP (klassik OBS)', () => { proto = 'rtmp'; draw(); });
+      b.dataset.p = 'rtmp';
+      tabs.append(b);
+    }
+    box.append(tabs, body, guide);
+    draw();
+  }
+
   async function loadLive(param) {
     const root = $('sx-live');
     if (!root) return;
@@ -58,29 +146,61 @@
     const hero = el('div', 'lv-hero');
     hero.append(el('span', 'lv-hero__icon', '🔴'), el('div', 'sx-grow'));
     hero.lastChild.append(el('h2', '', 'Jonli efir'), el('p', 'sx-muted', d.can_host
-      ? "Kamerangiz yoki ekraningizni o'quvchilarga jonli ko'rsating. Ular chatda savol yozadi."
+      ? "Kamerangiz, ekraningiz yoki OBS Studio orqali o'quvchilarga jonli efir qiling."
       : "Ustoz jonli dars boshlaganda shu yerda ko'rinadi va bildirishnoma keladi."));
+    let obsPanel = null;
     if (d.can_host) {
       const t = input('lv-title', 'Efir mavzusi (masalan: CSS Flexbox)');
-      const go = btn('btn btn--danger', '🔴 Efirni boshlash', async () => {
+      const go = btn('btn btn--danger', '🔴 Kamera / Ekran', async () => {
         if (!navigator.mediaDevices?.getUserMedia) { toast("Brauzer kamerani qo'llamaydi"); return; }
         try {
-          const r = await api('/api/live/start', { method: 'POST', body: { title: t.value.trim() } });
+          const r = await api('/api/live/start', { method: 'POST', body: { title: t.value.trim(), mode: 'webrtc' } });
           window.location.hash = `live/${r.stream.id}`;
         } catch (err) { fail(err); }
       });
       const f = el('div', 'sx-row');
       f.append(t, go);
+      if (d.obs_ready) {
+        obsPanel = el('div', 'lv-obs');
+        obsPanel.hidden = true;
+        const obsToggle = btn('btn btn--primary', '🎬 OBS bilan efir', async () => {
+          obsPanel.hidden = !obsPanel.hidden;
+          if (!obsPanel.hidden && !obsPanel.dataset.loaded) {
+            obsPanel.textContent = 'OBS kodlari yuklanmoqda…';
+            try {
+              const cfg = await api('/api/live/obs/config');
+              obsPanel.dataset.loaded = '1';
+              obsPanel.replaceChildren();
+              const head = el('div', 'lv-obs__head');
+              head.append(el('strong', '', '🎬 OBS Studio ulanish kodlari'), el('span', 'sx-muted', 'Kodni hech kimga bermang'));
+              const creds = el('div');
+              renderObsCreds(creds, cfg);
+              const startObs = btn('btn btn--danger', '🔴 OBS efirni boshlash (o\'quvchilarga xabar berish)', async () => {
+                try {
+                  const r = await api('/api/live/start', { method: 'POST', body: { title: t.value.trim(), mode: 'obs' } });
+                  window.location.hash = `live/${r.stream.id}`;
+                } catch (err) { fail(err); }
+              });
+              obsPanel.append(head, creds, startObs);
+            } catch (err) {
+              obsPanel.hidden = true;
+              fail(err);
+            }
+          }
+        });
+        f.append(obsToggle);
+      }
       hero.lastChild.append(f);
     }
     root.append(hero);
+    if (obsPanel) root.append(obsPanel);
     if (!d.streams.length) { root.append(el('p', 'vt-empty', "📭 Hozir jonli efir yo'q")); return; }
     const grid = el('div', 'st-grid');
     d.streams.forEach((s) => {
       const a = el('a', 'lv-card');
       a.href = `#live/${s.id}`;
       const th = el('div', 'lv-card__thumb');
-      th.append(el('span', 'lv-tag', '● LIVE'), el('span', 'lv-card__eye', `👁 ${s.viewers}`), avatarEl(s.name, s.avatar, 'avatar lv-card__av'));
+      th.append(el('span', 'lv-tag', s.mode === 'obs' ? '● LIVE · OBS' : '● LIVE'), el('span', 'lv-card__eye', `👁 ${s.viewers}`), avatarEl(s.name, s.avatar, 'avatar lv-card__av'));
       a.append(th, el('h3', '', s.title), el('small', 'sx-muted', `${s.name} · ${ago(s.started)} boshlandi`));
       grid.append(a);
     });
@@ -137,15 +257,18 @@
     lv.sid = sid;
     lv.after = 0;
     lv.role = s.mine ? 'host' : 'viewer';
+    lv.mode = s.mode || 'webrtc';
     const page = el('div', 'lv-page');
     const main = el('div', 'lv-main');
     const stage = el('div', 'lv-stage');
     const video = el('video', 'lv-video');
     video.autoplay = true;
     video.playsInline = true;
-    const tag = el('span', 'lv-tag lv-stage__tag', '● LIVE');
+    const tag = el('span', 'lv-tag lv-stage__tag', lv.mode === 'obs' ? '● LIVE · OBS' : '● LIVE');
     const eye = el('span', 'lv-card__eye lv-stage__eye', `👁 ${s.viewers}`);
-    const status = el('div', 'lv-status', lv.role === 'host' ? 'Kamera yoqilmoqda...' : 'Ulanmoqda...');
+    const status = el('div', 'lv-status', lv.mode === 'obs'
+      ? "🎬 OBS efiriga ulanmoqda… (OBS'da Start Streaming bosing)"
+      : (lv.role === 'host' ? 'Kamera yoqilmoqda...' : 'Ulanmoqda...'));
     stage.append(video, tag, eye, status);
     const head = el('div', 'hb-bar');
     head.append(btn('vt-back', [icon('arrow-left'), ' Chiqish'], () => { window.location.hash = 'live'; }));
@@ -157,8 +280,113 @@
     const chat = chatBox(sid);
     page.append(main, chat.box);
     root.append(page);
-    if (lv.role === 'host') host(sid, video, status, eye, ctrls, chat);
+    if (lv.mode === 'obs') obsWatch(sid, video, status, eye, ctrls, chat, main, s.mine);
+    else if (lv.role === 'host') host(sid, video, status, eye, ctrls, chat);
     else viewer(sid, video, status, eye, ctrls, chat);
+  }
+
+  async function obsWatch(sid, video, status, eye, ctrls, chat, main, isHost) {
+    const sound = btn('lv-btn', [icon('volume'), ' Ovozni yoqish'], () => {
+      video.muted = false;
+      if (lv.audioEl) { lv.audioEl.muted = false; lv.audioEl.play().catch(() => {}); }
+      video.play().catch(() => {});
+      sound.hidden = true;
+    });
+    sound.hidden = true;
+    const full = btn('lv-btn', '⛶ To\'liq ekran', () => {
+      if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
+    });
+    ctrls.append(sound, full);
+
+    let credsBox = null;
+    if (isHost) {
+      credsBox = el('div', 'lv-obs');
+      credsBox.hidden = true;
+      const showKeys = btn('lv-btn', '🔑 OBS kodlari', async () => {
+        credsBox.hidden = !credsBox.hidden;
+        if (!credsBox.hidden && !credsBox.dataset.loaded) {
+          credsBox.textContent = 'Yuklanmoqda…';
+          try {
+            const cfg = await api('/api/live/obs/config');
+            credsBox.dataset.loaded = '1';
+            renderObsCreds(credsBox, cfg);
+          } catch (err) { credsBox.hidden = true; fail(err); }
+        }
+      });
+      const stop = btn('btn btn--danger', '⏹ Efirni tugatish', () => {
+        stopLive(true, true);
+        window.location.hash = 'live';
+      });
+      ctrls.append(showKeys, el('span', 'sx-grow'), stop);
+      main.append(credsBox);
+    }
+
+    let hasVideo = false;
+    function showWait() {
+      status.hidden = false;
+      status.textContent = isHost
+        ? "🎬 OBS efiri kutilmoqda… OBS Studio'da «Start Streaming» tugmasini bosing"
+        : "🎬 Efir kutilmoqda… Ustoz OBS'dan videoni yoqishi bilan ko'rinadi";
+    }
+
+    try {
+      const [LK, tok] = await Promise.all([loadLiveKit(), api(`/api/live/${sid}/obs/token`)]);
+      if (lv.sid !== sid) return;
+      const room = new LK.Room({ adaptiveStream: true, dynacast: true });
+      lv.room = room;
+      const attachTrack = (track) => {
+        if (track.kind === LK.Track.Kind.Video) {
+          track.attach(video);
+          hasVideo = true;
+          status.hidden = true;
+          video.play().catch(() => { video.muted = true; video.play().catch(() => {}); sound.hidden = false; });
+        } else if (track.kind === LK.Track.Kind.Audio) {
+          if (lv.audioEl) lv.audioEl.remove();
+          const a = track.attach();
+          a.autoplay = true;
+          a.hidden = true;
+          document.body.append(a);
+          lv.audioEl = a;
+          a.play().catch(() => { sound.hidden = false; });
+        }
+      };
+      room.on(LK.RoomEvent.TrackSubscribed, (track) => attachTrack(track));
+      room.on(LK.RoomEvent.TrackUnsubscribed, (track) => {
+        track.detach();
+        if (track.kind === LK.Track.Kind.Video) {
+          hasVideo = false;
+          showWait();
+        }
+      });
+      room.on(LK.RoomEvent.Reconnecting, () => { status.hidden = false; status.textContent = 'Qayta ulanmoqda…'; });
+      room.on(LK.RoomEvent.Reconnected, () => { if (hasVideo) status.hidden = true; else showWait(); });
+      room.on(LK.RoomEvent.Disconnected, () => { if (lv.sid === sid) { status.hidden = false; status.textContent = 'Aloqa uzildi'; } });
+      await room.connect(tok.url, tok.token);
+      if (lv.sid !== sid) { room.disconnect(); return; }
+      room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => { if (pub.track) attachTrack(pub.track); }));
+      if (!hasVideo) showWait();
+    } catch (err) {
+      status.hidden = false;
+      status.textContent = `⚠️ Ulanib bo'lmadi: ${err.message || err}`;
+    }
+
+    async function poll() {
+      if (lv.sid !== sid) return;
+      try {
+        const r = await api(`/api/live/${sid}/watch?after=${lv.after}`);
+        if (r.ended) {
+          status.hidden = false;
+          status.textContent = '📴 Efir tugadi. Rahmat!';
+          clearInterval(lv.timer);
+          if (lv.room) { try { lv.room.disconnect(); } catch { /* */ } lv.room = null; }
+          return;
+        }
+        eye.textContent = `👁 ${r.stream.viewers}`;
+        chat.add(r.chat);
+      } catch { /* tarmoq */ }
+    }
+    poll();
+    lv.timer = setInterval(poll, 2000);
   }
 
   async function host(sid, video, status, eye, ctrls, chat) {

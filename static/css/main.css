@@ -12816,11 +12816,59 @@ textarea.input {
 
 .lv-hero .sx-row {
   margin-top: 12px;
+  flex-wrap: wrap;
 }
 
 .lv-hero__icon {
   font-size: 40px;
   animation: lv-pulse 1.6s infinite;
+}
+
+.lv-obs {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.lv-obs__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lv-obs__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.lv-obs__fields {
+  display: grid;
+  gap: 10px;
+}
+
+.lv-obs__row {
+  display: grid;
+  gap: 6px;
+}
+
+.lv-obs__row .sx-in {
+  flex: 1 1 220px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.lv-obs__guide {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .lv-tag {
