@@ -15344,3 +15344,131 @@ body {
     animation: none;
   }
 }
+
+.sidebar.side {
+  gap: 6px;
+  padding: 18px 14px;
+  background: #0e1528;
+  backdrop-filter: none;
+  border-right: 1px solid var(--border);
+}
+
+.sidebar.side .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px 16px;
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.sidebar.side .brand__logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, #7c5cff, #b15cff);
+}
+
+.sidebar.side .brand__logo .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.sidebar.side .nav {
+  display: block;
+  gap: 0;
+}
+
+.sidebar.side .side__group {
+  margin-top: 10px;
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar.side .side__title {
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sidebar.side .side__link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none;
+  transform: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.sidebar.side .side__link .icon {
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+
+.sidebar.side .side__link::before {
+  display: none;
+}
+
+.sidebar.side .side__link:hover {
+  background: var(--surface);
+  color: var(--text);
+  transform: none;
+}
+
+.sidebar.side .side__link.is-active {
+  color: #fff;
+  background: linear-gradient(135deg, #7c5cff, #b15cff);
+  box-shadow: 0 8px 20px rgba(124, 92, 255, 0.3);
+}
+
+.sidebar.side .side__link.is-active .icon {
+  color: #fff;
+}
+
+.sidebar.side .side__link .lock {
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  opacity: 0.6;
+}
+
+.sidebar.side .side__link .nav__badge {
+  margin-left: auto;
+}
+
+.sidebar.side .side__foot {
+  margin-top: auto;
+  padding-top: 14px;
+}
+
+.sidebar.side .side__logout {
+  width: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+:root[data-theme="light"] .sidebar.side {
+  background: #eaeef8;
+}
+
+:root[data-theme="light"] .sidebar.side .side__link.is-active .icon {
+  color: #fff;
+}

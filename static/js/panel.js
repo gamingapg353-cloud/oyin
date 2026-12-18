@@ -110,6 +110,7 @@
   }
 
   // ---------------- Chiqish ----------------
+  document.querySelector('[data-side-logout]')?.addEventListener('click', () => document.getElementById('logout-btn').click());
   document.getElementById('logout-btn').addEventListener('click', async () => {
     try { await api('/api/logout', { method: 'POST' }); } finally { window.location.href = '/'; }
   });
