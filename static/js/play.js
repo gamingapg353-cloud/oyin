@@ -393,7 +393,8 @@
   //  Mini-o'yinlar
   // =====================================================================
   const GAMES = [['2048', '🔢', '2048', 'Raqamlarni qo\'shib 2048 ga yeting'], ['snake', '🐍', 'Ilon', 'Olmalarni yeb, uzunroq bo\'ling'],
-    ['xo', '❌', 'X-O', "Do'st bilan onlayn yoki kompyuterga qarshi"], ['checkers', '⚫', 'Shashka', "Do'st bilan onlayn yoki bir telefonda"]];
+    ['xo', '❌', 'X-O', "Do'st bilan onlayn yoki kompyuterga qarshi"], ['checkers', '⚫', 'Shashka', "AI ga qarshi, do'st bilan onlayn yoki bir telefonda"],
+    ['chess', '♛', 'Shaxmat', 'AI ga qarshi yoki bir telefonda 2 kishi']];
 
   async function loadMini(param) {
     const root = $('sx-mini');
@@ -404,7 +405,7 @@
     if (param === '2048') { game2048(root); return; }
     if (param === 'snake') { gameSnake(root); return; }
     if (param === 'room' && parts[2]) { openRoom(parts[2]); return; }
-    if (param === 'xo' || param === 'checkers') { chooseMode(root, param); return; }
+    if (param === 'xo' || param === 'checkers' || param === 'chess') { chooseMode(root, param); return; }
     let d;
     let rooms;
     try { [d, rooms] = await Promise.all([api('/api/mini/top'), api('/api/mini/rooms')]); } catch (err) { fail(err); return; }
@@ -579,7 +580,14 @@
 
   // ---------------- X-O va Shashka: rejim tanlash ----------------
   async function chooseMode(root, game) {
+    if (game === 'chess') {
+      const info = await aiInfo('chess');
+      root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', '♛ Shaxmat')), aiCard(root, 'chess', info),
+        h('div.sx-card.mg-mode', h('h3', '📱 Bir qurilmada 2 kishi'), btn('btn btn--ghost', 'Boshlash', () => chessGame(root, null))));
+      return;
+    }
     const label = game === 'xo' ? 'X-O' : 'Shashka';
+    const info = game === 'checkers' ? await aiInfo('checkers') : null;
     let people = [];
     try { people = (await api('/api/game/people')).people.filter((p) => !p.me); } catch { /* */ }
     const sel = h('select.input', h('option', { value: '' }, 'Hamma uchun ochiq xona'), people.map((p) => h('option', { value: p.key }, `${p.online ? '🟢 ' : ''}${p.name}`)));
@@ -587,6 +595,7 @@
       try { const r = await api('/api/mini/rooms/new', { method: 'POST', body: { game, invite: sel.value || null } }); window.location.hash = `mini/room/${r.id}`; } catch (err) { fail(err); }
     });
     root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', `${game === 'xo' ? '❌' : '⚫'} ${label}`)),
+      info ? aiCard(root, 'checkers', info) : '',
       h('div.sx-card.mg-mode', h('h3', "🌐 Do'st bilan onlayn"), h('p.sx-muted', "Kimni chaqirasiz? Unga bildirishnoma boradi. G'olib +40 o'yin puli oladi."), sel, create),
       h('div.sx-card.mg-mode', h('h3', '📱 Bir qurilmada 2 kishi'), btn('btn btn--ghost', 'Boshlash', () => localGame(root, game, false))),
       game === 'xo' ? h('div.sx-card.mg-mode', h('h3', '🤖 Kompyuterga qarshi'), btn('btn btn--ghost', 'Boshlash', () => localGame(root, game, true))) : '');
@@ -683,7 +692,7 @@
   }
 
   // ---------------- Bir qurilmada yoki kompyuterga qarshi ----------------
-  function localGame(root, game, ai) {
+  function localGame(root, game, ai, aiLevel = null) {
     let state = game === 'xo' ? Array(9).fill(null) : null;
     if (game === 'checkers') {
       state = Array(64).fill(0);
@@ -695,8 +704,39 @@
     const status = h('p.mg-status');
     const area = h('div');
     const names = game === 'xo' ? ['✕', '○'] : ['Oq', 'Qora'];
+    const vsAi = game === 'checkers' && aiLevel != null;
+    if (vsAi) aiStart('checkers');
+    const ckEnd = () => {
+      if (!ckAll(state, turn, lock).length) {
+        winner = 1 - turn;
+        if (vsAi) aiFinish('checkers', winner === 0 ? 'win' : 'loss');
+      }
+    };
+    const aiTurn = () => {
+      setTimeout(() => {
+        const t = ckBestTurn(state, 1, aiLevel);
+        if (!t) { ckEnd(); draw(); return; }
+        let k = 0;
+        const step = () => {
+          const m = t.path[k];
+          state = ckApply(state, m, 1).board;
+          lastAi = [m.from, m.to];
+          k += 1;
+          if (k < t.path.length) { draw(); setTimeout(step, 350); return; }
+          turn = 0;
+          ckEnd();
+          draw();
+        };
+        step();
+      }, 300);
+    };
+    let lastAi = [];
     const draw = () => {
-      status.textContent = winner == null ? `Navbat: ${names[turn]}${ai && turn === 1 ? ' (kompyuter o\'ylayapti...)' : ''}` : winner === 2 ? 'Durang!' : `🏆 ${names[winner]} yutdi!`;
+      if (vsAi) {
+        status.textContent = winner == null ? (turn === 1 ? '🤖 AI o\'ylayapti...' : '👉 Sizning navbatingiz (oq toshlar)') : winner === 0 ? '🏆 Siz AI ni yutdingiz!' : '😔 AI yutdi. Yana urinib ko\'ring!';
+      } else {
+        status.textContent = winner == null ? `Navbat: ${names[turn]}${ai && turn === 1 ? ' (kompyuter o\'ylayapti...)' : ''}` : winner === 2 ? 'Durang!' : `🏆 ${names[winner]} yutdi!`;
+      }
       if (game === 'xo') {
         area.replaceChildren(xoBoard(state, winner == null && !(ai && turn === 1), (i) => {
           state[i] = turn;
@@ -714,21 +754,356 @@
           }
         }));
       } else {
-        area.replaceChildren(ckBoard(state, 0, winner == null, (m) => {
+        area.replaceChildren(ckBoard(state, 0, winner == null && !(vsAi && turn === 1), (m) => {
           const r = ckApply(state, m, turn);
           state = r.board;
           if (r.more) lock = m.to;
           else { lock = null; turn = 1 - turn; }
-          if (!ckAll(state, turn, lock).length) winner = 1 - turn;
+          if (vsAi) ckEnd(); else if (!ckAll(state, turn, lock).length) winner = 1 - turn;
           draw();
-        }, lock, []));
+          if (vsAi && winner == null && turn === 1) aiTurn();
+        }, lock, vsAi ? lastAi : []));
         if (turn === 1) area.firstChild.classList.add('is-turn-b');
       }
     };
     draw();
     root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: `#mini/${game}` }, icon('arrow-left'), ' Orqaga'),
-      h('h2.sx-grow', game === 'xo' ? '❌ X-O' : '⚫ Shashka'), btn('btn btn--ghost', 'Qaytadan', () => localGame(root, game, ai))), status, area,
+      h('h2.sx-grow', game === 'xo' ? '❌ X-O' : vsAi ? `⚫ Shashka — AI ${aiLevel}-daraja` : '⚫ Shashka'), btn('btn btn--ghost', 'Qaytadan', () => localGame(root, game, ai, aiLevel)),
+      vsAi ? btn('btn btn--ghost', "Taslim bo'lish", () => { if (winner == null && window.confirm("Taslim bo'lasizmi?")) { winner = 1; aiFinish('checkers', 'loss'); draw(); } }) : ''), status, area,
     game === 'checkers' ? h('p.sx-muted', "Qoidalar: oddiy tosh oldinga yuradi, urish majburiy, ketma-ket urish mumkin. Oxirgi qatorga yetsa — damka (♛) bo'ladi.") : '');
+  }
+
+  // =====================================================================
+  //  AI bilan o'ynash: shashka va shaxmat. Daraja 1–10, AI ni yutsangiz oshadi.
+  // =====================================================================
+  const AI_NAMES = { checkers: 'Shashka', chess: 'Shaxmat' };
+  async function aiInfo(game) {
+    try { return (await api('/api/mini/ai')).levels[game]; } catch { return { level: 1, wins: 0, losses: 0 }; }
+  }
+  function aiCard(root, game, info) {
+    return h('div.sx-card.mg-mode', h('h3', `🤖 AI ga qarshi — ${info.level}-daraja`),
+      h('div.ai-meter', Array.from({ length: 10 }, (_, i) => h(`span${i < info.level ? '.is-on' : ''}`))),
+      h('p.sx-muted', `AI ni yutsangiz, u kuchayib boradi (eng yuqori — 10). Yutuq: +${20 * info.level} o'yin puli. Siz ${info.wins} marta yutgansiz, ${info.losses} marta yutqazgansiz.`),
+      btn('btn btn--primary', '🤖 Boshlash', () => (game === 'chess' ? chessGame(root, info.level) : localGame(root, 'checkers', false, info.level))));
+  }
+  async function aiStart(game) {
+    try { await api('/api/mini/ai/start', { method: 'POST', body: { game } }); } catch { /* */ }
+  }
+  async function aiFinish(game, result) {
+    try {
+      const r = await api('/api/mini/ai/result', { method: 'POST', body: { game, result } });
+      if (result === 'win') toast(r.up ? `🎉 AI ni yutdingiz! AI endi ${r.level}-darajada · +${r.prize} o'yin puli` : r.prize ? `🎉 Yutdingiz! +${r.prize} o'yin puli` : '🎉 Yutdingiz!');
+      return r;
+    } catch { return null; }
+  }
+  const aiParams = (level) => ({
+    depth: [1, 1, 2, 2, 3, 4, 5, 5, 6, 7][level - 1],
+    blunder: [0.5, 0.35, 0.25, 0.15, 0.1, 0.06, 0.03, 0, 0, 0][level - 1],
+  });
+
+  // ---------------- Shashka AI (qora = 1) ----------------
+  function ckTurns(b, seat) {
+    const out = [];
+    const rec = (board, lock, path) => {
+      const ms = ckAll(board, seat, lock);
+      if (lock != null && !ms.length) { out.push({ board, path }); return; }
+      ms.forEach((m) => {
+        const r = ckApply(board, m, seat);
+        const p = path.concat([m]);
+        if (r.more) rec(r.board, m.to, p); else out.push({ board: r.board, path: p });
+      });
+    };
+    rec(b, null, []);
+    return out;
+  }
+  function ckEval(b, seat) {
+    let s = 0;
+    b.forEach((v, i) => {
+      if (!v) return;
+      const r = Math.floor(i / 8);
+      const c = i % 8;
+      const mine = own(v, seat);
+      let val = v > 2 ? 32 : 10 + (v === 1 ? 7 - r : r) * 0.6;
+      if (c > 1 && c < 6 && r > 1 && r < 6) val += 0.8;
+      if (v <= 2 && (v === 1 ? r === 7 : r === 0)) val += 1.5; // orqa qatorni qo'riqlash
+      s += mine ? val : -val;
+    });
+    return s;
+  }
+  function ckBestTurn(b, seat, level) {
+    const { depth, blunder } = aiParams(level);
+    const turns = ckTurns(b, seat);
+    if (!turns.length) return null;
+    if (Math.random() < blunder) return turns[Math.floor(Math.random() * turns.length)];
+    let nodes = 0;
+    const search = (board, s, d, a, beta) => {
+      nodes += 1;
+      const ts = ckTurns(board, s);
+      if (!ts.length) return -1000 - d;
+      if (d === 0 || nodes > 250000) return ckEval(board, s);
+      let best = -Infinity;
+      for (const t of ts) {
+        const v = -search(t.board, 1 - s, d - 1, -beta, -a);
+        if (v > best) best = v;
+        if (v > a) a = v;
+        if (a >= beta) break;
+      }
+      return best;
+    };
+    let best = null;
+    let bestV = -Infinity;
+    turns.forEach((t) => {
+      const v = -search(t.board, 1 - seat, depth - 1, -Infinity, Infinity) + Math.random() * 0.3;
+      if (v > bestV) { bestV = v; best = t; }
+    });
+    return best;
+  }
+
+  // ---------------- Shaxmat ----------------
+  const CS_VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0 };
+  const CS_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  const KN = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  const KD = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+  const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+  const opp = (col) => (col === 'w' ? 'b' : 'w');
+  function csNew() {
+    const back = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
+    const b = Array(64).fill('');
+    for (let c = 0; c < 8; c += 1) { b[c] = `b${back[c]}`; b[8 + c] = 'bP'; b[48 + c] = 'wP'; b[56 + c] = `w${back[c]}`; }
+    return { b, turn: 'w', castle: { wK: true, wQ: true, bK: true, bQ: true }, ep: -1, ply: 0 };
+  }
+  function csAttacked(b, sq, by) {
+    const r = sq >> 3;
+    const c = sq & 7;
+    const pr = by === 'w' ? r + 1 : r - 1;
+    for (const dc of [-1, 1]) if (inB(pr, c + dc) && b[pr * 8 + c + dc] === `${by}P`) return true;
+    for (const [dr, dc] of KN) if (inB(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === `${by}N`) return true;
+    for (const [dr, dc] of KD) if (inB(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === `${by}K`) return true;
+    for (const [dr, dc] of KD) {
+      let rr = r + dr;
+      let cc = c + dc;
+      while (inB(rr, cc)) {
+        const p = b[rr * 8 + cc];
+        if (p) {
+          if (p[0] === by) {
+            const t = p[1];
+            const diag = dr !== 0 && dc !== 0;
+            if (t === 'Q' || (diag && t === 'B') || (!diag && t === 'R')) return true;
+          }
+          break;
+        }
+        rr += dr;
+        cc += dc;
+      }
+    }
+    return false;
+  }
+  function csPseudo(st) {
+    const { b, turn: me } = st;
+    const ms = [];
+    const en = opp(me);
+    for (let i = 0; i < 64; i += 1) {
+      const p = b[i];
+      if (!p || p[0] !== me) continue;
+      const t = p[1];
+      const r = i >> 3;
+      const c = i & 7;
+      if (t === 'P') {
+        const d = me === 'w' ? -1 : 1;
+        const start = me === 'w' ? 6 : 1;
+        const last = me === 'w' ? 0 : 7;
+        const f = (r + d) * 8 + c;
+        if (inB(r + d, c) && !b[f]) {
+          ms.push({ from: i, to: f, promo: r + d === last });
+          if (r === start && !b[(r + 2 * d) * 8 + c]) ms.push({ from: i, to: (r + 2 * d) * 8 + c, dbl: true });
+        }
+        for (const dc of [-1, 1]) {
+          if (!inB(r + d, c + dc)) continue;
+          const to = (r + d) * 8 + c + dc;
+          if (b[to] && b[to][0] === en) ms.push({ from: i, to, promo: r + d === last, cap: b[to] });
+          else if (to === st.ep) ms.push({ from: i, to, ep: true, cap: `${en}P` });
+        }
+      } else if (t === 'N' || t === 'K') {
+        for (const [dr, dc] of t === 'N' ? KN : KD) {
+          if (!inB(r + dr, c + dc)) continue;
+          const to = (r + dr) * 8 + c + dc;
+          if (!b[to] || b[to][0] === en) ms.push({ from: i, to, cap: b[to] || null });
+        }
+        if (t === 'K') {
+          const home = me === 'w' ? 60 : 4;
+          if (i === home && !csAttacked(b, home, en)) {
+            if (st.castle[`${me}K`] && !b[home + 1] && !b[home + 2] && b[home + 3] === `${me}R`
+              && !csAttacked(b, home + 1, en) && !csAttacked(b, home + 2, en)) ms.push({ from: i, to: home + 2, castle: 'K' });
+            if (st.castle[`${me}Q`] && !b[home - 1] && !b[home - 2] && !b[home - 3] && b[home - 4] === `${me}R`
+              && !csAttacked(b, home - 1, en) && !csAttacked(b, home - 2, en)) ms.push({ from: i, to: home - 2, castle: 'Q' });
+          }
+        }
+      } else {
+        const dirs = t === 'B' ? KD.filter(([a, z]) => a && z) : t === 'R' ? KD.filter(([a, z]) => !a || !z) : KD;
+        for (const [dr, dc] of dirs) {
+          let rr = r + dr;
+          let cc = c + dc;
+          while (inB(rr, cc)) {
+            const to = rr * 8 + cc;
+            if (b[to]) { if (b[to][0] === en) ms.push({ from: i, to, cap: b[to] }); break; }
+            ms.push({ from: i, to });
+            rr += dr;
+            cc += dc;
+          }
+        }
+      }
+    }
+    return ms;
+  }
+  function csMake(st, m) {
+    const b = st.b.slice();
+    const p = b[m.from];
+    const me = p[0];
+    b[m.to] = m.promo ? `${me}Q` : p;
+    b[m.from] = '';
+    if (m.ep) b[(m.from & ~7) + (m.to & 7)] = '';
+    if (m.castle === 'K') { b[m.to - 1] = b[m.to + 1]; b[m.to + 1] = ''; }
+    if (m.castle === 'Q') { b[m.to + 1] = b[m.to - 2]; b[m.to - 2] = ''; }
+    const castle = { ...st.castle };
+    if (p[1] === 'K') { castle[`${me}K`] = false; castle[`${me}Q`] = false; }
+    [[63, 'wK'], [56, 'wQ'], [7, 'bK'], [0, 'bQ']].forEach(([sq, k]) => { if (m.from === sq || m.to === sq) castle[k] = false; });
+    return { b, turn: opp(st.turn), castle, ep: m.dbl ? (m.from + m.to) / 2 : -1, ply: st.ply + 1 };
+  }
+  const csKing = (b, col) => b.indexOf(`${col}K`);
+  const csInCheck = (st, col) => csAttacked(st.b, csKing(st.b, col), opp(col));
+  function csLegal(st) {
+    return csPseudo(st).filter((m) => { const n = csMake(st, m); return !csAttacked(n.b, csKing(n.b, st.turn), n.turn); });
+  }
+  function csEval(b) { // oq nuqtai nazaridan
+    let s = 0;
+    for (let i = 0; i < 64; i += 1) {
+      const p = b[i];
+      if (!p) continue;
+      const r = i >> 3;
+      const c = i & 7;
+      const adv = p[0] === 'w' ? 7 - r : r;
+      const center = 3.5 - Math.max(Math.abs(3.5 - r), Math.abs(3.5 - c));
+      let v = CS_VAL[p[1]];
+      if (p[1] === 'P') v += adv * 6 + (c > 1 && c < 6 ? adv * 2 : 0);
+      else if (p[1] === 'N' || p[1] === 'B') v += center * 8 - (adv === 0 ? 10 : 0);
+      else if (p[1] === 'Q') v += center * 3;
+      else if (p[1] === 'K') v += adv === 0 ? 10 : -adv * 8;
+      s += p[0] === 'w' ? v : -v;
+    }
+    return s;
+  }
+  function csBestMove(st, level) {
+    const depth = [1, 1, 1, 2, 2, 2, 3, 3, 3, 4][level - 1];
+    const blunder = [0.55, 0.4, 0.25, 0.3, 0.15, 0.06, 0.12, 0.04, 0, 0][level - 1];
+    const quiet = level >= 5;
+    const moves = csLegal(st);
+    if (!moves.length) return null;
+    if (Math.random() < blunder) return moves[Math.floor(Math.random() * moves.length)];
+    const sign = (s) => (s.turn === 'w' ? 1 : -1);
+    const order = (ms) => ms.sort((a, z) => (z.cap ? CS_VAL[z.cap[1]] * 10 - CS_VAL[st.b[z.from]?.[1] || 'P'] : 0) + (z.promo ? 800 : 0)
+      - ((a.cap ? CS_VAL[a.cap[1]] * 10 - CS_VAL[st.b[a.from]?.[1] || 'P'] : 0) + (a.promo ? 800 : 0)));
+    let nodes = 0;
+    const qs = (s, a, beta, d) => {
+      const stand = sign(s) * csEval(s.b);
+      if (stand >= beta || d === 0) return stand;
+      if (stand > a) a = stand;
+      for (const m of order(csPseudo(s).filter((x) => x.cap))) {
+        const n = csMake(s, m);
+        if (csAttacked(n.b, csKing(n.b, s.turn), n.turn)) continue;
+        const v = -qs(n, -beta, -a, d - 1);
+        if (v >= beta) return v;
+        if (v > a) a = v;
+      }
+      return a;
+    };
+    const search = (s, d, a, beta) => {
+      nodes += 1;
+      if (d === 0 || nodes > 120000) return quiet ? qs(s, a, beta, 4) : sign(s) * csEval(s.b);
+      const ms = order(csLegal(s));
+      if (!ms.length) return csInCheck(s, s.turn) ? -100000 - d : 0;
+      let best = -Infinity;
+      for (const m of ms) {
+        const v = -search(csMake(s, m), d - 1, -beta, -a);
+        if (v > best) best = v;
+        if (v > a) a = v;
+        if (a >= beta) break;
+      }
+      return best;
+    };
+    let best = moves[0];
+    let bestV = -Infinity;
+    order(moves).forEach((m) => {
+      const v = -search(csMake(st, m), depth - 1, -Infinity, -bestV) + Math.random() * (level < 8 ? 12 : 3);
+      if (v > bestV) { bestV = v; best = m; }
+    });
+    return best;
+  }
+  function csOnlyKings(b) { return b.every((p) => !p || p[1] === 'K' || p[1] === 'N' || p[1] === 'B') && b.filter((p) => p && p[1] !== 'K').length <= 1; }
+
+  function chessGame(root, level) {
+    // level == null — bir qurilmada 2 kishi
+    const ai = level != null;
+    let st = csNew();
+    let sel = null;
+    let last = [];
+    let over = null; // 'w' | 'b' | 'draw'
+    let thinking = false;
+    const status = h('p.mg-status');
+    const boardEl = h('div.ck-board.cs-board');
+    const finish = (res) => {
+      over = res;
+      if (ai) aiFinish('chess', res === 'w' ? 'win' : res === 'b' ? 'loss' : 'draw');
+    };
+    const after = () => {
+      const legal = csLegal(st);
+      if (!legal.length) finish(csInCheck(st, st.turn) ? opp(st.turn) : 'draw');
+      else if (st.ply >= 300 || csOnlyKings(st.b)) finish('draw');
+    };
+    const play = (m) => {
+      st = csMake(st, m);
+      last = [m.from, m.to];
+      sel = null;
+      after();
+      paint();
+      if (ai && !over && st.turn === 'b') {
+        thinking = true;
+        paint();
+        setTimeout(() => {
+          const mv = csBestMove(st, level);
+          thinking = false;
+          if (mv) { st = csMake(st, mv); last = [mv.from, mv.to]; after(); }
+          paint();
+        }, 250);
+      }
+    };
+    const paint = () => {
+      const names = { w: 'Oq', b: 'Qora' };
+      const check = !over && csInCheck(st, st.turn);
+      status.textContent = over ? (over === 'draw' ? '🤝 Durang!' : ai ? (over === 'w' ? `🏆 Siz AI ni yutdingiz!` : '😔 AI yutdi. Yana urinib ko\'ring!') : `🏆 ${names[over]} yutdi! (mat)`)
+        : thinking ? '🤖 AI o\'ylayapti...' : `${ai ? (st.turn === 'w' ? '👉 Sizning navbatingiz' : '') : `Navbat: ${names[st.turn]}`}${check ? ' — SHAX!' : ''}`;
+      const legal = over || thinking || (ai && st.turn === 'b') ? [] : csLegal(st);
+      const kingSq = check ? csKing(st.b, st.turn) : -1;
+      boardEl.replaceChildren();
+      for (let i = 0; i < 64; i += 1) {
+        const dark = ((i >> 3) + (i & 7)) % 2 === 1;
+        const target = sel != null && legal.some((m) => m.from === sel && m.to === i);
+        const p = st.b[i];
+        const cell = h(`div.ck-cell${dark ? '.is-dark' : ''}${sel === i ? '.is-sel' : ''}${target ? '.is-target' : ''}${last.includes(i) ? '.is-last' : ''}${i === kingSq ? '.is-check' : ''}`);
+        if (p) cell.append(h(`span.cs-piece.cs-piece--${p[0]}`, CS_GLYPH[p[1]]));
+        cell.addEventListener('click', () => {
+          if (target) { play(legal.find((m) => m.from === sel && m.to === i)); return; }
+          if (legal.some((m) => m.from === i)) { sel = i; paint(); }
+        });
+        boardEl.append(cell);
+      }
+    };
+    if (ai) aiStart('chess');
+    paint();
+    const acts = h('div.sx-row', btn('btn btn--ghost', 'Qaytadan', () => chessGame(root, level)),
+      ai ? btn('btn btn--ghost', "Taslim bo'lish", () => { if (!over && window.confirm("Taslim bo'lasizmi?")) { finish('b'); paint(); } }) : '');
+    root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: '#mini/chess' }, icon('arrow-left'), ' Orqaga'),
+      h('h2.sx-grow', ai ? `♛ Shaxmat — AI ${level}-daraja` : '♛ Shaxmat'), ai ? h('span.sx-tag', 'Siz: oq') : ''), status, boardEl, acts,
+    h('p.sx-muted', "Qoidalar: oddiy shaxmat. Rokirovka va «o'tib ketayotganni urish» bor, piyoda oxirgi qatorga yetsa — farzin bo'ladi."));
   }
 
   // ---------------- Onlayn xona ----------------

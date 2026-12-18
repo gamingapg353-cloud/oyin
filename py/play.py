@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS kh_quiz (
     id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, title TEXT NOT NULL, questions TEXT NOT NULL DEFAULT '[]',
     plays INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mg_ai (
+    game TEXT NOT NULL, player_key TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 1, wins INTEGER NOT NULL DEFAULT 0,
+    losses INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (game, player_key)
+);
 CREATE TABLE IF NOT EXISTS mg_score (
     game TEXT NOT NULL, player_key TEXT NOT NULL, best INTEGER NOT NULL, updated REAL NOT NULL,
     PRIMARY KEY (game, player_key)
@@ -792,6 +796,69 @@ def api_mini_top():
                      for r in db.execute("SELECT * FROM mg_score WHERE game = ? ORDER BY best DESC LIMIT 10", (game,))]
     mine = {r["game"]: r["best"] for r in db.execute("SELECT game, best FROM mg_score WHERE player_key = ?", (me,))}
     return jsonify(top=out, mine=mine)
+
+
+# --------------------------------------------------------------------------- #
+#  AI bilan shashka va shaxmat: har bir o'yinchida AI darajasi (1–10). AI ni yutsangiz daraja oshadi.
+# --------------------------------------------------------------------------- #
+AI_GAMES = {"checkers": "Shashka", "chess": "Shaxmat"}
+AI_MAX = 10
+AI_MIN_SECONDS = 20  # juda tez "yutish" hisoblanmaydi
+AI_STARTS: dict = {}
+
+
+def _ai_row(db, game: str, me: str) -> dict:
+    r = db.execute("SELECT level, wins, losses FROM mg_ai WHERE game = ? AND player_key = ?", (game, me)).fetchone()
+    return {"level": r["level"], "wins": r["wins"], "losses": r["losses"]} if r else {"level": 1, "wins": 0, "losses": 0}
+
+
+@bp.get("/api/mini/ai")
+@login_required
+def api_mini_ai():
+    _, me = _me()
+    db = get_db()
+    return jsonify(levels={g: _ai_row(db, g, me) for g in AI_GAMES}, max=AI_MAX)
+
+
+@bp.post("/api/mini/ai/start")
+@login_required
+def api_mini_ai_start():
+    _, me = _me()
+    game = (request.get_json(silent=True) or {}).get("game")
+    if game not in AI_GAMES:
+        return _err("Noto'g'ri")
+    level = _ai_row(get_db(), game, me)["level"]
+    AI_STARTS[(me, game)] = {"at": time.time(), "level": level}
+    return jsonify(level=level)
+
+
+@bp.post("/api/mini/ai/result")
+@login_required
+def api_mini_ai_result():
+    _, me = _me()
+    data = request.get_json(silent=True) or {}
+    game, result = data.get("game"), data.get("result")
+    if game not in AI_GAMES or result not in ("win", "loss", "draw"):
+        return _err("Noto'g'ri")
+    started = AI_STARTS.pop((me, game), None)
+    db = get_db()
+    row = _ai_row(db, game, me)
+    if not started:
+        return jsonify(**row, up=False, prize=0)
+    level, up, prize = row["level"], False, 0
+    fair = time.time() - started["at"] >= AI_MIN_SECONDS
+    if result == "win" and fair:
+        prize = 20 * level
+        if level < AI_MAX:
+            level += 1
+            up = True
+        gs.add_money(db, me, prize)
+    wins = row["wins"] + (result == "win" and fair)
+    losses = row["losses"] + (result == "loss")
+    db.execute("INSERT INTO mg_ai (game, player_key, level, wins, losses) VALUES (?, ?, ?, ?, ?) ON CONFLICT(game, player_key) "
+               "DO UPDATE SET level = excluded.level, wins = excluded.wins, losses = excluded.losses", (game, me, level, wins, losses))
+    db.commit()
+    return jsonify(level=level, wins=wins, losses=losses, up=up, prize=prize)
 
 
 def _new_state(game: str):
