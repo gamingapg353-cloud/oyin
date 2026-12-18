@@ -14,9 +14,10 @@ import itertools
 import json
 import os
 import time
+import uuid
 from datetime import date, timedelta
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, send_file
 
 import classroom
 import core
@@ -39,10 +40,39 @@ HOST_TIMEOUT = 25
 OBS_TIMEOUT = 6 * 3600
 VIEWER_TIMEOUT = 20
 CHAT_KEEP = 200
+LIVE_THUMB_MAX = 2 * 1024 * 1024
+LIVE_THUMB_MIME = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+LIVE_EXT_MIME = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 _streams: dict = {}
 _ids = itertools.count(1)
 _msg_ids = itertools.count(1)
 _obs_loaded = False
+
+
+def _thumb_dir():
+    d = core.DATA_DIR / "videos"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _save_live_thumb(tf) -> str | None:
+    if tf is None:
+        return None
+    mime = (tf.mimetype or "").split(";")[0].strip().lower()
+    ext = LIVE_THUMB_MIME.get(mime)
+    if not ext:
+        return None
+    data = tf.read(LIVE_THUMB_MAX + 1)
+    if not data or len(data) > LIVE_THUMB_MAX:
+        return None
+    name = f"live_{uuid.uuid4().hex}.{ext}"
+    (_thumb_dir() / name).write_bytes(data)
+    return name
+
+
+def _remove_live_thumb(name: str | None) -> None:
+    if name:
+        (_thumb_dir() / name).unlink(missing_ok=True)
 
 
 def _obs_env() -> dict:
@@ -94,6 +124,7 @@ def _save_obs(stream: dict | None) -> None:
             core.set_setting("live_obs", json.dumps({
                 "id": stream["id"], "host": stream["host"], "name": stream["name"], "avatar": stream["avatar"],
                 "title": stream["title"], "started": stream["started"], "room": stream["room"],
+                "thumb": stream.get("thumb"),
             }))
     except Exception:  # noqa: BLE001
         pass
@@ -120,8 +151,8 @@ def _restore_obs(now: float) -> None:
         _streams[sid] = {
             "id": sid, "mode": "obs", "room": d.get("room") or _obs_env()["room"],
             "host": d["host"], "name": d["name"], "avatar": d.get("avatar"),
-            "title": d.get("title") or "OBS jonli efir", "started": float(d["started"]),
-            "ping": now, "viewers": {}, "chat": [],
+            "title": d.get("title") or "OBS jonli efir", "thumb": d.get("thumb"),
+            "started": float(d["started"]), "ping": now, "viewers": {}, "chat": [],
         }
     except Exception:  # noqa: BLE001
         pass
@@ -150,6 +181,7 @@ def _cleanup(now: float) -> None:
         ref = s["started"] if s.get("mode") == "obs" else s["ping"]
         if now - ref > limit:
             _streams.pop(sid, None)
+            _remove_live_thumb(s.get("thumb"))
             if s.get("mode") == "obs":
                 _save_obs(None)
             continue
@@ -160,7 +192,24 @@ def _cleanup(now: float) -> None:
 
 def _public(s: dict, me: str) -> dict:
     return {"id": s["id"], "mode": s.get("mode", "webrtc"), "title": s["title"], "host": s["host"], "name": s["name"],
-            "avatar": s["avatar"], "started": s["started"], "viewers": len(s["viewers"]), "mine": s["host"] == me}
+            "avatar": s["avatar"], "thumb": f"/api/live/thumb/{s['id']}" if s.get("thumb") else None,
+            "started": s["started"], "viewers": len(s["viewers"]), "mine": s["host"] == me}
+
+
+def active_streams(user: dict) -> list[dict]:
+    _cleanup(time.time())
+    return [_public(s, user["key"]) for s in _streams.values()]
+
+
+@bp.get("/api/live/thumb/<int:sid>")
+@login_required
+def api_live_thumb(sid: int):
+    s = _stream(sid)
+    name = s.get("thumb") if s else None
+    path = _thumb_dir() / name if name else None
+    if path is None or not path.is_file():
+        return _err("Topilmadi", 404)
+    return send_file(path, mimetype=LIVE_EXT_MIME.get(path.suffix[1:], "image/jpeg"), max_age=3600)
 
 
 @bp.get("/api/live")
@@ -194,22 +243,24 @@ def api_live_start():
     user = current_user()
     if not _staff(user):
         return _err("Jonli efirni faqat owner yoki admin boshlaydi", 403)
-    body = request.get_json(silent=True) or {}
+    body = request.form if request.form or request.files else (request.get_json(silent=True) or {})
     mode = "obs" if body.get("mode") == "obs" else "webrtc"
     if mode == "obs" and not _obs_ready():
         return _err("OBS / LiveKit sozlanmagan (.env faylini tekshiring)")
     title = str(body.get("title") or "").strip()[:80] or ("OBS jonli efir" if mode == "obs" else "Jonli dars")
+    thumb = _save_live_thumb(request.files.get("thumb"))
     now = time.time()
     _cleanup(now)
     for s in list(_streams.values()):
         if s["host"] == user["key"] or (mode == "obs" and s.get("mode") == "obs"):
             _streams.pop(s["id"], None)
+            _remove_live_thumb(s.get("thumb"))
             if s.get("mode") == "obs":
                 _save_obs(None)
     sid = next(_ids)
     stream = {"id": sid, "mode": mode, "room": _obs_env()["room"] if mode == "obs" else "",
               "host": user["key"], "name": user["name"], "avatar": user.get("avatar"), "title": title,
-              "started": now, "ping": now, "viewers": {}, "chat": []}
+              "thumb": thumb, "started": now, "ping": now, "viewers": {}, "chat": []}
     _streams[sid] = stream
     if mode == "obs":
         _save_obs(stream)
@@ -321,6 +372,7 @@ def api_live_stop(sid: int):
     s = _streams.get(sid)
     if s and (s["host"] == user["key"] or user["role"] == "owner"):
         _streams.pop(sid, None)
+        _remove_live_thumb(s.get("thumb"))
         if s.get("mode") == "obs":
             _save_obs(None)
     return jsonify(ok=True)

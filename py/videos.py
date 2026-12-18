@@ -13,6 +13,8 @@ from flask import Blueprint, jsonify, request, send_file
 import core
 import game
 import game_social as gs
+import classroom
+import live
 from core import current_user, get_db, login_required
 
 bp = Blueprint("videos", __name__)
@@ -44,19 +46,24 @@ SEED = [
 SEED_CHANNEL = "Blender Studio"
 
 VIDEO_MAX = 25 * 1024 * 1024
-THUMB_MAX = 600 * 1024
+THUMB_MAX = 2 * 1024 * 1024
 TITLE_MAX = 80
 ABOUT_MAX = 500
 COMMENT_MAX = 300
 DAY_UPLOADS = 5
 VIDEO_MIME = {"video/mp4": "mp4", "video/webm": "webm"}
-EXT_MIME = {"mp4": "video/mp4", "webm": "video/webm", "jpg": "image/jpeg"}
+THUMB_MIME = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+EXT_MIME = {"mp4": "video/mp4", "webm": "video/webm", "jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 YT_RE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})")
 _viewed: dict = {}
 
 
 def upgrade(db) -> None:
     db.executescript(SCHEMA)
+    try:
+        db.execute("ALTER TABLE vid_video ADD COLUMN premiere_at REAL")
+    except Exception:  # noqa: BLE001
+        pass
     if not db.execute("SELECT 1 FROM vid_video WHERE kind = 'yt' AND channel = ?", (SEED_CHANNEL,)).fetchone():
         now = time.time()
         for i, (yid, title, about) in enumerate(SEED):
@@ -79,20 +86,49 @@ def _staff(user) -> bool:
     return user["role"] == "owner" or core.is_admin(user)
 
 
+def _save_thumb(tf) -> str | None:
+    if tf is None:
+        return None
+    mime = (tf.mimetype or "").split(";")[0].strip().lower()
+    ext = THUMB_MIME.get(mime)
+    if not ext:
+        return None
+    tdata = tf.read(THUMB_MAX + 1)
+    if not tdata or len(tdata) > THUMB_MAX:
+        return None
+    name = f"{uuid.uuid4().hex}.{ext}"
+    (_dir() / name).write_bytes(tdata)
+    return name
+
+
 def _card(db, r, me: str, people: dict) -> dict:
     p = people.get(r["owner"], {})
     likes = db.execute("SELECT COUNT(*) FROM vid_like WHERE vid = ?", (r["id"],)).fetchone()[0]
     comments = db.execute("SELECT COUNT(*) FROM vid_comment WHERE vid = ?", (r["id"],)).fetchone()[0]
     liked = db.execute("SELECT 1 FROM vid_like WHERE vid = ? AND player_key = ?", (r["id"], me)).fetchone() is not None
-    if r["kind"] == "yt":
+    if r["thumb"]:
+        thumb = f"/api/video/thumb/{r['id']}"
+    elif r["kind"] == "yt":
         thumb = f"https://i.ytimg.com/vi/{r['src']}/hqdefault.jpg"
     else:
-        thumb = f"/api/video/thumb/{r['id']}" if r["thumb"] else None
+        thumb = None
+    now = time.time()
+    prem = r["premiere_at"] if "premiere_at" in r.keys() else None
+    prem_state = None
+    if prem:
+        live_span = max(float(r["dur"] or 0), 300.0)
+        if now < prem:
+            prem_state = "upcoming"
+        elif now < prem + live_span:
+            prem_state = "live"
+        else:
+            prem_state = "done"
     return {
         "id": r["id"], "title": r["title"], "about": r["about"], "kind": r["kind"],
         "yt": r["src"] if r["kind"] == "yt" else None,
         "src": f"/api/video/file/{r['id']}" if r["kind"] == "file" else None,
         "thumb": thumb, "dur": r["dur"], "views": r["views"], "created": r["created"],
+        "premiere_at": prem, "premiere_state": prem_state, "now": now,
         "owner": r["owner"], "author": r["channel"] or p.get("name", "?"), "avatar": None if r["channel"] else p.get("avatar"),
         "likes": likes, "comments": comments, "liked": liked, "mine": r["owner"] == me,
     }
@@ -114,11 +150,17 @@ def api_list():
         where, args = "WHERE id IN (SELECT vid FROM vid_like WHERE player_key = ?)", [me]
     rows = db.execute(f"SELECT * FROM vid_video {where} ORDER BY created DESC LIMIT 300", args).fetchall()
     items = [_card(db, r, me, people) for r in rows]
+    lives = live.active_streams(user)
+    if tab == "mine":
+        lives = [s for s in lives if s["mine"]]
+    elif tab == "liked":
+        lives = []
     if q:
         items = [v for v in items if q in v["title"].lower() or q in v["author"].lower() or q in v["about"].lower()]
+        lives = [s for s in lives if q in s["title"].lower() or q in s["name"].lower()]
     if tab == "top":
         items.sort(key=lambda v: (v["likes"] * 5 + v["views"] + v["comments"] * 2), reverse=True)
-    return jsonify(videos=items, me=me, staff=_staff(user))
+    return jsonify(videos=items, lives=lives, me=me, staff=_staff(user), can_live=live._staff(user))
 
 
 @bp.get("/api/video/<int:vid>")
@@ -152,7 +194,8 @@ def api_get(vid: int):
 @bp.post("/api/video/upload")
 @login_required
 def api_upload():
-    me = game.player_key(current_user())
+    user = current_user()
+    me = game.player_key(user)
     db = get_db()
     title = (request.form.get("title") or "").strip()[:TITLE_MAX]
     about = (request.form.get("about") or "").strip()[:ABOUT_MAX]
@@ -161,42 +204,64 @@ def api_upload():
     day = time.time() - 86400
     if db.execute("SELECT COUNT(*) FROM vid_video WHERE owner = ? AND channel IS NULL AND created > ?", (me, day)).fetchone()[0] >= DAY_UPLOADS:
         return _err(f"Bir kunda {DAY_UPLOADS} tadan ortiq video qo'yib bo'lmaydi")
+    premiere_at = None
+    prem_raw = (request.form.get("premiere_at") or "").strip()
+    if prem_raw:
+        try:
+            ts = float(prem_raw)
+        except ValueError:
+            return _err("Premyera vaqti noto'g'ri")
+        if ts < time.time() + 10:
+            return _err("Premyera vaqti kelajakda bo'lishi kerak")
+        if ts > time.time() + 86400 * 90:
+            return _err("Premyera 90 kundan uzoq bo'lmasin")
+        premiere_at = ts
+    thumb = _save_thumb(request.files.get("thumb"))
     link = (request.form.get("link") or "").strip()
     if link:
         m = YT_RE.search(link)
         if not m:
+            if thumb:
+                (_dir() / thumb).unlink(missing_ok=True)
             return _err("Bu YouTube havolasi emas")
-        cur = db.execute("INSERT INTO vid_video (owner, title, about, kind, src, created) VALUES (?, ?, ?, 'yt', ?, ?)",
-                         (me, title, about, m.group(1), time.time()))
+        cur = db.execute("INSERT INTO vid_video (owner, title, about, kind, src, thumb, premiere_at, created) "
+                         "VALUES (?, ?, ?, 'yt', ?, ?, ?, ?)",
+                         (me, title, about, m.group(1), thumb, premiere_at, time.time()))
         db.commit()
+        if premiere_at:
+            classroom.notify_all_users(f"🎉 {user['name']} premyera e'lon qildi: {title}", f"#video/{cur.lastrowid}")
         return jsonify(id=cur.lastrowid)
     file = request.files.get("file")
     if file is None:
+        if thumb:
+            (_dir() / thumb).unlink(missing_ok=True)
         return _err("Video fayl tanlang yoki YouTube havolasini qo'ying")
     mime = (file.mimetype or "").split(";")[0]
     if mime not in VIDEO_MIME:
+        if thumb:
+            (_dir() / thumb).unlink(missing_ok=True)
         return _err("Faqat MP4 yoki WEBM video")
     data = file.read(VIDEO_MAX + 1)
     if not data:
+        if thumb:
+            (_dir() / thumb).unlink(missing_ok=True)
         return _err("Fayl bo'sh")
     if len(data) > VIDEO_MAX:
+        if thumb:
+            (_dir() / thumb).unlink(missing_ok=True)
         return _err(f"Video juda katta ({VIDEO_MAX // (1024 * 1024)} MB gacha)")
     name = f"{uuid.uuid4().hex}.{VIDEO_MIME[mime]}"
     (_dir() / name).write_bytes(data)
-    thumb = None
-    tf = request.files.get("thumb")
-    if tf is not None and (tf.mimetype or "").startswith("image/jpeg"):
-        tdata = tf.read(THUMB_MAX + 1)
-        if tdata and len(tdata) <= THUMB_MAX:
-            thumb = f"{uuid.uuid4().hex}.jpg"
-            (_dir() / thumb).write_bytes(tdata)
     try:
         dur = max(0.0, min(float(request.form.get("dur") or 0), 36000))
     except ValueError:
         dur = 0.0
-    cur = db.execute("INSERT INTO vid_video (owner, title, about, kind, src, thumb, dur, created) VALUES (?, ?, ?, 'file', ?, ?, ?, ?)",
-                     (me, title, about, name, thumb, dur or None, time.time()))
+    cur = db.execute("INSERT INTO vid_video (owner, title, about, kind, src, thumb, dur, premiere_at, created) "
+                     "VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?)",
+                     (me, title, about, name, thumb, dur or None, premiere_at, time.time()))
     db.commit()
+    if premiere_at:
+        classroom.notify_all_users(f"🎉 {user['name']} premyera e'lon qildi: {title}", f"#video/{cur.lastrowid}")
     return jsonify(id=cur.lastrowid)
 
 

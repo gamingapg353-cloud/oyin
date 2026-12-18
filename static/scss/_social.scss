@@ -1373,6 +1373,47 @@ textarea.input { resize: vertical; }
     font-size: 13px;
     line-height: 1.5;
   }
+
+  &--compact {
+    margin-top: 0;
+    padding: 12px;
+  }
+}
+
+// Host boshqa bo'limda yurganda fonda ko'rinadigan jonli efir paneli (efir uzilmaydi)
+.lv-dock {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  max-width: calc(100vw - 36px);
+  padding: 10px 14px;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  border-radius: 16px;
+  background: var(--surface-solid);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  &__dot {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: #ef4444;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    animation: lv-pulse 1.6s infinite;
+  }
+
+  &__title {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+  }
 }
 
 .lv-tag {

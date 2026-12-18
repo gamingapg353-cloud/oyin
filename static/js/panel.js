@@ -20,8 +20,9 @@
     const [name, param] = hash.split('/');
     const view = views.find((v) => v.dataset.view === name) || views[0];
     views.forEach((v) => { v.hidden = v !== view; });
+    const activeView = view.dataset.view === 'live' ? 'video' : view.dataset.view;
     links.forEach((link) => {
-      const active = link.dataset.view === view.dataset.view;
+      const active = link.dataset.view === activeView;
       link.classList.toggle('is-active', active);
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');

@@ -540,3 +540,207 @@
     color: var(--muted);
   }
 }
+
+// Video yuklash tanlov menyusi (Jonli efir / Video yuklash / Premyera)
+.vt-add-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.vt-dropmenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 4px;
+  min-width: 260px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow);
+
+  &[hidden] {
+    display: none;
+  }
+
+  &__item {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    transition: background 0.15s;
+
+    &:hover {
+      background: var(--surface-2);
+    }
+  }
+
+  &__ic {
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  &__text {
+    display: grid;
+    gap: 2px;
+
+    strong {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    small {
+      color: var(--muted);
+      font-size: 12px;
+    }
+  }
+}
+
+// Jonli efir va Premyera nishonlari (Video sahifasida)
+.vt-thumb--live {
+  background: linear-gradient(135deg, #1e293b, #7f1d1d);
+}
+
+.vt-thumb__live,
+.vt-thumb__prem {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.vt-thumb__live {
+  background: #ef4444;
+  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.45);
+}
+
+.vt-thumb__prem {
+  background: linear-gradient(135deg, #7c3aed, #ec4899);
+}
+
+.vt-player__badge {
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+}
+
+// Prevyu rasmi tanlash
+.vt-drop--sm {
+  padding: 14px;
+  font-size: 14px;
+}
+
+.vt-thumb-pick {
+  display: grid;
+  gap: 8px;
+
+  &__prev {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    max-height: 180px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    background: #000000;
+
+    &[hidden] {
+      display: none;
+    }
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__del {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+    font-weight: 700;
+    cursor: pointer;
+  }
+}
+
+.vt-prem-field {
+  display: grid;
+  gap: 6px;
+
+  small {
+    color: var(--muted);
+    font-weight: 600;
+  }
+}
+
+// Premyera kutish ekrani
+.vt-prem-wait {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #0f172a;
+
+  &__bg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.45);
+  }
+
+  &__ov {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    padding: 20px;
+    color: #ffffff;
+    text-align: center;
+
+    .vt-thumb__prem {
+      position: static;
+      font-size: 13px;
+      padding: 4px 12px;
+    }
+  }
+
+  &__time {
+    font-size: clamp(28px, 6vw, 52px);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  }
+}
+
+@media (max-width: 560px) {
+  .vt-add-wrap {
+    margin-left: 0;
+  }
+
+  .vt-dropmenu {
+    right: auto;
+    left: 0;
+  }
+}
