@@ -3506,3 +3506,66 @@ button.hud-online {
   .car-row__yar { padding-inline: 12px; white-space: nowrap; }
   .car-row__yar.is-on { background: linear-gradient(135deg, #f59e0b, #f97316); color: #fff; }
 }
+
+// Uzatmalar qutisi (1–6)
+.gearbox {
+  position: absolute;
+  top: 142px;
+  left: 50%;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--glass-line, rgba(255, 255, 255, 0.1));
+  border-radius: 16px;
+  background: var(--glass-bg, rgba(15, 23, 42, 0.65));
+  backdrop-filter: blur(16px);
+  transform: translateX(-50%);
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.6);
+
+  &[hidden] { display: none; }
+
+  &__label {
+    margin-right: 4px;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  &__btn {
+    width: 32px;
+    height: 32px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    font-weight: 800;
+    cursor: pointer;
+
+    &.is-on {
+      border-color: #facc15;
+      background: linear-gradient(180deg, #facc15, #f97316);
+      color: #1f2937;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.6);
+    }
+  }
+
+  &.is-n .gearbox__btn.is-on {
+    border-color: #ef4444;
+    background: linear-gradient(180deg, #f87171, #dc2626);
+    color: #ffffff;
+    animation: gearbox-pulse 1s ease-in-out infinite;
+  }
+
+  @media (max-width: 560px) {
+    top: 192px;
+    gap: 3px;
+    &__btn { width: 28px; height: 28px; }
+  }
+}
+
+@keyframes gearbox-pulse {
+  50% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.9); }
+}

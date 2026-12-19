@@ -2952,6 +2952,53 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
 
   // Spidometr: mashinada ekran tepasida tezlik (km/soat)
   const speedo = { el: null, num: null, bar: null, shown: '' };
+  // ---- Uzatmalar qutisi (1–6): mashinaga o'tirgach uzatma yoqilmasa mashina yurmaydi ----
+  const GEAR_K = [0, 0.22, 0.38, 0.54, 0.7, 0.85, 1];
+  const gearbox = { n: 0, car: null, el: null, hintAt: 0 };
+  const NO_GEAR = ['bike', 'skate', 'carpet', 'horse', 'fly', 'heli', 'plane'];
+  function gearOn() {
+    const car = me && me.car && !me.seat ? carInfo() : null;
+    return Boolean(car && !car.flies && !NO_GEAR.includes(car.style) && !me.boat);
+  }
+  function setGear(n) {
+    if (!gearOn()) return;
+    if (n > gearbox.n + 1) {
+      toast(`⚙️ Navbat bilan oshiring: avval ${gearbox.n + 1}-uzatma`);
+      return;
+    }
+    if (n !== gearbox.n) sound.click?.();
+    gearbox.n = n;
+    paintGearbox();
+  }
+  function paintGearbox() {
+    if (!gearbox.el) {
+      gearbox.el = el('div', 'gearbox');
+      gearbox.el.append(el('small', 'gearbox__label', 'Uzatma'));
+      ['N', '1', '2', '3', '4', '5', '6'].forEach((t, i) => {
+        const b = el('button', 'gearbox__btn', t);
+        b.type = 'button';
+        b.title = i ? `${i}-uzatma (klaviaturada ${i})` : 'Neytral (klaviaturada 0)';
+        b.addEventListener('click', (e) => { e.preventDefault(); b.blur(); setGear(i); });
+        gearbox.el.append(b);
+      });
+      gearbox.el.hidden = true;
+      document.body.append(gearbox.el);
+    }
+    [...gearbox.el.querySelectorAll('.gearbox__btn')].forEach((b, i) => b.classList.toggle('is-on', i === gearbox.n));
+    gearbox.el.classList.toggle('is-n', gearbox.n === 0);
+  }
+  function stepGearbox() {
+    const on = gearOn();
+    if (!gearbox.el) paintGearbox();
+    if ((me && me.car) !== gearbox.car) {
+      gearbox.car = me && me.car;
+      gearbox.n = 0; // yangi mashinaga o'tirdi — neytraldan boshlanadi
+      paintGearbox();
+    }
+    if (gearbox.el.hidden === on) gearbox.el.hidden = !on;
+  }
+  const gearK = () => (gearOn() ? GEAR_K[gearbox.n] : 1);
+
   function stepSpeedo() {
     if (!speedo.el) {
       speedo.el = el('div', 'speedo');
@@ -3047,7 +3094,11 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
       dx /= len;
       dz /= len;
       const speed = walkSpeed * (car ? car.speed * tuneSpeed(me.car) : 1) * (car && drifting() ? 1.08 : 1)
-        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1) * tr.speedK(car);
+        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1) * tr.speedK(car) * gearK();
+      if (car && gearOn() && !gearbox.n && performance.now() - gearbox.hintAt > 4000) {
+        gearbox.hintAt = performance.now();
+        toast("⚙️ Mashina neytralda — 1-uzatmani yoqing (1 tugmasi), keyin 2, 3 ... 6");
+      }
       wantX = dx * speed;
       wantZ = dz * speed;
       me.dir = Math.atan2(dz, dx);
@@ -3081,6 +3132,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     }
     driftFx(dt, car);
     stepSpeedo();
+    stepGearbox();
     arenaTick(dt);
     factorySmoke(dt);
     northTick(dt);
@@ -4557,6 +4609,11 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     }
     if (e.key === 'Shift') {
       driftHeld = true;
+      return;
+    }
+    if (/^(Digit|Numpad)[0-6]$/.test(e.code) && gearOn()) {
+      e.preventDefault();
+      if (!e.repeat) setGear(Number(e.code.slice(-1)));
       return;
     }
     const action = actionOf(e);
@@ -9388,6 +9445,57 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
   }
 
   // Yangi shahar: osmono'par binolar, keng ko'chalar, neon yozuvlar
+  // 🌇 Sharqiy tuman: ko'chalar, rangli uylar, ko'lli bog'
+  function buildEastTown(E) {
+    const R = E.rect;
+    const g = new THREE.Group();
+    g.add(flat(R.w, R.h, mat('#4d7c3a', { roughness: 1 }), R.x + R.w / 2, R.y + R.h / 2, 0.12));
+    const sidewalk = mat('#a8a29e', { roughness: 1 });
+    const asphalt = mat('#2b2f38', { roughness: 0.95 });
+    const dash = mat('#f8fafc', { roughness: 1 });
+    E.roads.forEach((r) => {
+      const horiz = r.w > r.h;
+      g.add(flat(r.w + (horiz ? 0 : 16), r.h + (horiz ? 16 : 0), sidewalk, r.x + r.w / 2, r.y + r.h / 2, 0.25));
+      g.add(flat(r.w, r.h, asphalt, r.x + r.w / 2, r.y + r.h / 2, 0.45));
+      const len = horiz ? r.w : r.h;
+      for (let d = 30; d < len - 30; d += 70) {
+        g.add(horiz ? flat(36, 3, dash, r.x + d, r.y + r.h / 2, 0.6) : flat(3, 36, dash, r.x + r.w / 2, r.y + d, 0.6));
+      }
+    });
+    E.roads.filter((r) => r.w > r.h).forEach((h) => E.roads.filter((r) => r.h > r.w).forEach((v) => {
+      if (h.y >= v.y - 1 && h.y <= v.y + v.h) g.add(flat(v.w, h.h, asphalt, v.x + v.w / 2, h.y + h.h / 2, 0.75));
+    }));
+    // Uylar: rangli devor, derazalar, tom
+    const roof = mat('#7f1d1d', { roughness: 0.8 });
+    E.towers.forEach((t, i) => {
+      const cx = t.x + t.w / 2;
+      const cz = t.y + t.h / 2;
+      g.add(box(t.w, t.hgt, t.h, mat(t.color, { roughness: 0.6 }), cx, t.hgt / 2, cz));
+      const win = glow(i % 3 ? '#fde68a' : '#bae6fd', 0.5);
+      for (let y = 18; y < t.hgt - 8; y += 24) {
+        g.add(box(t.w - 20, 8, 1, win, cx, y, t.y + t.h + 0.6), box(t.w - 20, 8, 1, win, cx, y, t.y - 0.6));
+      }
+      g.add(box(t.w + 8, 6, t.h + 8, roof, cx, t.hgt + 3, cz));
+      g.add(box(34, 30, 2, mat('#451a03'), cx, 15, t.y + t.h + 1.2));
+    });
+    // Ko'l va bog'
+    const L = E.lake;
+    g.add(flat(L.w + 40, L.h + 40, mat('#d6c7a1', { roughness: 1 }), L.x + L.w / 2, L.y + L.h / 2, 0.3));
+    g.add(flat(L.w, L.h, mat('#2563eb', { roughness: 0.1, metalness: 0.2 }), L.x + L.w / 2, L.y + L.h / 2, 0.5));
+    const trunk = mat('#5b3714');
+    E.trees.forEach((t, i) => {
+      g.add(cyl(3, 4, 22, trunk, t.x, 11, t.y, 6));
+      g.add(mesh(new THREE.ConeGeometry(t.r, t.r * 2.6, 8), mat(i % 3 ? '#166534' : '#3f6212'), t.x, 22 + t.r * 1.2, t.y));
+    });
+    // Kirish darvozalari (380 va 1140-ko'chalar)
+    [380, 1140].forEach((y) => {
+      const cz = y + 40;
+      g.add(box(6, 110, 6, mat('#0c4a6e'), 6760, 55, cz - 58), box(6, 110, 6, mat('#0c4a6e'), 6760, 55, cz + 58));
+      g.add(placeSign('🌇 SHARQIY TUMAN', 300, 40, '#0369a1', 6760, 118, cz, Math.PI / 2), box(4, 3, 122, glow('#38bdf8', 1.4), 6760, 96, cz));
+    });
+    scene.add(g);
+  }
+
   function buildNewCity(C) {
     const R = C.rect;
     const g = new THREE.Group();
@@ -10331,6 +10439,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     scene.add(flat(T.sea.w, T.sea.h, mat('#0ea5e9', { roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.85 }), T.sea.x + T.sea.w / 2, T.sea.y + T.sea.h / 2, 0.5));
     ground(T.island, '#fcd34d');
     if (T.city) buildNewCity(T.city);
+    if (T.east) buildEastTown(T.east);
     scene.add(flat(2600, 2600, mat('#0284c7', { roughness: 0.2, transparent: true, opacity: 0.9 }), T.island.x + T.island.w / 2, T.island.y + T.island.h / 2, 0.1));
     scene.add(placeSign("🎡 ISTIROHAT BOG'I", 260, 34, '#15803d', 60, 80, 420, Math.PI / 2));
     scene.add(placeSign("⛰️ TOG' VA KO'PKARI", 260, 34, '#4d7c0f', 60, 80, 2700, Math.PI / 2));
@@ -10477,11 +10586,11 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     const T = TW();
     if (!T) return [];
     const NS = T.north ? [{ ...T.north.mountain }, { x: T.north.tree.x - 30, y: T.north.tree.y - 30, w: 60, h: 60, top: 280 }] : [];
-    return NS.concat(T.city ? T.city.towers.map((t) => ({ x: t.x, y: t.y, w: t.w, h: t.h, top: t.hgt })).concat(Object.values(T.city.places || {}).map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h, top: r.hgt + 10 }))) : []).concat(town.siteViews.map((v) => ({ x: T.sites[v.slot].x - 48, y: T.sites[v.slot].y - 16, w: 96, h: 34, top: 70 }))).concat(Object.entries(T.places).filter(([id]) => id !== 'nightmarket').map(([, r]) => ({ x: r.x, y: r.y, w: r.w, h: r.h, top: r.hgt + 10 })));
+    return NS.concat(T.east ? T.east.towers.map((t) => ({ x: t.x, y: t.y, w: t.w, h: t.h, top: t.hgt + 6 })) : []).concat(T.city ? T.city.towers.map((t) => ({ x: t.x, y: t.y, w: t.w, h: t.h, top: t.hgt })).concat(Object.values(T.city.places || {}).map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h, top: r.hgt + 10 }))) : []).concat(town.siteViews.map((v) => ({ x: T.sites[v.slot].x - 48, y: T.sites[v.slot].y - 16, w: 96, h: 34, top: 70 }))).concat(Object.entries(T.places).filter(([id]) => id !== 'nightmarket').map(([, r]) => ({ x: r.x, y: r.y, w: r.w, h: r.h, top: r.hgt + 10 })));
   }
   const townAreas = () => {
     const T = TW();
-    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : []), ...(T.world2.shokolad ? [T.world2.shokolad] : [])] : []), ...tr.areas(), ...uyAreas()] : [];
+    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.east ? [T.east.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : []), ...(T.world2.shokolad ? [T.world2.shokolad] : [])] : []), ...tr.areas(), ...uyAreas()] : [];
   };
 
   // ---- Shahar holati (haykal, reyting, klan uylari, bezaklar, hududlar) — har daqiqada ----

@@ -183,6 +183,32 @@ game.WORLD_DATA.update(
 )
 game.EXTRA_AREAS = [PARK, MOUNT, BEACH, ISLAND, CITY]
 
+# 🌇 Sharqiy tuman: asosiy shaharning sharqida (380 va 1140-ko'chalar davomi), tepasida ko'lli bog'.
+# Chap 80 birligi asosiy xarita bilan ustma-ust — piyoda ham, mashinada ham chegarasiz o'tiladi.
+EAST = {"x": 6640, "y": -900, "w": 1860, "h": 2150}
+EAST_ROADS = ([{"x": 6640, "y": y, "w": 1860, "h": game.ROAD} for y in (-400, 380, 1140)]
+              + [{"x": x, "y": -400, "w": game.ROAD, "h": 1620} for x in (7300, 8100)])
+EAST_LAKE = {"x": 7050, "y": -830, "w": 760, "h": 300}
+_EAST_COLORS = ("#0f766e", "#1d4ed8", "#9333ea", "#be123c", "#ea580c", "#0369a1", "#15803d")
+EAST_TOWERS = []
+for _x0, _xs in ((6720, (6770, 7050)), (7380, (7420, 7640, 7880)), (8180, (8250,))):
+    for _y in (-290, 140, 480, 930):
+        for _x in _xs:
+            _k = len(EAST_TOWERS)
+            EAST_TOWERS.append({"x": _x, "y": _y, "w": 170, "h": 150, "hgt": 60 + (_k * 37) % 5 * 35,
+                                "color": _EAST_COLORS[_k % len(_EAST_COLORS)]})
+_erng = __import__("random").Random(11)
+EAST_TREES = []
+while len(EAST_TREES) < 46:
+    _tx, _ty = _erng.uniform(EAST["x"] + 120, EAST["x"] + EAST["w"] - 40), _erng.uniform(EAST["y"] + 30, -440)
+    if EAST_LAKE["x"] - 40 < _tx < EAST_LAKE["x"] + EAST_LAKE["w"] + 40 and EAST_LAKE["y"] - 40 < _ty < EAST_LAKE["y"] + EAST_LAKE["h"] + 40:
+        continue
+    if any(abs(r["x"] + r["w"] / 2 - _tx) < r["w"] / 2 + 20 and abs(r["y"] + r["h"] / 2 - _ty) < r["h"] / 2 + 20 for r in EAST_ROADS):
+        continue
+    EAST_TREES.append({"x": round(_tx), "y": round(_ty), "r": _erng.choice((20, 24, 28))})
+game.WORLD_DATA["town"]["east"] = {"rect": EAST, "roads": EAST_ROADS, "towers": EAST_TOWERS, "lake": EAST_LAKE, "trees": EAST_TREES}
+game.EXTRA_AREAS.append(EAST)
+
 ITEMS_NEW = {
     "olma": {"name": "Olma", "icon": "🍎", "sell": 600}, "uzum": {"name": "Uzum", "icon": "🍇", "sell": 500},
     "anor": {"name": "Anor", "icon": "🍑", "sell": 900}, "kokos": {"name": "Kokos", "icon": "🥥", "sell": 1500},

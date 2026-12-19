@@ -29,7 +29,7 @@ bp = Blueprint("game", __name__)
 # --------------------------------------------------------------------------- #
 #  Iqtisod
 # --------------------------------------------------------------------------- #
-START_MONEY = 75000         # yangi o'yinchi puli (BMW + birinchi uyga yetadi)
+START_MONEY = 75000         # yangi o'yinchi puli (birinchi mashina va uyga yetadi)
 OWNER_MONEY = float(10 ** 32)  # owner puli (100000000000000000000000000000000) — tugamaydi (REAL ustun)
 OFFLINE_CAP_HOURS = 24      # o'yinga kirmasangiz ham shuncha soatgacha daromad yig'iladi
 LAND_PRICE = 25000          # qo'shimcha bo'sh yer narxi (Ota hovli — bepul)
@@ -128,7 +128,7 @@ CARS = [  # narxi bo'yicha (Avtosalonda shu tartibda)
      "color": "#16a34a", "style": "sedan"},
     {"id": "damas", "name": "Damas", "price": 20000, "speed": 1.5, "fare": 1.2,
      "color": "#f8fafc", "style": "van"},
-    {"id": "bmw", "name": "BMW M5 CS", "price": 30000, "speed": 11.0, "fare": 1.0,
+    {"id": "bmw", "name": "BMW M5 CS", "price": 500000, "speed": 11.0, "fare": 1.0,
      "color": "#eef2f7", "style": "sedan"},
     {"id": "kamaz", "name": "KAMAZ (yuk mashinasi)", "price": 45000, "speed": 1.45, "fare": 0,
      "color": "#ea580c", "style": "truck"},
