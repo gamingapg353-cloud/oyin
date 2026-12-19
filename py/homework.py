@@ -18,6 +18,58 @@ MAX_FILES = 10
 MAX_TITLE = 120
 MAX_DESCRIPTION = 4000
 MAX_LINK = 500
+CODE_LOCKED_EXT = {".html", ".htm", ".css", ".scss", ".sass", ".js", ".mjs", ".jsx", ".ts", ".tsx", ".zip"}
+_HW_SCHEMA_READY = False
+
+
+def _ensure_hw_schema(db) -> None:
+    global _HW_SCHEMA_READY
+    if _HW_SCHEMA_READY:
+        return
+    cols = {r[1] for r in db.execute("PRAGMA table_info(homeworks)").fetchall()}
+    if "ref_code" not in cols:
+        db.execute("ALTER TABLE homeworks ADD COLUMN ref_code TEXT")
+        db.commit()
+    _HW_SCHEMA_READY = True
+
+
+def _is_locked_code_file(name: str) -> bool:
+    return Path(name).suffix.lower() in CODE_LOCKED_EXT
+
+
+def _load_task_files(hw_id: int, names: list[str]) -> list[tuple[str, bytes]]:
+    folder = homework_dir(hw_id)
+    return [(name, (folder / name).read_bytes()) for name in names if (folder / name).is_file()]
+
+
+def get_reference_code(db, row, *, allow_ai: bool = False) -> dict | None:
+    """Ustoz yuklagan vazifa faylidan HTML/CSS/JS kodni olish (avval kesh, keyin fayldan, kerak bo'lsa AI)."""
+    _ensure_hw_schema(db)
+    raw_cached = row["ref_code"] if "ref_code" in row.keys() else None
+    if raw_cached:
+        try:
+            parsed = json.loads(raw_cached)
+            if isinstance(parsed, dict) and (parsed.get("html") or parsed.get("css") or parsed.get("js")):
+                return parsed
+        except ValueError:
+            pass
+    names = json.loads(row["files"] or "[]")
+    if not names:
+        return None
+    task_files = _load_task_files(row["id"], names)
+    if not task_files:
+        return None
+    ref = ai_check.extract_code_from_files(task_files)
+    if ref is None and allow_ai and ai_check.ai_enabled():
+        try:
+            ref = ai_check.generate_reference_code(row["title"], row["description"], task_files)
+        except Exception:  # noqa: BLE001
+            ref = None
+    if ref is not None:
+        db.execute("UPDATE homeworks SET ref_code = ? WHERE id = ?",
+                   (json.dumps(ref, ensure_ascii=False), row["id"]))
+        db.commit()
+    return ref
 
 
 # --------------------------------------------------------------------------- #
@@ -74,10 +126,21 @@ def save_files(folder: Path, files) -> None:
         (folder / name).write_bytes(data)
 
 
-def homework_json(row) -> dict:
+def homework_json(row, *, include_locked: bool = True, ref_code: dict | None = None,
+                  has_ref_code: bool = False) -> dict:
+    all_files = json.loads(row["files"] or "[]")
+    visible = [
+        {"index": i, "name": name}
+        for i, name in enumerate(all_files)
+        if include_locked or not _is_locked_code_file(name)
+    ]
     return {"id": row["id"], "title": row["title"], "description": row["description"],
             "link": row["link"] if "link" in row.keys() else "",
-            "files": json.loads(row["files"] or "[]"), "created_at": row["created_at"],
+            "files": [f["name"] for f in visible],
+            "task_files": visible,
+            "ref_code": ref_code,
+            "has_ref_code": has_ref_code,
+            "created_at": row["created_at"],
             "deadline": row["deadline"] if "deadline" in row.keys() else None}
 
 
@@ -153,6 +216,10 @@ def run_check(sub_id: int) -> None:
          json.dumps(grade.mistakes, ensure_ascii=False), sub_id),
     )
     db.commit()
+    # Agar ustoz rasm/PDF yuklagan bo'lsa, o'quvchi topshirgandan keyin ko'rishi uchun HTML/CSS/JS kodni tayyorlab qo'yamiz
+    hw_row = db.execute("SELECT * FROM homeworks WHERE id = ?", (row["hw_id"],)).fetchone()
+    if hw_row is not None and json.loads(hw_row["files"] or "[]"):
+        get_reference_code(db, hw_row, allow_ai=True)
     game_social.homework_bonus(db, sub_id)
 
 
@@ -164,6 +231,7 @@ def run_check(sub_id: int) -> None:
 def list_homeworks():
     user = current_user()
     db = get_db()
+    _ensure_hw_schema(db)
     rows = db.execute("SELECT * FROM homeworks ORDER BY id DESC").fetchall()
     result = []
 
@@ -171,17 +239,49 @@ def list_homeworks():
         counts = {r["homework_id"]: r["n"] for r in db.execute(
             "SELECT homework_id, COUNT(*) AS n FROM submissions GROUP BY homework_id")}
         for row in rows:
-            result.append({**homework_json(row), "submission_count": counts.get(row["id"], 0)})
+            ref = get_reference_code(db, row, allow_ai=False)
+            has_ref = bool(ref or json.loads(row["files"] or "[]"))
+            result.append({
+                **homework_json(row, include_locked=True, ref_code=ref, has_ref_code=has_ref),
+                "submission_count": counts.get(row["id"], 0),
+            })
     else:
         mine = {r["homework_id"]: r for r in db.execute(
             "SELECT s.*, '' AS user_name, NULL AS user_avatar FROM submissions s WHERE s.user_id = ?", (user["id"],))}
         for row in rows:
             sub = mine.get(row["id"])
-            result.append({**homework_json(row),
-                           "submission": submission_json(sub, for_owner=False) if sub else None})
+            submitted = sub is not None
+            all_names = json.loads(row["files"] or "[]")
+            ref = get_reference_code(db, row, allow_ai=False) if submitted else None
+            has_ref = bool(all_names)
+            result.append({
+                **homework_json(row, include_locked=submitted, ref_code=ref, has_ref_code=has_ref),
+                "submission": submission_json(sub, for_owner=False) if sub else None,
+            })
 
     return jsonify(homeworks=result, ai_enabled=ai_check.ai_enabled(),
                    max_score=config.HOMEWORK_MAX_SCORE, accept=ai_check.ACCEPT)
+
+
+@bp.post("/api/homeworks/<int:hw_id>/ref-code")
+@login_required
+def api_homework_ref_code(hw_id: int):
+    """Ustoz yuklagan vazifa faylidan HTML/CSS/JS kodni chiqarish (o'quvchi faqat topshirgandan keyin ko'ra oladi)."""
+    user = current_user()
+    db = get_db()
+    _ensure_hw_schema(db)
+    row = db.execute("SELECT * FROM homeworks WHERE id = ?", (hw_id,)).fetchone()
+    if row is None:
+        return jsonify(error="Vazifa topilmadi"), 404
+    if user["role"] != "owner":
+        sub = db.execute("SELECT 1 FROM submissions WHERE homework_id = ? AND user_id = ?",
+                         (hw_id, user["id"])).fetchone()
+        if sub is None:
+            return jsonify(error="Avval uy vazifani topshiring, keyin ustoz kodi ochiladi"), 403
+    ref = get_reference_code(db, row, allow_ai=True)
+    if ref is None:
+        return jsonify(error="Bu vazifada kod ajratib bo'ladigan fayl topilmadi"), 404
+    return jsonify(ref_code=ref)
 
 
 @bp.post("/api/homeworks")
@@ -210,6 +310,7 @@ def create_homework():
         return error
 
     db = get_db()
+    _ensure_hw_schema(db)
     cur = db.execute(
         "INSERT INTO homeworks (title, description, link, files, created_at, deadline) VALUES (?, ?, ?, ?, ?, ?)",
         (title, description, link, json.dumps([name for name, _ in files]), now_iso(), deadline),
@@ -219,18 +320,29 @@ def create_homework():
         save_files(homework_dir(hw_id), files)
     db.commit()
     row = db.execute("SELECT * FROM homeworks WHERE id = ?", (hw_id,)).fetchone()
-    return jsonify(homework={**homework_json(row), "submission_count": 0}), 201
+    ref = get_reference_code(db, row, allow_ai=False) if files else None
+    return jsonify(homework={
+        **homework_json(row, include_locked=True, ref_code=ref, has_ref_code=bool(files)),
+        "submission_count": 0,
+    }), 201
 
 
 @bp.get("/api/homeworks/<int:hw_id>/files/<int:index>")
 @login_required
 def download_task_file(hw_id: int, index: int):
-    row = get_db().execute("SELECT files FROM homeworks WHERE id = ?", (hw_id,)).fetchone()
+    db = get_db()
+    row = db.execute("SELECT files FROM homeworks WHERE id = ?", (hw_id,)).fetchone()
     if row is None:
         return jsonify(error="Topilmadi"), 404
     names = json.loads(row["files"] or "[]")
     if not 0 <= index < len(names) or not (homework_dir(hw_id) / names[index]).is_file():
         return jsonify(error="Fayl topilmadi"), 404
+    user = current_user()
+    if user["role"] != "owner" and _is_locked_code_file(names[index]):
+        sub = db.execute("SELECT 1 FROM submissions WHERE homework_id = ? AND user_id = ?",
+                         (hw_id, user["id"])).fetchone()
+        if sub is None:
+            return jsonify(error="Avval uy vazifani topshiring, keyin ustozning fayli ochiladi"), 403
     return send_file(homework_dir(hw_id) / names[index], as_attachment=True, download_name=names[index])
 
 

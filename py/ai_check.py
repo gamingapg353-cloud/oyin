@@ -11,6 +11,7 @@ o'zi ko'rib chiqib, bahoni qo'lda o'zgartirishi mumkin.
 """
 import io
 import os
+import re
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -82,6 +83,11 @@ if genai is not None:
         passed: bool
         mistakes: list[str]
         feedback: str
+
+    class RefCodeOutput(BaseModel):
+        html: str
+        css: str
+        js: str
 
 
 @dataclass
@@ -205,6 +211,141 @@ def build_content(files: list[tuple[str, bytes]]) -> list[dict]:
     if not blocks:
         raise FileError("Fayl tanlang")
     return blocks
+
+
+# --------------------------------------------------------------------------- #
+#  Ustoz yuklagan vazifa faylidan HTML / CSS / JS kodni ajratish
+# --------------------------------------------------------------------------- #
+HTML_EXT = {".html", ".htm"}
+CSS_EXT = {".css", ".scss", ".sass"}
+JS_EXT = {".js", ".mjs", ".jsx", ".ts", ".tsx"}
+STYLE_TAG_RE = re.compile(r"<style\b[^>]*>([\s\S]*?)</style>", re.IGNORECASE)
+SCRIPT_TAG_RE = re.compile(r"<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)</script>", re.IGNORECASE)
+
+
+def extract_code_from_files(files: list[tuple[str, bytes]]) -> dict | None:
+    """Owner yuklagan vazifa fayllaridan (yoki ZIP ichidan) HTML, CSS va JS kodlarni ajratib beradi."""
+    html_items: list[tuple[str, str]] = []
+    css_items: list[tuple[str, str]] = []
+    js_items: list[tuple[str, str]] = []
+
+    def add_code(name: str, data: bytes, ext: str) -> None:
+        if not data or b"\x00" in data[:8192]:
+            return
+        text = data.decode("utf-8", errors="replace").strip()
+        if not text:
+            return
+        if ext in HTML_EXT:
+            html_items.append((name, text))
+        elif ext in CSS_EXT:
+            css_items.append((name, text))
+        elif ext in JS_EXT:
+            js_items.append((name, text))
+
+    for name, data in files:
+        if not data:
+            continue
+        ext = PurePosixPath(name.lower()).suffix
+        if ext == ".zip":
+            try:
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    budget = MAX_ZIP_UNPACKED
+                    for info in archive.infolist():
+                        if info.is_dir():
+                            continue
+                        p = PurePosixPath(info.filename)
+                        if any(part in SKIP_DIRS for part in p.parts):
+                            continue
+                        zext = p.suffix.lower()
+                        if zext not in HTML_EXT and zext not in CSS_EXT and zext not in JS_EXT:
+                            continue
+                        try:
+                            with archive.open(info) as fh:
+                                content = fh.read(budget + 1)
+                        except RuntimeError:
+                            continue
+                        budget -= len(content)
+                        if budget < 0:
+                            break
+                        add_code(info.filename, content, zext)
+            except zipfile.BadZipFile:
+                continue
+        else:
+            add_code(name, data, ext)
+
+    # Agar alohida CSS/JS fayl bo'lmasa, HTML ichidagi <style> va <script> bloklarini ham chiqaramiz
+    if html_items and not css_items:
+        inline_css = []
+        for _, htext in html_items:
+            for m in STYLE_TAG_RE.finditer(htext):
+                chunk = m.group(1).strip()
+                if chunk:
+                    inline_css.append(chunk)
+        if inline_css:
+            css_items.append(("inline <style>", "\n\n".join(inline_css)))
+
+    if html_items and not js_items:
+        inline_js = []
+        for _, htext in html_items:
+            for m in SCRIPT_TAG_RE.finditer(htext):
+                chunk = m.group(1).strip()
+                if chunk:
+                    inline_js.append(chunk)
+        if inline_js:
+            js_items.append(("inline <script>", "\n\n".join(inline_js)))
+
+    def join_parts(items: list[tuple[str, str]], fmt: str) -> str:
+        if not items:
+            return ""
+        if len(items) == 1:
+            return items[0][1]
+        return "\n\n".join(f"{fmt.format(n)}\n{body}" for n, body in items)
+
+    html = join_parts(html_items, "<!-- {} -->")
+    css = join_parts(css_items, "/* {} */")
+    js = join_parts(js_items, "// {}")
+    if not (html or css or js):
+        return None
+    return {"html": html, "css": css, "js": js, "source": "files"}
+
+
+REF_CODE_PROMPT = """You are a web development teacher preparing clean reference solution code (HTML, CSS, JS)
+based on the assignment file(s) uploaded by the teacher (e.g. mockup image, PDF, or description).
+Return clean, well-structured, beginner-friendly code separated into:
+- html: full HTML markup (body or complete HTML document) matching the teacher's uploaded file.
+- css: clean CSS styles matching the layout, colors, and typography of the teacher's uploaded file.
+- js: clean JavaScript code if interactivity is needed (or empty string "" if no JS is needed).
+Do not include markdown code fences (```) inside the strings."""
+
+
+def generate_reference_code(title: str, description: str,
+                            task_files: list[tuple[str, bytes]]) -> dict | None:
+    """Agar ustoz fayli rasm/PDF maket bo'lsa (kod fayli bo'lmasa), AI undan HTML/CSS/JS kod tuzadi."""
+    if not task_files or not ai_enabled():
+        return None
+    blocks = [{"type": "text", "text": (
+        f"<assignment>\n<title>{title}</title>\n"
+        f"<description>{description or '(no written description)'}</description>\n</assignment>\n"
+        "Teacher's uploaded assignment file(s):"
+    )}]
+    blocks += build_content(task_files)
+    options = {
+        "system_instruction": REF_CODE_PROMPT,
+        "response_mime_type": "application/json",
+        "response_schema": RefCodeOutput,
+    }
+    if config.AI_THINKING:
+        options["thinking_config"] = types.ThinkingConfig(thinking_level="LOW")
+    response = _generate(api_key(), _to_parts(blocks), options, timeout_ms=90_000, attempts=1, max_models=2)
+    out = response.parsed
+    if not isinstance(out, RefCodeOutput):
+        return None
+    html = (out.html or "").strip()
+    css = (out.css or "").strip()
+    js = (out.js or "").strip()
+    if not (html or css or js):
+        return None
+    return {"html": html, "css": css, "js": js, "source": "ai"}
 
 
 # --------------------------------------------------------------------------- #

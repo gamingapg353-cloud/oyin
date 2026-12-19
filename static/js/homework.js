@@ -85,12 +85,15 @@
     return a;
   }
 
-    function taskFiles(hw) {
-    if (!hw.files || !hw.files.length) return document.createDocumentFragment();
+  function taskFiles(hw) {
+    const items = (hw.task_files && hw.task_files.length)
+      ? hw.task_files
+      : (hw.files || []).map((name, index) => ({ index, name }));
+    if (!items.length) return document.createDocumentFragment();
     const wrap = el('div', 'task-files');
     wrap.append(el('small', '', 'Vazifa fayli:'));
     const chips = el('div', 'file-chips');
-    hw.files.forEach((name, index) => {
+    items.forEach(({ index, name }) => {
       const link = el('a', 'file-chip file-chip--task');
       link.href = `/api/homeworks/${hw.id}/files/${index}`;
       link.setAttribute('download', name);
@@ -99,6 +102,153 @@
       chips.append(link);
     });
     wrap.append(chips);
+    return wrap;
+  }
+
+  function buildPreviewHtml(ref) {
+    let html = ref.html || '';
+    const css = ref.css || '';
+    const js = ref.js || '';
+    if (/<html[\s>]/i.test(html) || /<!doctype/i.test(html)) {
+      if (css) {
+        html = html.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*href=["'](?!https?:\/\/)[^"']*["'][^>]*>/gi, '');
+        if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, `<style>${css}</style></head>`);
+        else html = `<style>${css}</style>${html}`;
+      }
+      if (js) {
+        html = html.replace(/<script\b[^>]*src=["'](?!https?:\/\/)[^"']*["'][^>]*>\s*<\/script>/gi, '');
+        if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, `<script>${js}<\/script></body>`);
+        else html = `${html}<script>${js}<\/script>`;
+      }
+      return html;
+    }
+    return `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${html}<script>${js}<\/script></body></html>`;
+  }
+
+  // Ustoz yuklagan vazifa faylidagi HTML / CSS / JS kod (o'quvchiga topshirgandan keyin ko'rinadi)
+  function referenceCodeBox(hw) {
+    const ref = hw.ref_code;
+    if (!ref) return document.createDocumentFragment();
+    const TABS = [
+      ['html', 'HTML'],
+      ['css', 'CSS'],
+      ['js', 'JS'],
+    ];
+    let active = TABS.find(([k]) => (ref[k] || '').trim())?.[0] || 'html';
+
+    const box = el('div', 'hw-ref');
+    const head = el('div', 'hw-ref__head');
+    head.append(
+      el('strong', '', '💻 Ustoz kodi (HTML · CSS · JS)'),
+      el('small', '', ref.source === 'ai'
+        ? 'AI ustoz yuklagan vazifa fayli asosida tayyorlagan kod'
+        : "Ustoz yuklagan vazifa faylidagi kod — o'zingizniki bilan solishtiring"),
+    );
+
+    const bar = el('div', 'hw-ref__bar');
+    const tabs = el('div', 'hw-ref__tabs');
+    const tabBtns = {};
+    const pre = el('pre', 'hw-ref__code');
+    const codeEl = el('code', '');
+    pre.append(codeEl);
+    const emptyMsg = el('p', 'hw-ref__empty');
+    emptyMsg.hidden = true;
+
+    const copyBtn = el('button', 'btn btn--ghost btn--sm');
+    copyBtn.type = 'button';
+    copyBtn.append(icon('copy'), el('span', '', 'Nusxa olish'));
+
+    let previewFrame = null;
+    const prevBtn = el('button', 'btn btn--ghost btn--sm');
+    prevBtn.type = 'button';
+    prevBtn.append(icon('eye'), el('span', '', "Ko'rish"));
+    prevBtn.hidden = !(ref.html || '').trim();
+
+    function drawTab() {
+      TABS.forEach(([k]) => {
+        tabBtns[k].classList.toggle('is-active', k === active);
+        tabBtns[k].setAttribute('aria-selected', String(k === active));
+      });
+      const text = (ref[active] || '').trim();
+      if (text) {
+        codeEl.textContent = text;
+        pre.hidden = false;
+        emptyMsg.hidden = true;
+        copyBtn.disabled = false;
+      } else {
+        pre.hidden = true;
+        emptyMsg.textContent = `Bu vazifada ${active.toUpperCase()} kodi yo'q`;
+        emptyMsg.hidden = false;
+        copyBtn.disabled = true;
+      }
+      copyBtn.querySelector('span').textContent = 'Nusxa olish';
+    }
+
+    TABS.forEach(([k, label]) => {
+      const has = Boolean((ref[k] || '').trim());
+      const b = el('button', `hw-ref__tab hw-ref__tab--${k}${has ? ' has-code' : ''}`, label);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.addEventListener('click', () => { active = k; drawTab(); });
+      tabBtns[k] = b;
+      tabs.append(b);
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      const text = (ref[active] || '').trim();
+      if (!text) return;
+      const lbl = copyBtn.querySelector('span');
+      try {
+        await navigator.clipboard.writeText(text);
+        lbl.textContent = 'Nusxa olindi ✓';
+        setTimeout(() => { lbl.textContent = 'Nusxa olish'; }, 1800);
+      } catch {
+        lbl.textContent = "Nusxa olib bo'lmadi";
+      }
+    });
+
+    prevBtn.addEventListener('click', () => {
+      if (previewFrame) {
+        previewFrame.remove();
+        previewFrame = null;
+        prevBtn.querySelector('span').textContent = "Ko'rish";
+        return;
+      }
+      previewFrame = el('iframe', 'hw-ref__preview');
+      previewFrame.setAttribute('sandbox', 'allow-scripts');
+      previewFrame.title = 'Ustoz kodi natijasi';
+      previewFrame.srcdoc = buildPreviewHtml(ref);
+      box.append(previewFrame);
+      prevBtn.querySelector('span').textContent = 'Yashirish';
+    });
+
+    const acts = el('div', 'hw-ref__actions');
+    acts.append(copyBtn, prevBtn);
+    bar.append(tabs, acts);
+    box.append(head, bar, pre, emptyMsg);
+    drawTab();
+    return box;
+  }
+
+  function refCodeSlot(hw) {
+    if (hw.ref_code) return referenceCodeBox(hw);
+    if (!hw.has_ref_code || !APP.aiEnabled) return document.createDocumentFragment();
+    const wrap = el('div', 'hw-ref-gen');
+    const b = textButton('bot', "Ustoz faylidan HTML / CSS / JS kodni ko'rsatish", 'btn btn--ghost');
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      b.querySelector('span').textContent = 'AI ustoz faylidan kod tayyorlamoqda…';
+      try {
+        const d = await api(`/api/homeworks/${hw.id}/ref-code`, { method: 'POST' });
+        hw.ref_code = d.ref_code;
+        wrap.replaceWith(referenceCodeBox(hw));
+      } catch (err) {
+        b.disabled = false;
+        b.querySelector('span').textContent = "Ustoz faylidan HTML / CSS / JS kodni ko'rsatish";
+        if (!handleAuthError(err)) window.alert(err.message);
+      }
+    });
+    wrap.append(b);
     return wrap;
   }
 
@@ -279,6 +429,11 @@
     card.append(homeworkHead(hw, formatDate(hw.created_at), statusBadge(sub)));
     if (hw.description) card.append(el('p', 'hw__desc', hw.description));
     card.append(taskLink(hw), taskFiles(hw));
+    if (hw.ref_code) {
+      const det = el('details', 'hw-ref-wrap');
+      det.append(el('summary', '', "💻 Ustoz kodi (HTML · CSS · JS) — o'quvchilarga topshirgandan keyin ko'rinadi"), referenceCodeBox(hw));
+      card.append(det);
+    }
 
     if (sub && sub.status !== 'error') {
       const result = el('div', 'result');
@@ -287,9 +442,17 @@
       body.append(details(sub), window.Oyin.speakBox(sub), fileChips(sub), window.Oyin.voiceBox(sub));
       result.append(body);
       card.append(result);
+      // Xato yoki to'g'ri bo'lishidan qat'i nazar, topshirgandan keyin pastda ustozning HTML/CSS/JS kodi chiqadi
+      card.append(refCodeSlot(hw));
       if (sub.status === 'checked') card.append(window.Oyin.peerBox(hw.id));
     } else {
-      if (sub) card.append(details(sub));
+      if (sub) {
+        card.append(details(sub), refCodeSlot(hw));
+      } else if (hw.has_ref_code) {
+        const lock = el('p', 'hw-ref-lock');
+        lock.append(icon('lock'), el('span', '', "Ustoz kodi (HTML · CSS · JS) vazifangizni yuklaganingizdan keyin shu yerda ochiladi."));
+        card.append(lock);
+      }
       card.append(uploadForm(hw));
     }
     return card;
@@ -390,6 +553,11 @@
     card.append(homeworkHead(hw, `${formatDate(hw.created_at)} · ${hw.submission_count} ta topshirildi`, del));
     if (hw.description) card.append(el('p', 'hw__desc', hw.description));
     card.append(taskLink(hw), taskFiles(hw));
+    if (hw.ref_code) {
+      const det = el('details', 'hw-ref-wrap');
+      det.append(el('summary', '', "💻 Ustoz kodi (HTML · CSS · JS) — o'quvchilarga topshirgandan keyin ko'rinadi"), referenceCodeBox(hw));
+      card.append(det);
+    }
 
     const toggle = textButton('chevron-down', `Topshiriqlar (${hw.submission_count})`, 'btn btn--ghost hw__toggle');
     const subs = el('div', 'subs');
