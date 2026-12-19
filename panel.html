@@ -36,6 +36,7 @@
           <a class="nav__link side__link" href="#add-user" data-view="add-user">{{ icon('user-plus') }}<span>Odam qo'shish</span>{{ icon('crown', 14, 'lock') }}</a>
           <a class="nav__link side__link" href="#attendance" data-view="attendance">{{ icon('star') }}<span>Ball berish</span>{{ icon('crown', 14, 'lock') }}</a>
           <a class="nav__link side__link" href="#stats" data-view="stats">{{ icon('chart') }}<span>Statistika</span>{{ icon('crown', 14, 'lock') }}</a>
+          <a class="nav__link side__link" href="#ustoz" data-view="ustoz">{{ icon('sparkles') }}<span>Ustoz yordamchisi</span>{{ icon('crown', 14, 'lock') }}</a>
           {% endif %}
           {% if is_admin and not is_owner %}
           <a class="nav__link side__link" href="#admin" data-view="admin">{{ icon('shield') }}<span>Admin</span></a>
@@ -422,6 +423,7 @@
         <section class="view" data-view="calendar" data-title="Kalendar" hidden><div class="sx" id="sx-calendar"></div></section>
         <section class="view" data-view="reports" data-title="Shikoyatlar" hidden><div class="sx" id="sx-reports"></div></section>
         <section class="view" data-view="stats" data-title="Statistika" hidden><div class="sx" id="sx-stats"></div></section>
+        <section class="view" data-view="ustoz" data-title="Ustoz yordamchisi" hidden><div class="sx" id="sx-ustoz"></div></section>
         <section class="view" data-view="board" data-title="Doska" hidden><div class="sx" id="sx-board"></div></section>
         <section class="view" data-view="backup" data-title="Zaxira nusxa" hidden><div class="sx" id="sx-backup"></div></section>
         <section class="view" data-view="daily" data-title="Kunlik vazifa" hidden><div class="sx" id="sx-daily"></div></section>
@@ -558,6 +560,14 @@
   <script src="{{ asset('js/people.js') }}"></script>
   <script src="{{ asset('js/social_plus.js') }}"></script>
   <script src="{{ asset('js/ai_judge.js') }}"></script>
+  <script src="{{ asset('js/growth.js') }}"></script>
   <script src="{{ asset('js/panel.js') }}"></script>
+  <nav class="mnav" aria-label="Tezkor menyu">
+    <a class="mnav__item" href="#games" data-mnav="games">{{ icon('home', 20) }}<span>Bosh</span></a>
+    <a class="mnav__item" href="#homework" data-mnav="homework">{{ icon('book', 20) }}<span>Vazifa</span></a>
+    <a class="mnav__item mnav__item--main" href="/game">{{ icon('gamepad', 22) }}<span>O'yin</span></a>
+    <a class="mnav__item" href="#telegram" data-mnav="telegram">{{ icon('send', 20) }}<span>Xabar</span></a>
+    {% if user.get('id') %}<a class="mnav__item" href="#profile/{{ user.id }}" data-mnav="profile">{{ icon('user', 20) }}<span>Profil</span></a>{% else %}<a class="mnav__item" href="#ustoz" data-mnav="ustoz">{{ icon('sparkles', 20) }}<span>Ustoz</span></a>{% endif %}
+  </nav>
 </body>
 </html>
