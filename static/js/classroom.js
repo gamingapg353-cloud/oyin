@@ -532,7 +532,7 @@
       lhead.append(el('span', 'exam-live', 'Hozir davom etyapti'), el('strong', '', `${d.session.title} · ${d.session.count} ta savol`));
       const tags = el('div', 'exam-tags');
       (d.session.topics || []).forEach((t) => tags.append(topicBadge(t)));
-      live.append(lhead, tags, el('small', 'exam-muted', "Hozir kirganlar ✅ Keldi, kechroq kirganlar avtomatik ⏰ Kechikdi bo'lib testni oladi. Pastda «Saqlash» ni bossangiz ballar beriladi."));
+      live.append(lhead, tags, el('small', 'exam-muted', "Hozir kirganlar ✅ Keldi, kechroq kirganlar avtomatik ⏰ Kechikdi bo'lib testni oladi. Har to'g'ri javob darhol +1 ball (ko'k), xato — ball yo'q (qizil)."));
       card.append(live);
 
       const det = el('details', 'att-test__reopen');
@@ -594,18 +594,22 @@
           const qinfo = el('div', 'att-qinfo');
           const marks = el('span', 'att-marks');
           q.marks.forEach((mk) => marks.append(el('span', mk === null ? '' : (mk ? 'is-ok' : 'is-bad'), mk === null ? '·' : (mk ? '✓' : '✗'))));
-          const stateText = q.saved
-            ? `✅ +${q.correct} ball berildi`
-            : (q.status === 'done' ? `⏳ ${q.correct}/${q.total} (Saqlash kutilmoqda)` : (q.status === 'running' ? `✏️ Yechmoqda (${q.correct}/${q.total})` : '📩 Test yuborildi'));
+          const stateText = q.status === 'done' || q.saved
+            ? `✅ ${q.correct}/${q.total} to'g'ri · +${q.correct} ball berildi`
+            : (q.status === 'running' ? `✏️ Yechmoqda · ${q.correct}/${q.total} to'g'ri (+${q.correct} ball)` : '📩 Test yuborildi');
           qinfo.append(marks, el('small', q.saved ? 'att-qstate is-saved' : 'att-qstate', stateText));
           pts.append(qinfo);
         }
         const scale = el('div', 'att-pts');
         for (let i = 0; i <= d.max; i += 1) {
-          const b = el('button', `att-pt${Math.max(0, u.points || 0) === i && u.status ? ' is-selected' : ''}${i > 0 && i <= (u.points || 0) && u.status ? ' is-filled' : ''}`, String(i));
+          // Test bo'lsa: 1, 2, 3… tugmalar — shu raqamli savol: to'g'ri = ko'k, xato = qizil
+          const mk = q && i > 0 ? q.marks[i - 1] : undefined;
+          const qCls = mk === true ? ' is-ok' : (mk === false ? ' is-bad' : '');
+          const b = el('button', `att-pt${!q && Math.max(0, u.points || 0) === i && u.status ? ' is-selected' : ''}${!q && i > 0 && i <= (u.points || 0) && u.status ? ' is-filled' : ''}${qCls}`, String(i));
+          if (mk !== undefined && mk !== null) b.title = `${i}-savol: ${mk ? "to'g'ri (+1 ball)" : 'xato (ball yo\'q)'}`;
           b.type = 'button';
           b.disabled = !u.status;
-          b.title = u.status ? `${i} ball` : "O'quvchi hali kirmagan";
+          if (!b.title) b.title = u.status ? `${i} ball` : "O'quvchi hali kirmagan";
           b.addEventListener('click', () => saveMark(u, u.status, i));
           scale.append(b);
         }
@@ -625,15 +629,15 @@
       save.type = 'button';
       save.append(icon('check'), el('span', '', d.session?.saved
         ? `Qayta saqlash (${tested.length})`
-        : `Saqlash — hammaga ball berish (${tested.length})`));
-      save.title = "To'g'ri javoblar soni har bir o'quvchiga ball bo'lib yoziladi va test yopiladi";
+        : `Testni yopish (${tested.length})`));
+      save.title = "Ballar har javobda darhol beriladi. Bu tugma testni yopadi (tugatmaganlar boshqa javob bera olmaydi)";
       save.addEventListener('click', async () => {
-        if (open && !window.confirm(`${open} ta o'quvchi hali tugatmagan. Saqlansa, ularning testi yopiladi va hozirgacha to'g'ri javoblari ball bo'ladi. Saqlaymizmi?`)) return;
+        if (open && !window.confirm(`${open} ta o'quvchi hali tugatmagan. Saqlansa, ularning testi yopiladi (ballari allaqachon berilgan). Yopamizmi?`)) return;
         save.disabled = true;
         try {
           const r = await api('/api/attendance/save', { method: 'POST', body: { day: att.day } });
           await loadAttendance(att.day, { sync: false, full: true });
-          window.alert(`Saqlandi ✅ ${r.saved} ta o'quvchiga jami ${r.total} ball berildi!`);
+          window.alert(`Test yopildi ✅ ${r.saved} ta o'quvchi, jami ${r.total} ball.`);
         } catch (err) {
           save.disabled = false;
           if (!handleAuthError(err)) window.alert(err.message);
@@ -743,7 +747,7 @@
       el('div', 'exam-score', `${score} / ${total}`),
       el('p', '', q.saved
         ? `✅ Ustoz saqladi — +${score} ball reytingga qo'shildi!`
-        : `⏳ Natijangiz ustozga yuborildi — ustoz «Saqlash» ni bosganda +${score} ball reytingga qo'shiladi.`),
+        : `✅ +${score} ball darhol reytingga qo'shildi!`),
     );
     if (review.length) {
       const list = el('ol', 'exam-review');
@@ -786,7 +790,7 @@
       [
         `${q.count} ta savol`,
         "Har bir to'g'ri javob — 1 ball",
-        "Ustoz «Saqlash» ni bosganda ball reytingga qo'shiladi",
+        "Har to'g'ri javob darhol +1 ball beradi (ko'k), xato — 0 ball (qizil)",
         "Javobni tanlagach o'zgartirib bo'lmaydi",
       ].forEach((t) => {
         const li = el('li');
@@ -814,7 +818,7 @@
     }
     const cur = q.question;
     if (!cur) { root.append(renderLessonResult(q)); return; }
-    const card = el('div', 'card exam-card');
+    const card = el('div', 'card exam-card exam-card--lesson');
     const progress = el('div', 'exam-progress');
     (q.marks || []).forEach((mk, i) => {
       progress.append(el('span', mk === true ? 'is-right' : (mk === false ? 'is-wrong' : (i === q.index ? 'is-now' : ''))));
@@ -841,6 +845,7 @@
           const r = await api(`/api/lesson-quiz/${q.id}/answer`, { method: 'POST', body: { choice: i } });
           b.classList.remove('is-chosen');
           b.classList.add(r.correct ? 'is-right' : 'is-wrong');
+          b.append(el('span', `quiz__gain ${r.correct ? 'is-plus' : 'is-zero'}`, r.correct ? '+1 ball' : '0 ball'));
           if (!r.correct && buttons[r.right]) buttons[r.right].classList.add('is-right');
           if (progress.children[q.index]) progress.children[q.index].className = r.correct ? 'is-right' : 'is-wrong';
           await new Promise((res) => setTimeout(res, r.correct ? 650 : 1200));

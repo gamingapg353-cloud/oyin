@@ -978,12 +978,14 @@ def api_lesson_quiz_answer(qid: int):
     learn.note(db, user["key"], cur, choice == cur["correct"])  # xato bo'lsa — xatolar daftariga
     done = len(answers) >= len(questions)
     correct_count = sum(1 for k, a in enumerate(answers) if a == questions[k]["correct"])
-    # Ball hali reytingga qo'shilmaydi — ustoz «Saqlash» ni bosganda beriladi!
+    # Ball darhol beriladi: har to'g'ri javob = +1 ball (xato — ball yo'q)
     db.execute("UPDATE lesson_quiz SET answers = ?, status = ? WHERE id = ?",
                (json.dumps(answers), "done" if done else "running", qid))
+    db.execute("UPDATE attendance SET points = ?, updated_at = ? WHERE day = ? AND user_id = ? AND status != 'kelmadi'",
+               (correct_count, time.time(), q["day"], user["id"]))
     db.commit()
     if done:
-        notify("owner", f"📝 {user['name']} testni tugatdi: {correct_count}/{len(questions)} to'g'ri — Saqlashni bosing",
+        notify("owner", f"📝 {user['name']} testni tugatdi: {correct_count}/{len(questions)} to'g'ri (+{correct_count} ball berildi)",
                "/panel#attendance")
     fresh = db.execute("SELECT * FROM lesson_quiz WHERE id = ?", (qid,)).fetchone()
     return jsonify(
@@ -993,7 +995,8 @@ def api_lesson_quiz_answer(qid: int):
         done=done,
         score=correct_count,
         total=len(questions),
-        saved=False,
+        saved=True,
+        gained=1 if choice == cur["correct"] else 0,
         review=_quiz_review(questions, answers) if done else None,
         quiz=_quiz_public(db, fresh),
     )

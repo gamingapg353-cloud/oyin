@@ -2111,6 +2111,34 @@ a {
   box-shadow: 0 0 0 3px var(--gold);
 }
 
+.att-pt.is-ok {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.att-pt.is-bad {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.quiz__gain {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 13px;
+  color: #ffffff;
+  animation: pulse-in 0.3s ease-out;
+}
+
+.quiz__gain.is-plus {
+  background: #2563eb;
+}
+
+.quiz__gain.is-zero {
+  background: #dc2626;
+}
+
 .home-extra,
 .school-stack {
   display: grid;
@@ -2967,6 +2995,30 @@ a {
 .admin-mute span {
   flex: 1;
   min-width: 0;
+}
+
+.exam-card--lesson .exam-progress span.is-right {
+  background: #2563eb;
+}
+
+.exam-card--lesson .exam-progress span.is-wrong {
+  background: #dc2626;
+}
+
+.exam-card--lesson .quiz__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.exam-card--lesson .quiz__opt.is-right {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.18);
+}
+
+.exam-card--lesson .quiz__opt.is-wrong {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.18);
 }
 
 .avatar {
