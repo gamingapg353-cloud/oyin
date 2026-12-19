@@ -432,7 +432,13 @@
     }
   }
   // Boshqaruv amali (ball, ban, e'lon...): faqat foydalanuvchi bosganda, saytning o'z API si orqali bajariladi
-  const AI_API_OK = /^\/api\/(users\/\d+\/points|points\/gift|ban|admin\/announce|homeworks|users)$/;
+  const AI_API_OK = /^\/api\/(users\/\d+\/points|points\/gift|ban|admin\/announce|homeworks|users|ab\/build)$/;
+  // AI yasagan bo'lim tayyor bo'lsa — ochish tugmasi va chap menyuni yangilash
+  function builtDone(res, list) {
+    if (!res || !res.hash) return;
+    list?.push({ type: 'go', hash: res.hash, label: `➡ ${res.icon || '✨'} ${res.title} — ochish` });
+    toast(`✨ «${res.title}» saytga qo'shildi!`);
+  }
   async function runAiApi(a, b) {
     if (a.done || !AI_API_OK.test(a.url) || a.method !== 'POST') return;
     if (!window.confirm(`Bajarilsinmi?
@@ -440,9 +446,10 @@
 ${a.ask || a.label}`)) return;
     b.disabled = true;
     try {
-      await api(a.url, { method: 'POST', body: a.body });
+      const res = a.url === '/api/ab/build' ? await Oyin.abBuild(a.body, (sec) => { b.textContent = `🛠 AI yasayapti... ${sec} s`; }) : await api(a.url, { method: 'POST', body: a.body });
       a.done = true;
       a.err = undefined;
+      if (res && res.hash) { builtDone(res, null); b.after(btn('btn btn--ghost ai__act', `➡ ${res.icon || '✨'} ${res.title} — ochish`, () => runAiAction({ type: 'go', hash: res.hash }))); }
       b.classList.remove('is-err');
       b.textContent = `✔ Bajarildi: ${a.ask || a.label}`;
       b.classList.add('is-done');
@@ -567,7 +574,8 @@ ${a.ask || a.label}`)) return;
         // Owner/admin buyurgan amallar darhol bajariladi (saytning o'z API si, o'z huquqlari bilan)
         for (const a of r.actions || []) {
           if (!a.run || a.type !== 'api' || !AI_API_OK.test(a.url || '')) continue;
-          try { await api(a.url, { method: 'POST', body: a.body }); a.done = true; } catch (err) { a.err = err.message || 'Xato'; }
+          if (a.url === '/api/ab/build') { wait.textContent = "🛠 AI saytga yangi bo'lim yasayapti... (1–2 daqiqa)"; }
+          try { const res = a.url === '/api/ab/build' ? await Oyin.abBuild(a.body, (sec) => { wait.textContent = `🛠 AI saytga yangi bo'lim yasayapti... ${sec} soniya`; }) : await api(a.url, { method: 'POST', body: a.body }); a.done = true; builtDone(res, r.actions); } catch (err) { a.err = err.message || 'Xato'; }
         }
         aiMsgs.push({ role: 'ai', text: r.text, actions: r.actions || [] });
         if (r.chat) { aiChat = r.chat.id; loadChats(); }

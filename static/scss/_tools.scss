@@ -329,3 +329,11 @@ div.fw-stat { cursor: default; }
       background: linear-gradient(135deg, #7c5cff, #ec4899); box-shadow: 0 8px 20px -6px rgba(124, 92, 255, 0.8); } } }
   body { padding-bottom: 70px; }
 }
+
+// AI qo'shgan bo'limlar
+.ab-frame { display: block; width: 100%; border: 0; border-radius: 16px; background: #0f172a; }
+.ab-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; h2 { margin: 0; } }
+.ab-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.ab-widget { margin-bottom: 16px; }
+.ab-row { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.ab-ico { width: 20px; text-align: center; font-size: 16px; }

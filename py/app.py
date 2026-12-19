@@ -44,6 +44,7 @@ import reactions
 import social_plus
 import ai_judge
 import growth
+import ai_builder
 import people
 import game_biz
 import game_world2
@@ -116,6 +117,7 @@ app.register_blueprint(reactions.bp)
 app.register_blueprint(social_plus.bp)
 app.register_blueprint(ai_judge.bp)
 app.register_blueprint(growth.bp)
+app.register_blueprint(ai_builder.bp)
 app.register_blueprint(people.bp)
 app.register_blueprint(game_biz.bp)
 app.register_blueprint(game_world2.bp)

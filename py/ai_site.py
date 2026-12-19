@@ -59,7 +59,7 @@ STAFF_SECTIONS = {
     "settings": ("Sozlamalar", "Sayt sozlamalari."),
     "admin": ("Admin", "Admin paneli."),
 }
-TAG_RE = re.compile(r"\[\[(go|note|event|search|points|ban|unban|announce|homework|adduser):(.{1,800}?)\]\](?!\])", re.S)
+TAG_RE = re.compile(r"\[\[(go|note|event|search|points|ban|unban|announce|homework|adduser|build|rebuild):(.{1,1500}?)\]\](?!\])", re.S)
 HASH_RE = re.compile(r"^[a-z-]+(?:/[a-z0-9-]{1,20}){0,2}$")
 OPEN_RE = re.compile(r"\b(och|ochib|ochgin|o'?t|o'?tkaz|kir|olib bor|ko'?rsat|open)", re.I)
 MAX_ACTIONS = 3
@@ -152,6 +152,17 @@ def _admin_help(db, user, staff: bool) -> str:
     if owner:
         lines += ["[[homework:TITLE|DESCRIPTION|DEADLINE]] — create homework; DEADLINE is YYYY-MM-DDTHH:MM or empty.",
                   "[[adduser:NAME]] — create a new student account (login and password = the name)."]
+    if owner:
+        import ai_builder
+        lines += ["WEBSITE BUILDER — you CAN add new things to this website yourself, and they appear on the site immediately:",
+                  "[[build:DETAILED DESCRIPTION]] — builds a NEW section (a page in the menu, or a widget on the home page if the",
+                  "  owner says «bosh sahifaga»): mini-games, calculators, timers, quizzes, info pages, countdowns, tables, animations.",
+                  "  Write a detailed description in Uzbek of what to build (features, look, texts). Use it when the owner asks to",
+                  "  add/make/create something on the site («saytga ... qo'sh», «... yasab ber», «bo'lim qil»).",
+                  "[[rebuild:ID|WHAT TO CHANGE]] — changes an existing AI-built section.",
+                  f"  Existing AI-built sections: {ai_builder.prompt_lines(db)}",
+                  "  These sections run in an isolated frame: they cannot read site data (students, points, homework). If the owner",
+                  "  wants to change the site's own built-in features, say honestly that only the developer can change those."]
     lines.append(f"People on the site: {_people_list(db)}")
     lines.append("Write a tag ONLY to actually do the action — never as an example or with a placeholder name.")
     return "\n".join(lines)
@@ -280,6 +291,18 @@ def _admin_action(db, user, staff: bool, kind: str, arg: str):
         if len(parts) > 2 and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", parts[2]):
             body["deadline"] = parts[2]
         return _api("/api/homeworks", body, f"📝 «{title}» uy vazifasini yaratish", f"Uy vazifa: {title}"), None
+    if kind == "build":
+        text = arg.replace("\\n", "\n").strip()[:1500]
+        if len(text) < 5:
+            return None, "Nima qo'shishni batafsilroq yozing"
+        return _api("/api/ab/build", {"text": text}, "🛠 Saytga qo'shish (AI yasaydi)", f"Yangi bo'lim: {text[:80]}"), None
+    if kind == "rebuild":
+        pid, _, text = arg.partition("|")
+        pid = pid.strip().lstrip("#")
+        if not pid.isdigit() or len(text.strip()) < 3:
+            return None, "Qaysi bo'limni va nimani o'zgartirishni yozing"
+        return _api("/api/ab/build", {"id": int(pid), "text": text.strip()[:1500]}, f"🛠 #{pid} bo'limni o'zgartirish",
+                    f"#{pid} bo'lim: {text.strip()[:80]}"), None
     if kind == "adduser":
         name = " ".join(parts[0].split())[:40]
         if not name:
@@ -318,7 +341,7 @@ def run_actions(db, user, staff: bool, text: str, question: str):
                 done_lines.append(f"✅ Eslatma saqlandi: «{title or body[:40]}»")
                 if not any(a.get("hash") == "notes" for a in actions):
                     actions.append({"type": "go", "hash": "notes", "label": "➡ Eslatmalar"})
-        elif kind in ("points", "ban", "unban", "announce", "homework", "adduser"):
+        elif kind in ("points", "ban", "unban", "announce", "homework", "adduser", "build", "rebuild"):
             act, err = _admin_action(db, user, staff, kind, arg)
             if act:
                 # Owner/admin o'zi buyurgan bo'lsa — darhol bajariladi (tasdiq tugmasisiz)

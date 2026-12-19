@@ -30,6 +30,9 @@
           <a class="nav__link side__link" href="#mini" data-view="mini">{{ icon('puzzle') }}<span>Mini-o'yinlar</span></a>
           <a class="nav__link side__link" href="#shop" data-view="shop">{{ icon('gift') }}<span>Sovg'alar</span></a>
         </div>
+        <div class="side__group" id="ab-side" hidden>
+          <div class="side__title">✨ AI qo'shgan</div>
+        </div>
         <div class="side__group">
           <div class="side__title">Odamlar</div>
           {% if is_owner %}
@@ -423,6 +426,7 @@
         <section class="view" data-view="calendar" data-title="Kalendar" hidden><div class="sx" id="sx-calendar"></div></section>
         <section class="view" data-view="reports" data-title="Shikoyatlar" hidden><div class="sx" id="sx-reports"></div></section>
         <section class="view" data-view="stats" data-title="Statistika" hidden><div class="sx" id="sx-stats"></div></section>
+        <section class="view" data-view="apage" data-title="Bo'lim" hidden><div class="sx" id="sx-apage"></div></section>
         <section class="view" data-view="ustoz" data-title="Ustoz yordamchisi" hidden><div class="sx" id="sx-ustoz"></div></section>
         <section class="view" data-view="board" data-title="Doska" hidden><div class="sx" id="sx-board"></div></section>
         <section class="view" data-view="backup" data-title="Zaxira nusxa" hidden><div class="sx" id="sx-backup"></div></section>
@@ -561,6 +565,7 @@
   <script src="{{ asset('js/social_plus.js') }}"></script>
   <script src="{{ asset('js/ai_judge.js') }}"></script>
   <script src="{{ asset('js/growth.js') }}"></script>
+  <script src="{{ asset('js/ai_builder.js') }}"></script>
   <script src="{{ asset('js/panel.js') }}"></script>
   <nav class="mnav" aria-label="Tezkor menyu">
     <a class="mnav__item" href="#games" data-mnav="games">{{ icon('home', 20) }}<span>Bosh</span></a>

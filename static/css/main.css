@@ -15871,6 +15871,48 @@ div.fw-stat {
   }
 }
 
+.ab-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 16px;
+  background: #0f172a;
+}
+
+.ab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.ab-head h2 {
+  margin: 0;
+}
+
+.ab-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ab-widget {
+  margin-bottom: 16px;
+}
+
+.ab-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ab-ico {
+  width: 20px;
+  text-align: center;
+  font-size: 16px;
+}
+
 :root {
   --grad: linear-gradient(135deg, #3b82f6 0%, #6366f1 55%, #a855f7 100%);
   --grad-gold: linear-gradient(135deg, #fbbf24, #f59e0b 60%, #f97316);
