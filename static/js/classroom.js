@@ -496,7 +496,7 @@
         await loadAttendance(att.day, { sync: true, full: true });
         const msg = r.sent
           ? `Test boshlandi! 📝 ${r.sent} ta kirgan o'quvchiga yuborildi${r.skipped ? ` (kirmagan ${r.skipped} kishiga yuborilmadi)` : ''}.`
-          : `Test boshlandi! 📝 Hozircha kirgan o'quvchi yo'q — kim kirsa avtomatik ⏰ Kechikdi bo'ladi va test unga boradi.`;
+          : `Test boshlandi! 📝 Hozircha kirgan o'quvchi yo'q — kim kirsa test unga boradi (1 soat ichida ✅ Keldi, 1 soatdan keyin ⏰ Kechikdi).`;
         window.alert(msg);
       } catch (err) {
         startBtn.disabled = false;
@@ -504,7 +504,7 @@
       }
     });
     wrap.append(
-      el('p', 'exam-muted', "Kirganlar avtomatik ✅ Keldi bo'ladi va test ularga boradi. Kechroq kirganlar ⏰ Kechikdi bo'ladi. Kirmaganlarga test bormaydi."),
+      el('p', 'exam-muted', "Kirganlar avtomatik ✅ Keldi bo'ladi va test ularga boradi. Boshlashdan keyin 1 soat ichida kirganlar ham ✅ Keldi, 1 soatdan keyin kirganlar ⏰ Kechikdi bo'ladi. Kirmaganlarga test bormaydi."),
       startBtn,
     );
     return wrap;
@@ -532,7 +532,7 @@
       lhead.append(el('span', 'exam-live', 'Hozir davom etyapti'), el('strong', '', `${d.session.title} · ${d.session.count} ta savol`));
       const tags = el('div', 'exam-tags');
       (d.session.topics || []).forEach((t) => tags.append(topicBadge(t)));
-      live.append(lhead, tags, el('small', 'exam-muted', "Hozir kirganlar ✅ Keldi, kechroq kirganlar avtomatik ⏰ Kechikdi bo'lib testni oladi. Har to'g'ri javob darhol +1 ball (ko'k), xato — ball yo'q (qizil)."));
+      live.append(lhead, tags, el('small', 'exam-muted', "1 soat ichida kirganlar ✅ Keldi, 1 soatdan keyin kirganlar ⏰ Kechikdi bo'lib testni oladi. Har to'g'ri javob darhol +1 ball (ko'k), xato — ball yo'q (qizil)."));
       card.append(live);
 
       const det = el('details', 'att-test__reopen');

@@ -457,6 +457,13 @@ def _assign_quiz(db, user_id: int, day: str, questions: list, title: str, late: 
     _push(db, [f"u{user_id}"])
 
 
+LATE_AFTER = 60 * 60  # «Boshlash» dan 1 soat o'tgach kirganlar — «Kechikdi», undan oldin — «Keldi»
+
+
+def _late_status(sess, now: float) -> str:
+    return "kechikdi" if now - (sess["started_at"] or now) > LATE_AFTER else "keldi"
+
+
 def _active_session(db):
     return db.execute(
         "SELECT * FROM lesson_session WHERE active = 1 AND saved_at IS NULL ORDER BY started_at DESC LIMIT 1"
@@ -476,12 +483,12 @@ def _handle_student_activity(db, user_id: int, now: float) -> None:
             return
     att = db.execute("SELECT status FROM attendance WHERE day = ? AND user_id = ?", (day, user_id)).fetchone()
     if att is None:
-        # Test boshlangandan keyin kirgan — avtomatik «Kechikdi»
+        # Test boshlangandan keyin kirgan: 1 soat ichida — «Keldi», 1 soatdan keyin — «Kechikdi»
+        status = _late_status(sess, now)
         db.execute(
-            "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, 'kechikdi', 0, ?, 0)",
-            (day, user_id, now),
+            "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, 0, ?, 0)",
+            (day, user_id, status, now),
         )
-        status = "kechikdi"
     else:
         status = att["status"]
     if status in ("keldi", "kechikdi"):
@@ -522,14 +529,14 @@ def _sync_auto_attendance(db, day: str, group: int | None = None) -> None:
                 _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=(st == "kechikdi"))
                 changed = True
             continue
-        status = "kechikdi" if active_sess else "keldi"
+        status = _late_status(sess, now) if active_sess else "keldi"
         db.execute(
             "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, 0, ?, 0)",
             (day, uid, status, now),
         )
         changed = True
         if active_sess and sess_questions:
-            _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=True)
+            _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=(status == "kechikdi"))
     if changed:
         db.commit()
 
