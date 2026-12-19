@@ -3569,3 +3569,19 @@ button.hud-online {
 @keyframes gearbox-pulse {
   50% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.9); }
 }
+
+// Mavsumiy pass
+.season { display: grid; gap: 8px; margin: 10px 0; }
+.season__tier {
+  display: grid; grid-template-columns: 30px 1fr auto auto; align-items: center; gap: 4px 10px;
+  padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px; background: rgba(255, 255, 255, 0.04);
+  &.is-done { opacity: 0.6; }
+  &.is-ready { border-color: #facc15; box-shadow: 0 0 16px rgba(250, 204, 21, 0.35); }
+}
+.season__n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  background: linear-gradient(135deg, #7c5cff, #ec4899); color: #fff; font-size: 13px; }
+.season__label { font-weight: 700; }
+.season__need { color: rgba(255, 255, 255, 0.6); }
+.season__track { grid-column: 2 / -1; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.season__bar { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22c55e, #facc15); }
+.season__ok { color: #22c55e; font-weight: 800; }

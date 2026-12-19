@@ -1367,6 +1367,30 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
   const CAR_BUILDERS = { kamaz: carKamaz, bmw: carBMW, mercedes: carG, lambo: carLambo, tesla: carTesla, damas: carVan, plane: carPlane, bus: carBus,
     ferrari: carFerrari, mclaren: carMcLaren, koenig: carKoenig, cyber: carCyber };
   // tune — garajdagi o'zgarishlar: rang va neon chiroq
+  // Kechasi mashina faralari: oldinga yerga tushadigan yorug'lik (kunduzi ko'rinmaydi)
+  let beamMat = null;
+  function headBeam(z) {
+    if (!beamMat) {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 128;
+      const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 128, 0, 0);
+      g.addColorStop(0, 'rgba(255,244,200,1)');
+      g.addColorStop(1, 'rgba(255,244,200,0)');
+      x.fillStyle = g;
+      x.beginPath();
+      x.moveTo(22, 128); x.lineTo(42, 128); x.lineTo(64, 0); x.lineTo(0, 0);
+      x.fill();
+      beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(90, 170), beamMat);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.PI;
+    m.position.set(0, 1.1, z + 85);
+    m.userData.beam = true;
+    return m;
+  }
   function makeCar(id, tune = null, loaded = 0) {
     const info = carsById[id] || catalog.cars[0];
     if (info.id === 'kamaz') return carKamaz((tune && tune.color) || info.color, loaded);
@@ -1399,6 +1423,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
       [-1, 1].forEach((s2) => car.add(box(3, 4, 70, mat('#111827', { roughness: 0.4 }), s2 * 21, 5, 0)));
       car.add(box(44, 4, 4, mat('#111827'), 0, 5, 46), box(40, 3, 10, mat('#111827'), 0, 30, -46));
     }
+    if (!info.flies && !['bike', 'skate', 'carpet', 'horse', 'plane', 'heli', 'fly'].includes(info.style)) car.add(headBeam(info.style === 'bus' || info.id === 'kamaz' ? 60 : 44));
     if (tune && tune.underglow) {
       const ug = new THREE.Mesh(new THREE.PlaneGeometry(90, 130), new THREE.MeshBasicMaterial({ color: tune.neon || '#22d3ee', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
       ug.rotation.x = -Math.PI / 2;
@@ -3439,7 +3464,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     // Odamlar va pul berish oynalari sinxronda qayta chizilmaydi (yozilgan summa o'chib ketmasin)
     if (sheetState.kind === 'people') return `people|${sheetState.list ? sheetState.list.length : '-'}`;
     if (sheetState.kind === 'give') return `give|${sheetState.person.key}`;
-    if (['bank', 'top', 'clans', 'looks', 'race', 'hub', 'code', 'daily', 'spin', 'garage', 'flights', 'festadmin', 'metro', 'phone', 'chat', 'stocks', 'tour', 'pets', 'farm', 'kitchen', 'election', 'license', 'cup', 'spider', 'drone', 'school', 'work', 'bakery', 'barber', 'market2', 'mail', 'invest', 'list2', 'tw'].includes(sheetState.kind)) return `${sheetState.kind}|${sheetState.v || 0}`;
+    if (['bank', 'top', 'clans', 'looks', 'race', 'hub', 'code', 'daily', 'spin', 'garage', 'flights', 'festadmin', 'metro', 'phone', 'chat', 'stocks', 'tour', 'pets', 'farm', 'kitchen', 'election', 'license', 'cup', 'spider', 'drone', 'school', 'work', 'bakery', 'barber', 'market2', 'mail', 'invest', 'list2', 'tw', 'fishcup', 'season'].includes(sheetState.kind)) return `${sheetState.kind}|${sheetState.v || 0}`;
     if (sheetState.kind === 'gift') return `gift|${sheetState.person.key}|${economy.cars.join()}|${economy.plots.map((x) => x.plot).join()}`;
     if (sheetState.kind === 'market') {
       const m = money();
@@ -4492,6 +4517,8 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     else if (sheetState.kind === 'chat') renderChatSheet(body, sheetState);
     else if (sheetState.kind === 'stocks') renderStocksSheet(body, sheetState);
     else if (sheetState.kind === 'tour') renderTourSheet(body, sheetState);
+    else if (sheetState.kind === 'fishcup') renderFishCup(body, sheetState);
+    else if (sheetState.kind === 'season') renderSeason(body, sheetState);
     else if (sheetState.kind === 'pets') renderPetsSheet(body, sheetState);
     else if (sheetState.kind === 'farm') renderFarmSheet(body, sheetState);
     else if (sheetState.kind === 'kitchen') renderKitchenSheet(body, sheetState);
@@ -6573,6 +6600,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
         setEconomy(d.economy);
         sound.cash();
         toast(`🎣 ${d.caught.name} — ${String(d.caught.kg).replace('.', ',')} kg! Sotildi: +${formatNumber(d.caught.price)} so'm`, 'success');
+        if (d.cup) setTimeout(() => toast(`🏆 Baliq turniri: siz ${d.cup.place}-o'rindasiz (eng kattangiz ${String(d.cup.best).replace('.', ',')} kg). Hafta oxirida top-3 sovg'a oladi!`), 1800);
       } else toast(d.message, 'warn');
     } catch (err) {
       if (!handleAuthError(err)) toast(err.message, 'warn');
@@ -7231,6 +7259,68 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     });
     body.append(el('p', 'sheet-note', `Aksiyalaringiz qiymati: ${formatNumber(total)} so'm. Arzonida olib, qimmatida soting! (o'yin puli)`),
       actionBtn('refresh', 'Yangilash', () => loadInto(st, '/api/game/stocks', (x) => { st.data = x; }), 'btn btn--ghost btn--block'));
+  }
+
+  // ---------------- Baliq turniri va mavsumiy pass ----------------
+  function openFishCup() {
+    const st = { kind: 'fishcup', data: null, v: 0 };
+    openSheet(st);
+    loadInto(st, '/api/game/fishcup', (d) => { st.data = d; });
+  }
+  function renderFishCup(body, st) {
+    const d = st.data;
+    setHead('trophy', 'Baliq turniri', "Shu hafta eng og'ir baliq tutganlar");
+    if (!d) return;
+    body.append(el('p', 'sheet-note', `🥇 ${formatNumber(d.prizes[0])} · 🥈 ${formatNumber(d.prizes[1])} · 🥉 ${formatNumber(d.prizes[2])} so'm. Ko'l bo'yida yoki daryo ko'prigida qarmoq tashlang (F).`));
+    const list = el('div', 'people');
+    d.top.forEach((t) => {
+      const r = el('div', `top-row${t.me ? ' is-me' : ''}`);
+      const info = el('div', 'person__info');
+      info.append(el('strong', '', t.me ? `${t.name} (Siz)` : t.name), el('small', '', `${t.fish} · ${t.total} ta baliq`));
+      r.append(el('span', `top-row__place top-row__place--${t.place <= 3 ? t.place : 'n'}`, String(t.place)), avatarEl(t), info,
+        el('strong', 'top-row__sum', `${String(t.best).replace('.', ',')} kg`));
+      list.append(r);
+    });
+    if (!d.top.length) list.append(el('p', 'sheet-note', "Bu hafta hali hech kim baliq tutmadi — birinchi bo'ling!"));
+    body.append(list, actionBtn('map-pin', "Ko'lga yo'l", () => { const p = world.pond; setGuide(p.x + p.w / 2, p.y + p.h / 2, "Ko'l"); closeSheet(); }, 'btn btn--ghost btn--block'));
+  }
+  function openSeason() {
+    const st = { kind: 'season', data: null, v: 0 };
+    openSheet(st);
+    loadInto(st, '/api/game/season', (d) => { st.data = d; });
+  }
+  function renderSeason(body, st) {
+    const d = st.data;
+    setHead('star', 'Mavsumiy pass', d ? `Mavsum tugashiga ${Math.floor(d.left / 86400)} kun` : 'Yuklanmoqda…');
+    if (!d) return;
+    const nextT = d.tiers[d.claimed];
+    body.append(el('p', 'sheet-note', `Bu oy yig'gan XP: ${d.xp}. XP o'yindagi har qanday ishdan va saytdagi o'qishdan (uy vazifa, dars, test) keladi.`));
+    const wrap = el('div', 'season');
+    d.tiers.forEach((t, i) => {
+      const done = i < d.claimed;
+      const ready = !done && i === d.claimed && d.xp >= t.need;
+      const row = el('div', `season__tier${done ? ' is-done' : ''}${ready ? ' is-ready' : ''}`);
+      const pct = Math.min(100, Math.round((d.xp / t.need) * 100));
+      const bar = el('i', 'season__bar');
+      bar.style.width = `${pct}%`;
+      const track = el('span', 'season__track');
+      track.append(bar);
+      row.append(el('b', 'season__n', String(i + 1)), el('span', 'season__label', t.label), el('small', 'season__need', `${t.need} XP`), track);
+      if (ready) row.append(actionBtn('gift', 'Olish', async () => {
+        try {
+          const r = await api('/api/game/season/claim', { method: 'POST' });
+          if (r.economy) setEconomy(r.economy);
+          sound.cash();
+          toast(`🎉 Olindi: ${r.label}`, 'success');
+          loadInto(st, '/api/game/season', (x) => { st.data = x; });
+        } catch (err) { toast(err.message, 'warn'); }
+      }, 'btn btn--primary btn--sm'));
+      else if (done) row.append(el('span', 'season__ok', '✔'));
+      wrap.append(row);
+    });
+    body.append(wrap);
+    if (!nextT) body.append(el('p', 'sheet-note', "🏁 Hammasini oldingiz! Mavsum chempioni mashinasi Garajda."));
+    if (d.top.length) body.append(el('p', 'sheet-note', `Bu oy eng faollar: ${d.top.map((t, i) => `${i + 1}. ${t.name} (${t.xp} XP)`).join(' · ')}`));
   }
 
   // ---------------- Haftalik turnir ----------------
@@ -13599,6 +13689,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     nightGlow = (1 - day) * 1.15;
     litMaterials.forEach((m) => { m.emissiveIntensity = nightGlow; });
     if (lampMat) lampMat.emissiveIntensity = 0.15 + (1 - day) * 2.6;
+    if (beamMat) { beamMat.opacity = Math.max(0, (0.6 - day) / 0.6) * 0.42; beamMat.visible = beamMat.opacity > 0.01; }
     if (lampPoolMat) lampPoolMat.opacity = (1 - day) * 0.3;
     const night = day < 0.35;
     if (night !== isNight) {
@@ -14097,6 +14188,8 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     tile('plane', 'Kosmodrom', "Oyga sayohat 🚀", () => { setGuide(world.rocket.x, world.rocket.y, 'Kosmodrom'); closeSheet(); toast("Kosmodrom — aeroportning janubida. Raketa yonida F bosing"); });
     tile('map-pin', "Daryo va ko'prik", "Ko'prikdan baliq tuting 🎣", () => { const b = world.river.bridge; setGuide(b.x + b.w / 2, b.y, "Ko'prik"); closeSheet(); toast("Daryo — shaharning janubi-g'arbida, pastki ko'cha ortida"); });
     tile('trophy', 'Haftalik turnir', "Hafta g'oliblari mukofot oladi", openTournament);
+    tile('trophy', 'Baliq turniri', "Eng og'ir baliq — haftalik sovg'a 🎣", openFishCup);
+    tile('star', 'Mavsumiy pass', "Oylik 10 bosqich, oxirida maxsus mashina 🏁", openSeason);
     tile('map-pin', 'Pochtachi', '3 ta posilka yetkazish', () => startJob('post'));
     tile('coffee', 'Pitsa yetkazish', 'Issiqligida yetkazsangiz — choychaqa', () => startJob('pizza'));
     tile('coins', 'Aksiya birjasi', 'Arzon oling, qimmat soting', openStocks);

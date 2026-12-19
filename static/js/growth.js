@@ -28,6 +28,18 @@
     const root = $('home-extra');
     if (!root) return;
     try { const c = await weekCup(); root.querySelector('.wc')?.remove(); root.prepend(c); } catch (err) { fail(err); }
+    try {
+      const d = await api('/api/league');
+      root.querySelector('.lg')?.remove();
+      if (d.rows.length >= 2) {
+        const card = h('div.sx-card.wc.lg', h('div.wc__head', h('h3', '🏟 Guruhlar ligasi'), h('small.sx-muted', "Bu hafta, o'rtacha ball bo'yicha")),
+          h('p.sx-muted', `G'olib guruhning har bir a'zosi hafta oxirida +${d.prize} ball oladi.`));
+        d.rows.forEach((g, i) => card.append(h(`div.wc__row${g.id === d.mine ? '.is-me' : ''}`, h('b.wc__pos', ['🥇', '🥈', '🥉'][i] || `${i + 1}`),
+          h('span.sx-grow', `${g.name}`, h('small.sx-muted', ` · ${g.members} kishi`)), h('b', `${g.avg} o'rtacha`))));
+        if (d.last.length) card.append(h('p.sx-muted.wc__last', `O'tgan hafta g'olibi: 🏆 ${d.last[0].name}`));
+        root.querySelector('.wc')?.after(card);
+      }
+    } catch (err) { fail(err); }
   };
 
   // ---------------- O'sish grafigi ----------------
@@ -152,6 +164,73 @@
       draw();
     } catch (err) { fail(err); }
   };
+
+  // ---------------- Darsda «Tushundim / Tushunmadim» ----------------
+  let pulseSeen = null;
+  async function pulseTick() {
+    if (document.hidden) return;
+    let d;
+    try { d = await api('/api/pulse'); } catch { return; }
+    let w = $('pulse-w');
+    if (APP.role === 'owner') { paintOwnerPulse(d); return; }
+    if (!d.active || d.mine || pulseSeen === d.id) { w?.remove(); return; }
+    if (!w) {
+      w = h('div.pulse-w', { id: 'pulse-w' });
+      document.body.append(w);
+    }
+    const vote = (v) => async () => {
+      try { await api('/api/pulse', { method: 'POST', body: { id: d.id, vote: v } }); toast(v === 'yes' ? "👍 Zo'r!" : "🤔 Ustoz yana tushuntiradi"); pulseSeen = d.id; w.remove(); } catch (err) { fail(err); }
+    };
+    w.replaceChildren(h('b', `🙋 «${d.topic}» — tushundingizmi?`), h('div.pulse-w__row', btn('btn btn--primary', '👍 Tushundim', vote('yes')), btn('btn btn--ghost', '🤔 Tushunmadim', vote('no'))),
+      h('button.pulse-w__x', { type: 'button', title: 'Yopish', onclick: () => { pulseSeen = d.id; w.remove(); } }, '×'));
+  }
+  function paintOwnerPulse(d) {
+    const box = $('pulse-owner');
+    if (!box) return;
+    const out = box.querySelector('.pulse-out');
+    if (!d.active) { out.replaceChildren(h('p.sx-muted', "Hozir savol yo'q. Mavzuni yozib «Boshlash» ni bosing — o'quvchilar ekranida tugmalar chiqadi.")); return; }
+    const y = d.yes.length; const n = d.no.length; const all = Math.max(1, y + n);
+    const bar = h('div.pulse-bar', h('span.pulse-bar__y', { style: `width:${(y / all) * 100}%` }), h('span.pulse-bar__n', { style: `width:${(n / all) * 100}%` }));
+    out.replaceChildren(h('p', h('b', `«${d.topic}»`), ` — 👍 ${y} tushundi · 🤔 ${n} tushunmadi`), bar,
+      n ? h('p.sx-muted', `Tushunmaganlar: ${d.no.join(', ')}`) : '', y ? h('p.sx-muted', `Tushunganlar: ${d.yes.join(', ')}`) : '');
+  }
+  setInterval(pulseTick, APP.role === 'owner' ? 3000 : 8000);
+  setTimeout(pulseTick, 2000);
+
+  if (APP.role === 'owner') {
+    const prevU = viewLoaders.ustoz;
+    viewLoaders.ustoz = async (...a) => {
+      await prevU?.(...a);
+      const root = $('sx-ustoz');
+      if (!root) return;
+      const topic = h('input.input', { placeholder: "Mavzu: masalan «for sikli»", maxlength: 80 });
+      const box = h('div.sx-card', { id: 'pulse-owner' }, h('h3', '🙋 Darsda: tushundingizmi?'),
+        h('div.sx-row', topic, btn('btn btn--primary', '▶️ Boshlash', async () => { try { await api('/api/pulse', { method: 'POST', body: { topic: topic.value } }); pulseTick(); } catch (err) { fail(err); } }),
+          btn('btn btn--ghost', '⏹ Tugatish', async () => { try { await api('/api/pulse', { method: 'POST', body: { stop: true } }); pulseTick(); } catch (err) { fail(err); } })),
+        h('div.pulse-out'));
+      // Avtomatik guruhlash
+      const n = h('select.input.sx-w-auto', [3, 2].map((v) => h('option', { value: v }, `${v} ta guruh`)));
+      const gout = h('div');
+      let plan = null;
+      const make = btn('btn btn--primary', '🧠 Taklif tuzish', async () => {
+        try {
+          plan = (await api(`/api/auto-groups?n=${n.value}`)).groups;
+          gout.replaceChildren(h('div.ag-grid', plan.map((g) => h('div.ag-col', h('b', `${g.name} (${g.people.length})`),
+            h('ul', g.people.map((p) => h('li', `${p.name} — ${p.score} ball, vazifa ${p.hw}%`)))))),
+          btn('btn btn--primary', '✅ Shu guruhlarga bo\'lish', async () => {
+            if (!window.confirm("O'quvchilar shu guruhlarga o'tkazilsinmi? (eski guruhi o'zgaradi)")) return;
+            try { await api('/api/auto-groups', { method: 'POST', body: { groups: plan.map((g) => ({ name: g.name, ids: g.people.map((p) => p.id) })) } }); toast("✅ Guruhlarga bo'lindi"); } catch (err) { fail(err); }
+          }));
+        } catch (err) { fail(err); }
+      });
+      const ag = h('div.sx-card', h('h3', "🧠 Avtomatik guruhlash"),
+        h('p.sx-muted', "Oxirgi 2 oydagi ball va uy vazifa topshirish foiziga qarab o'quvchilarni darajasi bo'yicha guruhlarga bo'ladi. Avval taklifni ko'rasiz, keyin tasdiqlaysiz."),
+        h('div.sx-row', n, make), gout);
+      root.querySelector('.sx-card')?.after(box);
+      root.append(ag);
+      pulseTick();
+    };
+  }
 
   // ---------------- Pastki menyu: faol bo'limni belgilash ----------------
   function markNav() {

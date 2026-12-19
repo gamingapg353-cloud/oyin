@@ -203,7 +203,12 @@ def api_fish_pull():
     price = int(kg * fish["price"]) if fish["name"] != "Oltin baliq" else fish["price"]
     db = get_db()
     _pay(db, key, price)
-    return jsonify(caught={"name": fish["name"], "kg": kg, "price": price}, economy=_econ(db, key))
+    try:
+        import game_kubok
+        cup = game_kubok.record_fish(db, key, fish["name"], kg)
+    except Exception:  # noqa: BLE001
+        cup = None
+    return jsonify(caught={"name": fish["name"], "kg": kg, "price": price}, economy=_econ(db, key), cup=cup)
 
 
 # --------------------------------------------------------------------------- #

@@ -55,6 +55,7 @@
         </div>
         <div class="side__group">
           <div class="side__title">Media</div>
+          <a class="nav__link side__link" href="#voice" data-view="voice">{{ icon('mic') }}<span>Ovozli xonalar</span></a>
           <a class="nav__link side__link" href="#video" data-view="video">{{ icon('video') }}<span>Video</span><b class="nav__badge nav__badge--live" id="live-nav-badge" hidden>LIVE</b></a>
           <a class="nav__link side__link" href="#photos" data-view="photos">{{ icon('image') }}<span>Rasmlar</span></a>
           <a class="nav__link side__link" href="#showcase" data-view="showcase">{{ icon('rocket') }}<span>Loyihalar</span></a>
@@ -426,6 +427,7 @@
         <section class="view" data-view="calendar" data-title="Kalendar" hidden><div class="sx" id="sx-calendar"></div></section>
         <section class="view" data-view="reports" data-title="Shikoyatlar" hidden><div class="sx" id="sx-reports"></div></section>
         <section class="view" data-view="stats" data-title="Statistika" hidden><div class="sx" id="sx-stats"></div></section>
+        <section class="view" data-view="voice" data-title="Ovozli xonalar" hidden><div class="sx" id="sx-voice"></div></section>
         <section class="view" data-view="apage" data-title="Bo'lim" hidden><div class="sx" id="sx-apage"></div></section>
         <section class="view" data-view="ustoz" data-title="Ustoz yordamchisi" hidden><div class="sx" id="sx-ustoz"></div></section>
         <section class="view" data-view="board" data-title="Doska" hidden><div class="sx" id="sx-board"></div></section>
@@ -566,6 +568,7 @@
   <script src="{{ asset('js/ai_judge.js') }}"></script>
   <script src="{{ asset('js/growth.js') }}"></script>
   <script src="{{ asset('js/ai_builder.js') }}"></script>
+  <script src="{{ asset('js/voice_rooms.js') }}"></script>
   <script src="{{ asset('js/panel.js') }}"></script>
   <nav class="mnav" aria-label="Tezkor menyu">
     <a class="mnav__item" href="#games" data-mnav="games">{{ icon('home', 20) }}<span>Bosh</span></a>

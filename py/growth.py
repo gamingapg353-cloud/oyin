@@ -4,6 +4,7 @@
 - Xavf belgisi (owner): kim orqada qolayotgani — ball tushgan, kirmay qo'ygan, vazifa topshirmagan.
 - AI dars rejasi (owner): mavzu yozsa — reja va test savollari.
 """
+import json
 import time
 from datetime import date, datetime, timedelta
 
@@ -220,3 +221,165 @@ def api_ai_plan():
     if not text:
         return jsonify(error="AI hozir band — birozdan keyin qayta urinib ko'ring"), 503
     return jsonify(text=text)
+
+
+# --------------------------------------------------------------------------- #
+#  Guruhlar ligasi: guruhlar haftalik o'rtacha ball bo'yicha bellashadi
+# --------------------------------------------------------------------------- #
+LEAGUE_PRIZE = 1   # g'olib guruhning har bir a'zosiga bonus ball
+
+
+def _league(db, start: date, end: date) -> list:
+    scores = range_scores(db, start, end)
+    out = []
+    for g in db.execute("SELECT id, name FROM groups ORDER BY id"):
+        members = [r["id"] for r in db.execute("SELECT id FROM users WHERE group_id = ?", (g["id"],))]
+        if not members:
+            continue
+        total = sum(scores.get(m, 0) for m in members)
+        out.append({"id": g["id"], "name": g["name"], "members": len(members), "total": round(total, 1),
+                    "avg": round(total / len(members), 1)})
+    out.sort(key=lambda x: (-x["avg"], -x["total"]))
+    return out
+
+
+def pay_league(db) -> None:
+    last = _monday(date.today()) - timedelta(days=7)
+    key = last.isoformat()
+    if (get_setting("league_paid") or "") >= key:
+        return
+    set_setting("league_paid", key)
+    rows = _league(db, last, last + timedelta(days=7))
+    if len(rows) < 2 or rows[0]["avg"] <= 0:
+        return
+    win = rows[0]
+    for r in db.execute("SELECT id FROM users WHERE group_id = ?", (win["id"],)):
+        db.execute("UPDATE users SET score = score + ? WHERE id = ?", (LEAGUE_PRIZE, r["id"]))
+        classroom.notify(f"u{r['id']}", f"🏟 Guruhingiz «{win['name']}» haftalik ligada 1-o'rin! Har biringizga +{LEAGUE_PRIZE} ball", "/panel#games")
+    db.commit()
+
+
+@bp.get("/api/league")
+@login_required
+def api_league():
+    db = get_db()
+    pay_league(db)
+    mon = _monday(date.today())
+    me = current_user().get("id")
+    mine = db.execute("SELECT group_id FROM users WHERE id = ?", (me,)).fetchone() if me else None
+    return jsonify(rows=_league(db, mon, mon + timedelta(days=7)), last=_league(db, mon - timedelta(days=7), mon)[:1],
+                   mine=mine["group_id"] if mine else None, prize=LEAGUE_PRIZE)
+
+
+# --------------------------------------------------------------------------- #
+#  Darsda «Tushundim / Tushunmadim»: owner savol boshlaydi, o'quvchilar bosadi, owner jonli ko'radi
+# --------------------------------------------------------------------------- #
+PULSE_TTL = 30 * 60
+
+
+def _pulse(db):
+    raw = get_setting("pulse") or ""
+    try:
+        p = json.loads(raw) if raw else None
+    except ValueError:
+        p = None
+    if p and time.time() - p.get("t", 0) > PULSE_TTL:
+        p = None
+    return p
+
+
+@bp.get("/api/pulse")
+@login_required
+def api_pulse():
+    db = get_db()
+    p = _pulse(db)
+    user = current_user()
+    if not p:
+        return jsonify(active=False)
+    votes = json.loads(get_setting(f"pulse_votes_{p['id']}") or "{}")
+    out = {"active": True, "id": p["id"], "topic": p["topic"], "mine": votes.get(user["key"])}
+    if user["role"] == "owner":
+        names = {f"u{r['id']}": r["name"] for r in db.execute("SELECT id, name FROM users")}
+        out["yes"] = sorted(names.get(k, k) for k, v in votes.items() if v == "yes")
+        out["no"] = sorted(names.get(k, k) for k, v in votes.items() if v == "no")
+    return jsonify(out)
+
+
+@bp.post("/api/pulse")
+@login_required
+def api_pulse_post():
+    user = current_user()
+    data = request.get_json(silent=True) or {}
+    db = get_db()
+    if user["role"] == "owner":
+        if data.get("stop"):
+            set_setting("pulse", "")
+            return jsonify(ok=True)
+        topic = str(data.get("topic") or "Shu mavzu").strip()[:80] or "Shu mavzu"
+        pid = str(int(time.time()))
+        set_setting("pulse", json.dumps({"id": pid, "topic": topic, "t": time.time()}))
+        set_setting(f"pulse_votes_{pid}", "{}")
+        classroom.notify_all_users(f"🙋 Darsda savol: «{topic}» — tushundingizmi? Tugmani bosing", "/panel#games")
+        return jsonify(ok=True, id=pid)
+    p = _pulse(db)
+    vote = data.get("vote")
+    if not p or vote not in ("yes", "no") or str(data.get("id")) != p["id"]:
+        return jsonify(error="Hozir savol yo'q"), 400
+    votes = json.loads(get_setting(f"pulse_votes_{p['id']}") or "{}")
+    votes[user["key"]] = vote
+    set_setting(f"pulse_votes_{p['id']}", json.dumps(votes))
+    return jsonify(ok=True)
+
+
+# --------------------------------------------------------------------------- #
+#  Avtomatik guruhlash: darajasiga qarab (oxirgi 2 oy bali + vazifa topshirish)
+# --------------------------------------------------------------------------- #
+LEVEL_NAMES = ["🚀 Kuchli", "⭐ O'rta", "🌱 Boshlang'ich"]
+
+
+@bp.get("/api/auto-groups")
+@owner_required
+def api_auto_groups():
+    db = get_db()
+    try:
+        n = max(2, min(3, int(request.args.get("n", 3))))
+    except ValueError:
+        n = 3
+    today = date.today()
+    sc = range_scores(db, today - timedelta(days=60), today + timedelta(days=1))
+    hws = [r["id"] for r in db.execute("SELECT id FROM homeworks WHERE created_at >= ?", ((today - timedelta(days=60)).isoformat(),))]
+    people = []
+    for u in db.execute("SELECT id, name, group_id FROM users"):
+        done = 0
+        if hws:
+            done = db.execute(f"SELECT COUNT(DISTINCT homework_id) FROM submissions WHERE user_id = ? AND homework_id IN ({','.join('?' * len(hws))})",
+                              (u["id"], *hws)).fetchone()[0]
+        rate = done / len(hws) if hws else 0
+        people.append({"id": u["id"], "name": u["name"], "score": round(sc.get(u["id"], 0), 1), "hw": round(rate * 100),
+                       "power": sc.get(u["id"], 0) + rate * 20})
+    people.sort(key=lambda p: -p["power"])
+    names = LEVEL_NAMES if n == 3 else [LEVEL_NAMES[0], LEVEL_NAMES[2]]
+    size = -(-len(people) // n) if people else 0
+    groups = [{"name": names[i], "people": people[i * size:(i + 1) * size]} for i in range(n)]
+    return jsonify(groups=[g for g in groups if g["people"]])
+
+
+@bp.post("/api/auto-groups")
+@owner_required
+def api_auto_groups_apply():
+    data = request.get_json(silent=True) or {}
+    db = get_db()
+    groups = data.get("groups") or []
+    if not isinstance(groups, list) or not groups:
+        return jsonify(error="Guruhlar yo'q"), 400
+    for g in groups[:5]:
+        name = str(g.get("name") or "").strip()[:40]
+        ids = [int(i) for i in (g.get("ids") or []) if str(i).isdigit()]
+        if not name:
+            continue
+        row = db.execute("SELECT id FROM groups WHERE name = ?", (name,)).fetchone()
+        gid = row["id"] if row else db.execute("INSERT INTO groups (name) VALUES (?)", (name,)).lastrowid
+        for i in ids:
+            db.execute("UPDATE users SET group_id = ? WHERE id = ?", (gid, i))
+    db.commit()
+    return jsonify(ok=True)
