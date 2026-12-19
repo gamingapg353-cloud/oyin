@@ -457,51 +457,70 @@ def _assign_quiz(db, user_id: int, day: str, questions: list, title: str, late: 
     _push(db, [f"u{user_id}"])
 
 
+def _active_session(db):
+    return db.execute(
+        "SELECT * FROM lesson_session WHERE active = 1 AND saved_at IS NULL ORDER BY started_at DESC LIMIT 1"
+    ).fetchone()
+
+
 def _handle_student_activity(db, user_id: int, now: float) -> None:
-    """O'quvchi saytga kirganda: agar bugun faol test boshlangan bo'lsa — avtomatik «Kechikdi» va test yuboriladi."""
+    """O'quvchi saytga kirganda: faol test boshlangan bo'lsa — avtomatik «Kechikdi» va aynan shu test yuboriladi."""
     _ensure_schema(db)
-    day = _today()
-    sess = db.execute("SELECT * FROM lesson_session WHERE day = ? AND active = 1 AND saved_at IS NULL", (day,)).fetchone()
+    sess = _active_session(db)
     if sess is None:
         return
+    day = sess["day"]
     if sess["group_id"] is not None:
         u = db.execute("SELECT group_id FROM users WHERE id = ?", (user_id,)).fetchone()
         if u is None or u["group_id"] != sess["group_id"]:
             return
     att = db.execute("SELECT status FROM attendance WHERE day = ? AND user_id = ?", (day, user_id)).fetchone()
-    if att is not None:
-        return
-    # Test boshlangandan keyin kirgan — avtomatik «Kechikdi»
-    db.execute(
-        "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, 'kechikdi', 0, ?, 0)",
-        (day, user_id, now),
-    )
-    questions = json.loads(sess["questions"] or "[]")
-    if questions and not db.execute("SELECT 1 FROM lesson_quiz WHERE user_id = ? AND day = ?", (user_id, day)).fetchone():
-        _assign_quiz(db, user_id, day, questions, sess["title"] or "Dars testi", late=True)
+    if att is None:
+        # Test boshlangandan keyin kirgan — avtomatik «Kechikdi»
+        db.execute(
+            "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, 'kechikdi', 0, ?, 0)",
+            (day, user_id, now),
+        )
+        status = "kechikdi"
+    else:
+        status = att["status"]
+    if status in ("keldi", "kechikdi"):
+        questions = json.loads(sess["questions"] or "[]")
+        if questions and not db.execute(
+            "SELECT 1 FROM lesson_quiz WHERE user_id = ? AND day = ? AND created_at >= ?",
+            (user_id, day, sess["started_at"] - 1),
+        ).fetchone():
+            _assign_quiz(db, user_id, day, questions, sess["title"] or "Dars testi", late=(status == "kechikdi"))
 
 
 def _sync_auto_attendance(db, day: str, group: int | None = None) -> None:
-    """Bugungi kun uchun avto-davomat: kirganlar avtomatik «Keldi», test boshlanganidan keyin kirganlar «Kechikdi»."""
+    """Avto-davomat: kirganlar avtomatik «Keldi», test boshlanganidan keyin kirganlar «Kechikdi»."""
     _ensure_schema(db)
-    if day != _today():
-        return
     now = time.time()
     sess = db.execute("SELECT * FROM lesson_session WHERE day = ?", (day,)).fetchone()
+    active_sess = sess is not None and bool(sess["active"]) and sess["saved_at"] is None
+    if day != _today() and not active_sess:
+        return
     if sess is not None and sess["saved_at"] is not None:
         return  # allaqachon saqlab yopilgan
     online_ids = _online_user_ids(db, now)
     if not online_ids:
         return
-    effective_group = sess["group_id"] if (sess is not None and sess["active"] and sess["group_id"] is not None) else group
+    effective_group = sess["group_id"] if (active_sess and sess["group_id"] is not None) else group
     sql = "SELECT id FROM users" + (" WHERE group_id = ?" if effective_group else "")
     allowed = {r["id"] for r in db.execute(sql, (effective_group,) if effective_group else ())}
     existing = {r["user_id"]: r for r in db.execute("SELECT user_id, status, manual FROM attendance WHERE day = ?", (day,))}
-    active_sess = sess is not None and bool(sess["active"])
     sess_questions = json.loads(sess["questions"] or "[]") if active_sess else []
     changed = False
     for uid in sorted(online_ids & allowed):
         if uid in existing:
+            st = existing[uid]["status"]
+            if active_sess and st in ("keldi", "kechikdi") and sess_questions and not db.execute(
+                "SELECT 1 FROM lesson_quiz WHERE user_id = ? AND day = ? AND created_at >= ?",
+                (uid, day, sess["started_at"] - 1),
+            ).fetchone():
+                _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=(st == "kechikdi"))
+                changed = True
             continue
         status = "kechikdi" if active_sess else "keldi"
         db.execute(
@@ -509,9 +528,7 @@ def _sync_auto_attendance(db, day: str, group: int | None = None) -> None:
             (day, uid, status, now),
         )
         changed = True
-        if active_sess and sess_questions and not db.execute(
-            "SELECT 1 FROM lesson_quiz WHERE user_id = ? AND day = ?", (uid, day)
-        ).fetchone():
+        if active_sess and sess_questions:
             _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=True)
     if changed:
         db.commit()
@@ -560,16 +577,19 @@ def _session_public(sess) -> dict | None:
 @bp.get("/api/attendance")
 @owner_required
 def api_attendance():
-    day = _day(request.args.get("day")) or _today()
+    today = _today()
+    req_day = _day(request.args.get("day"))
+    day = req_day if (req_day and req_day <= today) else today
     month = day[:7]
     group = request.args.get("group", type=int)
     sync = request.args.get("sync") == "1"
     db = get_db()
     _ensure_schema(db)
-    if sync and day == _today():
+    if sync:
         _sync_auto_attendance(db, day, group=group)
-    online_ids = _online_user_ids(db) if day == _today() else set()
     sess = db.execute("SELECT * FROM lesson_session WHERE day = ?", (day,)).fetchone()
+    is_live_day = day == today or bool(sess and sess["active"] and sess["saved_at"] is None)
+    online_ids = _online_user_ids(db) if is_live_day else set()
     sess_saved = bool(sess and sess["saved_at"] is not None)
     marks = {r["user_id"]: r for r in db.execute("SELECT * FROM attendance WHERE day = ?", (day,))}
     users = []
@@ -725,8 +745,12 @@ def api_attendance_start_test():
     )
     db = get_db()
     _ensure_schema(db)
-    # Avval eski sessiyani tozalab, hozir kirganlarni «Keldi» ga sinxronlaymiz
+    now = time.time()
+    # Eski kunlardagi tugamagan testlarni va eski faol sessiyalarni yopamiz (o'quvchiga eski savol chiqmasin!)
+    db.execute("UPDATE lesson_session SET active = 0 WHERE active = 1")
     db.execute("DELETE FROM lesson_session WHERE day = ?", (day,))
+    db.execute("UPDATE lesson_quiz SET status = 'done' WHERE status != 'done'")
+    db.execute("UPDATE exams SET active = 0, ended_at = ? WHERE active = 1", (now,))
     db.commit()
     if day == _today():
         _sync_auto_attendance(db, day, group=group)
@@ -853,12 +877,18 @@ def api_attendance_save():
 
 def _my_quiz(db, user_id: int):
     _ensure_schema(db)
-    q = db.execute("SELECT * FROM lesson_quiz WHERE user_id = ? AND status != 'done' ORDER BY id DESC LIMIT 1",
-                   (user_id,)).fetchone()
-    if q is not None:
-        return q
-    return db.execute("SELECT * FROM lesson_quiz WHERE user_id = ? AND day = ? ORDER BY id DESC LIMIT 1",
-                      (user_id, _today())).fetchone()
+    # Faol test sessiyasi bo'lsa — faqat aynan shu sessiyaning testini qaytaramiz (eski kunlarning savollari chiqmasin!)
+    sess = _active_session(db)
+    if sess is not None:
+        return db.execute(
+            "SELECT * FROM lesson_quiz WHERE user_id = ? AND day = ? AND created_at >= ? ORDER BY id DESC LIMIT 1",
+            (user_id, sess["day"], sess["started_at"] - 1),
+        ).fetchone()
+    # Faol sessiya yo'q bo'lsa — faqat bugungi tugatilgan natijani ko'rsatamiz
+    return db.execute(
+        "SELECT * FROM lesson_quiz WHERE user_id = ? AND day = ? ORDER BY id DESC LIMIT 1",
+        (user_id, _today()),
+    ).fetchone()
 
 
 def _quiz_review(questions: list, answers: list) -> list:
@@ -905,6 +935,8 @@ def api_lesson_quiz():
     if user["role"] != "user":
         return jsonify(quiz=None)
     db = get_db()
+    _handle_student_activity(db, user["id"], time.time())
+    db.commit()
     q = _my_quiz(db, user["id"])
     return jsonify(quiz=_quiz_public(db, q) if q else None)
 

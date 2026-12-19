@@ -173,10 +173,12 @@
   const draftTotal = () => draft.picked.length + draft.custom.length;
 
   function attUrl(day, sync = false) {
-    const q = new URLSearchParams({ day });
+    const q = new URLSearchParams();
+    if (day) q.set('day', day);
     if (sync) q.set('sync', '1');
     if (att.group) q.set('group', String(att.group));
-    return `/api/attendance?${q.toString()}`;
+    const qs = q.toString();
+    return qs ? `/api/attendance?${qs}` : '/api/attendance';
   }
 
   async function ensureBank() {
@@ -187,13 +189,15 @@
   }
 
   async function loadAttendance(day, { sync = false, full = true } = {}) {
-    att.day = day || att.day || iso(new Date());
-    if (!att.month) att.month = att.day.slice(0, 7);
+    // Sanani brauzer soatidan emas, serverdan olamiz (kompyuter soati boshqa sana bo'lsa ham xato bo'lmasin!)
+    const targetDay = day || att.day || null;
     try {
-      const reqs = [api(attUrl(att.day, sync))];
+      const reqs = [api(attUrl(targetDay, sync))];
       if (att.step === 'mark' && !att.bank) reqs.push(ensureBank().catch(() => null));
       const [data] = await Promise.all(reqs);
       att.data = data;
+      att.day = data.day;
+      if (!att.month || !targetDay) att.month = att.day.slice(0, 7);
       if (att.month !== att.day.slice(0, 7)) {
         const other = await api(`/api/attendance?day=${att.month}-01`);
         att.monthRecorded = other.recorded;
@@ -549,10 +553,11 @@
     const kech = d.users.filter((u) => u.status === 'kechikdi').length;
     const absent = d.users.filter((u) => !u.status || u.status === 'kelmadi').length;
 
+    const isLiveDay = att.day === d.today || Boolean(d.session?.active);
     const head = el('div', 'list-card__head');
     head.append(
       el('h2', '', 'Davomat va ball'),
-      el('span', 'pill att-auto-pill', att.day === d.today ? '🟢 Avto-davomat faol' : '📅 Tarix'),
+      el('span', 'pill att-auto-pill', isLiveDay ? '🟢 Avto-davomat faol' : '📅 Tarix'),
       el('span', 'list-card__hint', `✅ Keldi: ${keldi} · ⏰ Kechikdi: ${kech} · ⚪ Kirmagan: ${absent}`),
     );
     card.append(head);
@@ -705,7 +710,7 @@
       const view = document.querySelector('.view[data-view="attendance"]');
       if (!view || view.hidden || document.hidden || att.step !== 'mark' || !att.data) return;
       try {
-        const fresh = await api(attUrl(att.day, att.day === att.data.today));
+        const fresh = await api(attUrl(att.day, att.day === att.data.today || Boolean(att.data.session?.active)));
         const sessionChanged = JSON.stringify(fresh.session) !== JSON.stringify(att.data.session);
         const usersChanged = JSON.stringify(fresh.users) !== JSON.stringify(att.data.users);
         if (!sessionChanged && !usersChanged) return;
