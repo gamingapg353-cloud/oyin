@@ -648,8 +648,6 @@ def _search(db, q, like, me):
     out = []
     for r in db.execute("SELECT id, title, about, emoji FROM st_course WHERE lower(title) LIKE ? OR lower(about) LIKE ? LIMIT 5", (like, like)):
         out.append({"type": "Kurs", "title": f"{r['emoji']} {r['title']}", "sub": r["about"][:70], "link": f"#courses/{r['id']}"})
-    for r in db.execute("SELECT id, title FROM st_deck WHERE lower(title) LIKE ? LIMIT 5", (like,)):
-        out.append({"type": "Kartalar", "title": r["title"], "sub": "Flash-kartalar", "link": f"#cards/{r['id']}"})
     for r in db.execute("SELECT l.id, l.title, l.course FROM st_lesson l WHERE lower(l.title) LIKE ? LIMIT 5", (like,)):
         out.append({"type": "Dars", "title": r["title"], "sub": "Kurs darsi", "link": f"#courses/{r['course']}"})
     return out

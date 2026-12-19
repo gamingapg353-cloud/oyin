@@ -2095,6 +2095,110 @@
   margin-top: 16px;
 }
 
+.att-slot {
+  display: grid;
+  gap: 14px;
+}
+
+.att-groups {
+  margin-left: auto;
+}
+
+.att-test {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+
+  &__builder {
+    display: grid;
+    gap: 12px;
+  }
+
+  &__live {
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px solid var(--success);
+    border-radius: $radius;
+    background: var(--success-soft);
+  }
+
+  &__reopen {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+
+    > summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--primary);
+      user-select: none;
+    }
+
+    &[open] > summary {
+      margin-bottom: 12px;
+    }
+  }
+}
+
+.att-bank-search {
+  height: 38px;
+  font-size: 14px;
+}
+
+.att-start-test {
+  justify-self: start;
+}
+
+.att-auto-pill {
+  background: var(--success-soft);
+  color: var(--success);
+  font-weight: 600;
+}
+
+.att-row {
+  &.is-absent {
+    opacity: 0.78;
+  }
+
+  &__meta {
+    display: grid;
+    min-width: 0;
+    line-height: 1.25;
+  }
+}
+
+.att-presence {
+  color: var(--muted);
+  font-size: 12px;
+
+  &.is-online {
+    color: var(--success);
+    font-weight: 600;
+  }
+}
+
+.att-qinfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.att-qstate {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+
+  &.is-saved {
+    color: var(--success);
+  }
+}
+
+.att-saved-note {
+  margin-top: 12px;
+}
+
 .weekly-top {
   display: grid;
   gap: 4px;

@@ -17,7 +17,8 @@
 
   // ---------------- Bo'limlar: #games, #homework, #add-user, #rating, #profile/5 ----------------
   function showView(hash) {
-    const [name, param] = hash.split('/');
+    let [name, param] = hash.split('/');
+    if (name === 'exam') name = isOwner ? 'attendance' : 'lesson';
     const view = views.find((v) => v.dataset.view === name) || views[0];
     views.forEach((v) => { v.hidden = v !== view; });
     const activeView = view.dataset.view === 'live' ? 'video' : view.dataset.view;

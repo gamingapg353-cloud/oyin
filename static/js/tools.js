@@ -449,11 +449,11 @@
   // =====================================================================
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const COMMANDS = [
-    [/telegram|xabar|chat/, 'telegram'], [/video|kino|multfilm/, 'video'], [/rasm|foto|surat/, 'photos'], [/blog|maqola/, 'blog'],
+    [/telegram|xabar|chat/, 'telegram'], [/video|kino|multfilm/, 'video'], [/rasm|foto|surat/, 'photos'],
     [/forum|savol/, 'forum'], [/e'?lon|yangilik/, 'news'], [/jonli|efir|stream/, 'live'], [/uy vazifa|vazifa|homework/, 'homework'],
-    [/mashq/, 'learn'], [/test|imtihon/, 'exam'], [/kurs|dars/, 'courses'], [/karta|kartochka/, 'cards'], [/sun'?iy|yordamchi|\bai\b|ey ay/, 'ai'],
+    [/mashq/, 'learn'], [/test|imtihon/, APP.role === 'owner' ? 'attendance' : 'lesson'], [/kurs|dars/, 'courses'], [/sun'?iy|yordamchi|\bai\b|ey ay/, 'ai'],
     [/tez yoz|klaviatura|yozish/, 'typing'], [/kalendar|taqvim/, 'calendar'], [/reyting|ball/, 'rating'], [/o'?yin|game/, 'games'],
-    [/eslatma|daftar|zametka/, 'notes'], [/fayl|papka/, 'files'], [/doska|chiz/, 'board'], [/kunlik|streak|olov/, 'daily'],
+    [/doska|chiz/, 'board'], [/kunlik|streak|olov/, 'daily'],
     [/loyiha|ko'?rgazma/, 'showcase'], [/sertifikat/, 'certs'], [/viktorina|kahoot|quiz/, 'kahoot'], [/mini|2048|ilon|shashka|x-?o/, 'mini'],
     [/lenta|obuna|do'?st/, 'feed'], [/klub/, 'clubs'], [/profil/, 'profile'], [/sovg'?a|do'?kon/, 'shop'], [/so'?rovnoma/, 'polls'],
     [/kod/, 'code'], [/sozlama/, 'settings'],
@@ -483,7 +483,7 @@
     modal({
       title: '🎤 Ovoz bilan boshqarish',
       body: [h('p.sx-muted', 'Mikrofon tugmasini bosib, buyruq ayting. Masalan:'),
-        h('ul.vc-help', ['«Telegramni och»', '«Videolar»', '«Uy vazifa»', '«Eslatmalar»', '«Doska»', '«Kunlik vazifa»', '«Pastga» / «Tepaga» / «Orqaga»',
+        h('ul.vc-help', ['«Telegramni och»', '«Videolar»', '«Uy vazifa»', '«Test»', '«Doska»', '«Kunlik vazifa»', '«Pastga» / «Tepaga» / «Orqaga»',
           '«Matematika qidir»'].map((t) => h('li', t))),
         h('p.sx-muted', "Ishlashi uchun brauzer mikrofonga ruxsat so'raydi. Eng yaxshi Chrome da ishlaydi. Tez ochish: Alt + V. Bu ro'yxat: mikrofonni o'ng tugma bilan bosing.")],
       ok: '🎤 Boshlash',

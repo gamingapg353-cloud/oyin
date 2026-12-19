@@ -378,7 +378,7 @@ def _del_comment(db, ref):
 
 def _search(db, q, like, me):
     out = []
-    for r in db.execute("SELECT id, kind, title, body, img FROM hub_post WHERE kind != 'story' AND (lower(title) LIKE ? "
+    for r in db.execute("SELECT id, kind, title, body, img FROM hub_post WHERE kind NOT IN ('story', 'blog') AND (lower(title) LIKE ? "
                         "OR lower(body) LIKE ?) ORDER BY created DESC LIMIT 12", (like, like)):
         out.append({"type": KINDS[r["kind"]], "title": r["title"] or r["body"][:60] or KINDS[r["kind"]],
                     "sub": r["body"][:70] if r["title"] else "", "link": f"#{LINK[r['kind']]}/{r['id']}",

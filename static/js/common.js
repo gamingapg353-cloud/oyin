@@ -246,7 +246,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', examBannerLoop);
   else examBannerLoop();
 
-  // "📝 Ustoz savol yubordi" — owner «Ball berish» bo'limida «Boshlash» bosganda o'quvchida
+  // "📝 Ustoz test boshladi" — owner «Ball berish» bo'limida «Boshlash» bosganda kirgan o'quvchida
   function lessonBannerLoop() {
     const APP = window.APP || {};
     if (APP.role !== 'user') return;
@@ -254,7 +254,7 @@
     banner.className = 'exam-banner lesson-banner';
     banner.hidden = true;
     banner.setAttribute('role', 'status');
-    const text = el('span', 'exam-banner__text', "📝 Ustoz sizga dars savollarini yubordi!");
+    const text = el('span', 'exam-banner__text', "📝 Ustoz test boshladi! Kiringlar!");
     const go = el('button', 'exam-banner__go', 'Boshlash');
     go.type = 'button';
     banner.append(text, go);
@@ -270,11 +270,16 @@
         const res = await fetch('/api/lesson-quiz', { credentials: 'same-origin' });
         if (!res.ok) return;
         const data = await res.json();
+        if (data.quiz && data.quiz.title) {
+          text.textContent = `📝 Test boshlandi: «${data.quiz.title}»!`;
+        } else {
+          text.textContent = "📝 Ustoz sizga test yubordi!";
+        }
         banner.hidden = !(data.quiz && data.quiz.status === 'sent') || (onPanel() && window.location.hash === '#lesson');
       } catch { /* tarmoq xatosi — keyingi safar */ }
     };
     check();
-    setInterval(check, 10000);
+    setInterval(check, 6000);
     window.addEventListener('hashchange', check);
     window.Oyin.hideLessonBanner = () => { banner.hidden = true; };
   }

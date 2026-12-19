@@ -199,14 +199,27 @@ CREATE TABLE IF NOT EXISTS attendance (
     status      TEXT NOT NULL,
     points      INTEGER NOT NULL DEFAULT 0,
     updated_at  REAL NOT NULL,
+    manual      INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, user_id)
 );
 
--- Darsdagi savollar: owner «Boshlash» bosadi, o'quvchi 5 ta savolga javob beradi
+-- Darsdagi test sessiyasi: savollar tanlanib «Boshlash» bosilganda ochiladi, «Saqlash» da yopiladi
+CREATE TABLE IF NOT EXISTS lesson_session (
+    day         TEXT PRIMARY KEY,
+    title       TEXT NOT NULL DEFAULT '',
+    questions   TEXT NOT NULL DEFAULT '[]',
+    started_at  REAL NOT NULL,
+    active      INTEGER NOT NULL DEFAULT 1,
+    saved_at    REAL,
+    group_id    INTEGER
+);
+
+-- Darsdagi savollar: owner «Boshlash» bosadi, kirgan o'quvchi javob beradi
 CREATE TABLE IF NOT EXISTS lesson_quiz (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     day         TEXT NOT NULL,
+    title       TEXT NOT NULL DEFAULT '',
     questions   TEXT NOT NULL,
     answers     TEXT NOT NULL DEFAULT '[]',
     status      TEXT NOT NULL,

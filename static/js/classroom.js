@@ -161,24 +161,45 @@
     }
   };
 
-  // ---------------- Ball berish: davomat (owner) ----------------
+  // ---------------- Ball berish: avto-davomat + integratsiya qilingan Test (owner) ----------------
   const WEEK = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
-  // Holatlar rasm bilan: keldi — yashil belgi, kechikdi — soat, kelmadi — qizil xoch
   const STATUS = [['keldi', 'Keldi', '✅'], ['kechikdi', 'Kechikdi', '⏰'], ['kelmadi', 'Kelmadi', '❌']];
-  const att = { day: null, month: null, data: null, step: 'date' };
+  const TEST_TOPICS = ['HTML', 'CSS', 'JS'];
+  const RECOMMENDED_SIZE = 5;
+  const att = { day: null, month: null, group: null, data: null, step: 'date', bank: null };
+  const draft = { title: '', topics: new Set(['HTML', 'CSS']), picked: [], custom: [], editing: null, search: '' };
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const topicBadge = (t) => el('span', `exam-topic exam-topic--${String(t || 'html').toLowerCase()}`, t);
+  const draftTotal = () => draft.picked.length + draft.custom.length;
 
-  async function loadAttendance(day) {
+  function attUrl(day, sync = false) {
+    const q = new URLSearchParams({ day });
+    if (sync) q.set('sync', '1');
+    if (att.group) q.set('group', String(att.group));
+    return `/api/attendance?${q.toString()}`;
+  }
+
+  async function ensureBank() {
+    if (att.bank) return att.bank;
+    const b = await api('/api/exams/bank');
+    att.bank = b.questions || [];
+    return att.bank;
+  }
+
+  async function loadAttendance(day, { sync = false, full = true } = {}) {
     att.day = day || att.day || iso(new Date());
     if (!att.month) att.month = att.day.slice(0, 7);
     try {
-      att.data = await api(`/api/attendance?day=${att.day}`);
-      // Boshqa oy ko'rilayotgan bo'lsa — o'sha oyning belgilangan kunlarini ham olamiz
+      const reqs = [api(attUrl(att.day, sync))];
+      if (att.step === 'mark' && !att.bank) reqs.push(ensureBank().catch(() => null));
+      const [data] = await Promise.all(reqs);
+      att.data = data;
       if (att.month !== att.day.slice(0, 7)) {
         const other = await api(`/api/attendance?day=${att.month}-01`);
         att.monthRecorded = other.recorded;
       } else att.monthRecorded = att.data.recorded;
-      renderAttendance();
+      if (full || att.step === 'date') renderAttendance();
+      else updateMarkDynamic();
     } catch (err) {
       if (!handleAuthError(err)) window.alert(err.message);
     }
@@ -213,8 +234,8 @@
       const wd = (new Date(y, m - 1, n).getDay() + 6) % 7;
       const past = dayIso <= d.today;
       let cls = 'att-cal__day';
-      if (recorded.has(dayIso)) cls += ' is-done';                                    // dars o'tilgan — ko'k
-      else if (past && d.lesson_days.includes(wd) && dayIso !== d.today) cls += ' is-missed'; // dars kuni, belgilanmagan — qizil
+      if (recorded.has(dayIso)) cls += ' is-done';
+      else if (past && d.lesson_days.includes(wd) && dayIso !== d.today) cls += ' is-missed';
       if (dayIso === att.day) cls += ' is-selected';
       if (dayIso === d.today) cls += ' is-today';
       const b = el('button', cls, String(n));
@@ -224,13 +245,13 @@
       grid.append(b);
     }
     const legend = el('div', 'att-cal__legend');
-    legend.append(el('span', 'is-done', 'Dars bo\'lgan'), el('span', 'is-missed', 'Belgilanmay qolgan dars kuni'));
+    legend.append(el('span', 'is-done', "Dars bo'lgan"), el('span', 'is-missed', 'Belgilanmay qolgan dars kuni'));
     const days2 = el('div', 'att-days');
     days2.append(el('small', '', 'Dars kunlari:'));
     WEEK.forEach((w, i) => {
       const c = el('button', `chip${d.lesson_days.includes(i) ? ' is-on' : ''}`, w);
       c.type = 'button';
-      c.disabled = !isOwner; // dars kunlarini faqat ustoz o'zgartiradi
+      c.disabled = !isOwner;
       c.addEventListener('click', async () => {
         const set = new Set(d.lesson_days);
         if (set.has(i)) set.delete(i); else set.add(i);
@@ -247,9 +268,10 @@
     try {
       const r = await api('/api/attendance', { method: 'POST', body: { day: att.day, user_id: u.id, status, points } });
       u.status = status;
+      u.manual = Boolean(status);
       u.points = r.points;
       if (!att.monthRecorded.includes(att.day) && status) att.monthRecorded.push(att.day);
-      renderAttendance();
+      updateMarkDynamic();
     } catch (err) {
       if (!handleAuthError(err)) window.alert(err.message);
     }
@@ -258,12 +280,12 @@
   function homeworkCell(h) {
     const cell = el('div', 'att-hw');
     if (!h) {
-      cell.append(el('small', 'muted', "Uy vazifa topshirmagan"));
+      cell.append(el('small', 'muted', 'Uy vazifa topshirmagan'));
       return cell;
     }
     const label = h.status === 'checked'
       ? `${h.by === 'ai' ? '🤖 AI tekshirdi' : '👤 Owner baholadi'}: ${h.score > 0 ? '+' : ''}${h.score}`
-      : (h.status === 'checking' ? '⏳ AI tekshiryapti' : (h.status === 'error' ? '⚠ Tekshirib bo\'lmadi' : '⏳ Kutilmoqda'));
+      : (h.status === 'checking' ? '⏳ AI tekshiryapti' : (h.status === 'error' ? "⚠ Tekshirib bo'lmadi" : '⏳ Kutilmoqda'));
     cell.append(el('strong', h.status === 'checked' && h.score < 0 ? 'att-hw__bad' : '', label), el('small', 'muted', h.title));
     return cell;
   }
@@ -273,60 +295,280 @@
     return `${dd}-${Oyin.MONTHS[m - 1].toLowerCase()} ${y}`;
   };
 
-  function renderAttendance() {
-    const root = $('att-root');
+  function renderTestBuilderContent() {
     const d = att.data;
-    if ($('att-extra')) $('att-extra').hidden = att.step !== 'date'; // qo'shimcha ball — faqat owner
-    if (att.step === 'date') {
-      // 1-qadam: sana tanlanadi, pastda — «Ball berish» tugmasi
-      const go = el('button', 'btn btn--primary btn--lg att-start');
-      go.type = 'button';
-      go.append(icon('star'), el('span', '', `${dayTitle(att.day)} — ball berishni boshlash`));
-      go.addEventListener('click', () => {
-        att.step = 'mark';
-        renderAttendance();
-        window.scrollTo(0, 0);
+    const bank = att.bank || [];
+    const wrap = el('div', 'att-test__builder');
+
+    const title = el('input', 'exam-input');
+    title.placeholder = 'Test mavzusi (ixtiyoriy, masalan: HTML teglar)';
+    title.maxLength = 80;
+    title.value = draft.title;
+    title.addEventListener('input', () => { draft.title = title.value; });
+    wrap.append(el('label', 'field__label', 'Test mavzusi (ixtiyoriy)'), title);
+
+    const chips = el('div', 'chips');
+    TEST_TOPICS.forEach((t) => {
+      const on = draft.topics.has(t);
+      const chip = el('button', on ? 'chip is-on' : 'chip', t);
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(on));
+      chip.addEventListener('click', () => {
+        if (draft.topics.has(t)) draft.topics.delete(t); else draft.topics.add(t);
+        renderTestCard();
       });
-      root.replaceChildren(calendar(), go);
-      return;
+      chips.append(chip);
+    });
+    wrap.append(el('label', 'field__label', "Bo'limlar"), chips);
+
+    const cnt = draftTotal();
+    wrap.append(el('div', cnt >= RECOMMENDED_SIZE ? 'exam-counter is-full' : 'exam-counter',
+      `Tanlangan savollar: ${cnt} ta (tavsiya: ${RECOMMENDED_SIZE} ta)`));
+
+    if (cnt) {
+      const chosen = el('ol', 'exam-chosen');
+      draft.picked.forEach((qid) => {
+        const q = bank[qid];
+        if (!q) return;
+        const li = el('li');
+        const rm = el('button', 'icon-btn icon-btn--sm');
+        rm.type = 'button';
+        rm.title = 'Olib tashlash';
+        rm.append(icon('x'));
+        rm.addEventListener('click', () => { draft.picked = draft.picked.filter((x) => x !== qid); renderTestCard(); });
+        li.append(topicBadge(q.topic), el('span', '', q.question), rm);
+        chosen.append(li);
+      });
+      draft.custom.forEach((q, i) => {
+        const li = el('li');
+        const rm = el('button', 'icon-btn icon-btn--sm');
+        rm.type = 'button';
+        rm.title = 'Olib tashlash';
+        rm.append(icon('x'));
+        rm.addEventListener('click', () => { draft.custom.splice(i, 1); renderTestCard(); });
+        li.append(topicBadge(q.topic), el('span', '', `${q.question} (o'zim yozdim)`), rm);
+        chosen.append(li);
+      });
+      wrap.append(chosen);
     }
-    // 2-qadam: kalendar yo'qoladi, ball berish ochiladi
-    const bar = el('div', 'att-bar');
-    const back = el('button', 'btn btn--ghost');
-    back.type = 'button';
-    back.append(icon('arrow-left'), el('span', '', "Sanani o'zgartirish"));
-    back.addEventListener('click', () => { att.step = 'date'; renderAttendance(); });
-    bar.append(back, el('strong', 'att-bar__day', `📅 ${dayTitle(att.day)}`));
-    root.replaceChildren(bar);
-    const card = el('div', 'card att-table');
-    const head = el('div', 'list-card__head');
-    head.append(el('h2', '', 'Davomat va ball'),
-      el('span', 'list-card__hint', `✅ Keldi / ⏰ Kechikdi — 0…${d.max} ball · ❌ Kelmadi — −1 · «Boshlash» — o'quvchiga 5 ta HTML/CSS savol`));
-    card.append(head);
-    // Bitta bosishda — kelgan va hali savol olmaganlarning hammasiga
-    const waiting = d.users.filter((u) => (u.status === 'keldi' || u.status === 'kechikdi') && !u.quiz).length;
-    const all = el('button', 'btn btn--primary att-go-all');
-    all.type = 'button';
-    all.disabled = !waiting;
-    all.append(icon('target'), el('span', '', waiting ? `Kelganlarning hammasiga boshlash (${waiting})` : 'Kelganlarning hammasiga yuborilgan'));
-    all.title = "Kelgan (✅/⏰) va hali savol olmagan har bir o'quvchiga 5 ta HTML/CSS savol yuboriladi";
-    all.addEventListener('click', async () => {
-      all.disabled = true;
+
+    const actions = el('div', 'exam-actions');
+    const fill = el('button', 'btn btn--ghost');
+    fill.type = 'button';
+    fill.disabled = !draft.topics.size || cnt >= 20;
+    fill.append(icon('sparkles'), el('span', '', cnt < RECOMMENDED_SIZE ? `Tasodifiy to'ldirish (${RECOMMENDED_SIZE} ta)` : '+1 tasodifiy savol'));
+    fill.addEventListener('click', () => {
+      const target = cnt < RECOMMENDED_SIZE ? RECOMMENDED_SIZE : Math.min(20, cnt + 1);
+      const pool = bank.filter((q) => draft.topics.has(q.topic) && !draft.picked.includes(q.qid));
+      while (draftTotal() < target && pool.length) {
+        const [q] = pool.splice(Math.floor(Math.random() * pool.length), 1);
+        draft.picked.push(q.qid);
+      }
+      renderTestCard();
+    });
+    const write = el('button', 'btn btn--ghost');
+    write.type = 'button';
+    write.disabled = cnt >= 20;
+    write.append(icon('plus'), el('span', '', "O'zim savol yozaman"));
+    write.addEventListener('click', () => {
+      draft.editing = { question: '', options: ['', '', '', ''], correct: 0, topic: [...draft.topics][0] || 'HTML' };
+      renderTestCard();
+    });
+    actions.append(fill, write);
+    if (cnt) {
+      const clr = el('button', 'btn btn--ghost');
+      clr.type = 'button';
+      clr.append(icon('trash'), el('span', '', 'Tozalash'));
+      clr.addEventListener('click', () => { draft.picked = []; draft.custom = []; renderTestCard(); });
+      actions.append(clr);
+    }
+    wrap.append(actions);
+
+    if (draft.editing) {
+      const e = draft.editing;
+      const box = el('div', 'exam-editor');
+      box.append(el('strong', '', 'Yangi savol'));
+      const tRow = el('div', 'chips');
+      TEST_TOPICS.forEach((t) => {
+        const c = el('button', e.topic === t ? 'chip is-on' : 'chip', t);
+        c.type = 'button';
+        c.addEventListener('click', () => { e.topic = t; renderTestCard(); });
+        tRow.append(c);
+      });
+      const qArea = el('textarea', 'textarea');
+      qArea.rows = 2;
+      qArea.maxLength = 300;
+      qArea.placeholder = 'Savol matni, masalan: Havola qaysi teg bilan yoziladi?';
+      qArea.value = e.question;
+      qArea.addEventListener('input', () => { e.question = qArea.value; });
+      box.append(tRow, qArea, el('small', 'exam-muted', "4 ta variant yozing va to'g'risini belgilang:"));
+      e.options.forEach((opt, i) => {
+        const row = el('label', 'exam-opt');
+        const radio = el('input');
+        radio.type = 'radio';
+        radio.name = 'att-exam-correct';
+        radio.checked = e.correct === i;
+        radio.addEventListener('change', () => { e.correct = i; });
+        const inp = el('input', 'exam-input');
+        inp.placeholder = `${'ABCD'[i]} variant`;
+        inp.maxLength = 150;
+        inp.value = opt;
+        inp.addEventListener('input', () => { e.options[i] = inp.value; });
+        row.append(radio, inp);
+        box.append(row);
+      });
+      const edBtns = el('div', 'exam-actions');
+      const add = el('button', 'btn btn--primary');
+      add.type = 'button';
+      add.append(icon('check'), el('span', '', "Savolni qo'shish"));
+      add.addEventListener('click', () => {
+        const opts = e.options.map((o) => o.trim());
+        if (!e.question.trim() || opts.some((o) => !o)) { window.alert("Savol matni va 4 ta variantni to'ldiring"); return; }
+        if (new Set(opts).size !== 4) { window.alert("Variantlar bir xil bo'lmasin"); return; }
+        draft.custom.push({ topic: e.topic, question: e.question.trim(), options: opts, correct: e.correct });
+        draft.editing = null;
+        renderTestCard();
+      });
+      const cancel = el('button', 'btn btn--ghost');
+      cancel.type = 'button';
+      cancel.append(icon('x'), el('span', '', 'Bekor qilish'));
+      cancel.addEventListener('click', () => { draft.editing = null; renderTestCard(); });
+      edBtns.append(add, cancel);
+      box.append(edBtns);
+      wrap.append(box);
+    }
+
+    // Savollar bazasi + qidiruv
+    if (draft.topics.size) {
+      const qFilter = el('input', 'exam-input att-bank-search');
+      qFilter.type = 'search';
+      qFilter.placeholder = 'Savollar bazasidan qidirish…';
+      qFilter.value = draft.search;
+      const list = el('div', 'exam-bank');
+      const drawBankRows = () => {
+        list.replaceChildren();
+        const term = draft.search.trim().toLowerCase();
+        const filtered = bank.filter((q) => draft.topics.has(q.topic) && (!term || q.question.toLowerCase().includes(term) || q.answer.toLowerCase().includes(term)));
+        filtered.forEach((q) => {
+          const row = el('label', 'exam-bank__row');
+          const cb = el('input');
+          cb.type = 'checkbox';
+          cb.checked = draft.picked.includes(q.qid);
+          cb.disabled = !cb.checked && draftTotal() >= 20;
+          cb.addEventListener('change', () => {
+            if (cb.checked) draft.picked.push(q.qid);
+            else draft.picked = draft.picked.filter((x) => x !== q.qid);
+            renderTestCard();
+          });
+          const text = el('span', 'exam-bank__text');
+          text.append(el('span', '', q.question), el('small', '', `To'g'ri javob: ${q.answer}`));
+          row.append(cb, topicBadge(q.topic), text);
+          list.append(row);
+        });
+        if (!filtered.length) list.append(el('p', 'exam-muted', 'Mos savol topilmadi'));
+      };
+      qFilter.addEventListener('input', () => { draft.search = qFilter.value; drawBankRows(); });
+      drawBankRows();
+      wrap.append(el('h3', 'exam-sub', `Savollar bazasi — tanlang`), qFilter, list);
+    } else {
+      wrap.append(el('p', 'exam-muted', "Savollar bazasini ko'rish uchun bo'lim tanlang (HTML / CSS / JS)."));
+    }
+
+    const presentCount = (d.users || []).filter((u) => u.online || u.status === 'keldi' || u.status === 'kechikdi').length;
+    const startBtn = el('button', 'btn btn--primary btn--lg att-start-test');
+    startBtn.type = 'button';
+    startBtn.disabled = cnt === 0;
+    startBtn.append(icon('target'), el('span', '', cnt
+      ? `Boshlash — kirganlarga yuborish (${presentCount} kishi · ${cnt} ta savol)`
+      : 'Avval savollarni tanlang'));
+    startBtn.addEventListener('click', async () => {
+      if (!draftTotal()) { window.alert('Avval kamida 1 ta savol tanlang yoki yozing'); return; }
+      startBtn.disabled = true;
       try {
-        const r = await api('/api/attendance/quiz-all', { method: 'POST', body: { day: att.day } });
-        await loadAttendance(att.day);
-        window.alert(`${r.sent} ta o'quvchiga savollar yuborildi 📝`);
+        const r = await api('/api/attendance/start-test', {
+          method: 'POST',
+          body: { day: att.day, title: draft.title, bank: draft.picked, custom: draft.custom, group: att.group },
+        });
+        await loadAttendance(att.day, { sync: true, full: true });
+        const msg = r.sent
+          ? `Test boshlandi! 📝 ${r.sent} ta kirgan o'quvchiga yuborildi${r.skipped ? ` (kirmagan ${r.skipped} kishiga yuborilmadi)` : ''}.`
+          : `Test boshlandi! 📝 Hozircha kirgan o'quvchi yo'q — kim kirsa avtomatik ⏰ Kechikdi bo'ladi va test unga boradi.`;
+        window.alert(msg);
       } catch (err) {
-        all.disabled = false;
+        startBtn.disabled = false;
         if (!handleAuthError(err)) window.alert(err.message);
       }
     });
-    card.append(all);
+    wrap.append(
+      el('p', 'exam-muted', "Kirganlar avtomatik ✅ Keldi bo'ladi va test ularga boradi. Kechroq kirganlar ⏰ Kechikdi bo'ladi. Kirmaganlarga test bormaydi."),
+      startBtn,
+    );
+    return wrap;
+  }
+
+  function renderTestCard() {
+    const box = $('att-test-box');
+    if (!box || !att.data) return;
+    const d = att.data;
+    const card = el('div', `card att-test${d.session?.active ? ' exam-card--live' : ''}`);
+    const head = el('div', 'card__head');
+    const ic = el('span', 'card__icon');
+    ic.append(icon('target'));
+    const ht = el('div');
+    ht.append(
+      el('h2', '', 'Test savollarini tanlash'),
+      el('p', '', "Savollarni tanlab «Boshlash» ni bosing — kirgan o'quvchilarning hammasiga boradi, kirmaganlarga bormaydi."),
+    );
+    head.append(ic, ht);
+    card.append(head);
+
+    if (d.session?.active) {
+      const live = el('div', 'att-test__live', '');
+      const lhead = el('div', 'exam-head');
+      lhead.append(el('span', 'exam-live', 'Hozir davom etyapti'), el('strong', '', `${d.session.title} · ${d.session.count} ta savol`));
+      const tags = el('div', 'exam-tags');
+      (d.session.topics || []).forEach((t) => tags.append(topicBadge(t)));
+      live.append(lhead, tags, el('small', 'exam-muted', "Hozir kirganlar ✅ Keldi, kechroq kirganlar avtomatik ⏰ Kechikdi bo'lib testni oladi. Pastda «Saqlash» ni bossangiz ballar beriladi."));
+      card.append(live);
+
+      const det = el('details', 'att-test__reopen');
+      det.append(el('summary', '', '🔄 Boshqa savollar tanlab yangi test boshlash'), renderTestBuilderContent());
+      card.append(det);
+    } else {
+      card.append(renderTestBuilderContent());
+    }
+    box.replaceChildren(card);
+  }
+
+  function renderStudentListCard() {
+    const box = $('att-list-box');
+    if (!box || !att.data) return;
+    const d = att.data;
+    const card = el('div', 'card att-table');
+    const keldi = d.users.filter((u) => u.status === 'keldi').length;
+    const kech = d.users.filter((u) => u.status === 'kechikdi').length;
+    const absent = d.users.filter((u) => !u.status || u.status === 'kelmadi').length;
+
+    const head = el('div', 'list-card__head');
+    head.append(
+      el('h2', '', 'Davomat va ball'),
+      el('span', 'pill att-auto-pill', att.day === d.today ? '🟢 Avto-davomat faol' : '📅 Tarix'),
+      el('span', 'list-card__hint', `✅ Keldi: ${keldi} · ⏰ Kechikdi: ${kech} · ⚪ Kirmagan: ${absent}`),
+    );
+    card.append(head);
+
     if (!d.users.length) card.append(el('p', 'empty empty--inline', "Hali o'quvchi yo'q"));
     d.users.forEach((u) => {
-      const row = el('div', 'att-row');
+      const row = el('div', `att-row${u.status ? '' : ' is-absent'}`);
       const who = el('div', 'att-row__who');
-      who.append(avatarEl(u.name, u.avatar), el('strong', '', u.name));
+      const meta = el('div', 'att-row__meta');
+      meta.append(el('strong', '', u.name));
+      const tag = u.online
+        ? el('small', 'att-presence is-online', u.status && !u.manual ? '🟢 Kirgan · avto' : '🟢 Kirgan')
+        : el('small', 'att-presence', u.status ? (u.manual ? 'Qo‘lda belgilangan' : 'Avval kirgan') : '⚪ Kirmagan');
+      meta.append(tag);
+      who.append(avatarEl(u.name, u.avatar), meta);
+
       const st = el('div', 'att-status');
       STATUS.forEach(([id, label, pic]) => {
         const b = el('button', `att-status__btn att-status__btn--${id}${u.status === id ? ' is-on' : ''}`);
@@ -337,59 +579,56 @@
         b.addEventListener('click', () => saveMark(u, u.status === id ? null : id, u.status === id ? 0 : Math.max(0, u.points || 0)));
         st.append(b);
       });
+
       const pts = el('div', 'att-points');
-      if (u.status === 'kelmadi') pts.append(el('strong', 'att-points__minus', '−1 ball'));
-      else {
-        // Ball — kalendar kunlariga o'xshash tugmalar (0…5), tanlangani sariq hoshiyali
+      if (u.status === 'kelmadi') {
+        pts.append(el('strong', 'att-points__minus', '−1 ball'));
+      } else {
+        const q = u.quiz;
+        if (q) {
+          const qinfo = el('div', 'att-qinfo');
+          const marks = el('span', 'att-marks');
+          q.marks.forEach((mk) => marks.append(el('span', mk === null ? '' : (mk ? 'is-ok' : 'is-bad'), mk === null ? '·' : (mk ? '✓' : '✗'))));
+          const stateText = q.saved
+            ? `✅ +${q.correct} ball berildi`
+            : (q.status === 'done' ? `⏳ ${q.correct}/${q.total} (Saqlash kutilmoqda)` : (q.status === 'running' ? `✏️ Yechmoqda (${q.correct}/${q.total})` : '📩 Test yuborildi'));
+          qinfo.append(marks, el('small', q.saved ? 'att-qstate is-saved' : 'att-qstate', stateText));
+          pts.append(qinfo);
+        }
         const scale = el('div', 'att-pts');
         for (let i = 0; i <= d.max; i += 1) {
           const b = el('button', `att-pt${Math.max(0, u.points || 0) === i && u.status ? ' is-selected' : ''}${i > 0 && i <= (u.points || 0) && u.status ? ' is-filled' : ''}`, String(i));
           b.type = 'button';
           b.disabled = !u.status;
-          b.title = u.status ? `${i} ball` : 'Avval ✅ yoki ⏰ ni bosing';
+          b.title = u.status ? `${i} ball` : "O'quvchi hali kirmagan";
           b.addEventListener('click', () => saveMark(u, u.status, i));
           scale.append(b);
         }
         pts.append(scale);
-        const go = el('button', 'btn btn--primary att-go');
-        go.type = 'button';
-        go.disabled = !u.status;
-        const q = u.quiz;
-        go.append(icon('target'), el('span', '', q && q.status !== 'done' ? 'Yuborilgan' : 'Boshlash'));
-        go.title = "O'quvchiga 5 ta HTML/CSS savol yuboriladi — to'g'ri javoblar soni ball bo'ladi";
-        go.addEventListener('click', async () => {
-          try {
-            await api('/api/attendance/quiz', { method: 'POST', body: { day: att.day, user_id: u.id } });
-            loadAttendance(att.day);
-          } catch (err) {
-            if (!handleAuthError(err)) window.alert(err.message);
-          }
-        });
-        pts.append(go);
-        if (q) {
-          const marks = el('span', 'att-marks');
-          q.marks.forEach((mk) => marks.append(el('span', mk === null ? '' : (mk ? 'is-ok' : 'is-bad'), mk === null ? '·' : (mk ? '✓' : '✗'))));
-          pts.append(marks);
-        }
       }
       row.append(who, st, pts, homeworkCell(u.homework));
       card.append(row);
     });
-    // Test boshlangan bo'lsa — pastda «Saqlash»: hammaga ball beriladi, test yopiladi
+
     const tested = d.users.filter((u) => u.quiz);
-    if (tested.length) {
+    if (tested.length || d.session?.active) {
       const open = tested.filter((u) => u.quiz.status !== 'done').length;
+      if (d.session?.saved) {
+        card.append(el('div', 'notice notice--success att-saved-note', `✅ Saqlangan — ${tested.length} ta o'quvchiga ballar berildi.`));
+      }
       const save = el('button', 'btn btn--primary btn--lg att-save');
       save.type = 'button';
-      save.append(icon('check'), el('span', '', `Saqlash — hammaga ball berish (${tested.length})`));
-      save.title = "To'g'ri javoblar soni har bir o'quvchiga ball bo'lib yoziladi";
+      save.append(icon('check'), el('span', '', d.session?.saved
+        ? `Qayta saqlash (${tested.length})`
+        : `Saqlash — hammaga ball berish (${tested.length})`));
+      save.title = "To'g'ri javoblar soni har bir o'quvchiga ball bo'lib yoziladi va test yopiladi";
       save.addEventListener('click', async () => {
         if (open && !window.confirm(`${open} ta o'quvchi hali tugatmagan. Saqlansa, ularning testi yopiladi va hozirgacha to'g'ri javoblari ball bo'ladi. Saqlaymizmi?`)) return;
         save.disabled = true;
         try {
           const r = await api('/api/attendance/save', { method: 'POST', body: { day: att.day } });
-          await loadAttendance(att.day);
-          window.alert(`Saqlandi ✅ ${r.saved} ta o'quvchiga jami ${r.total} ball berildi`);
+          await loadAttendance(att.day, { sync: false, full: true });
+          window.alert(`Saqlandi ✅ ${r.saved} ta o'quvchiga jami ${r.total} ball berildi!`);
         } catch (err) {
           save.disabled = false;
           if (!handleAuthError(err)) window.alert(err.message);
@@ -397,30 +636,88 @@
       });
       card.append(save);
     }
-    root.append(card);
+    box.replaceChildren(card);
+  }
+
+  function updateMarkDynamic() {
+    renderStudentListCard();
+    const startBtnSpan = document.querySelector('.att-start-test span');
+    if (startBtnSpan && att.data && draftTotal()) {
+      const presentCount = (att.data.users || []).filter((u) => u.online || u.status === 'keldi' || u.status === 'kechikdi').length;
+      startBtnSpan.textContent = `Boshlash — kirganlarga yuborish (${presentCount} kishi · ${draftTotal()} ta savol)`;
+    }
+  }
+
+  function renderAttendance() {
+    const root = $('att-root');
+    const d = att.data;
+    if ($('att-extra')) $('att-extra').hidden = att.step !== 'date';
+    if (att.step === 'date') {
+      const go = el('button', 'btn btn--primary btn--lg att-start');
+      go.type = 'button';
+      go.append(icon('star'), el('span', '', `${dayTitle(att.day)} — ball berish va test`));
+      go.addEventListener('click', async () => {
+        att.step = 'mark';
+        await loadAttendance(att.day, { sync: true, full: true });
+        window.scrollTo(0, 0);
+      });
+      root.replaceChildren(calendar(), go);
+      return;
+    }
+
+    const bar = el('div', 'att-bar');
+    const back = el('button', 'btn btn--ghost');
+    back.type = 'button';
+    back.append(icon('arrow-left'), el('span', '', "Sanani o'zgartirish"));
+    back.addEventListener('click', () => { att.step = 'date'; renderAttendance(); });
+    bar.append(back, el('strong', 'att-bar__day', `📅 ${dayTitle(att.day)}`));
+    if (d.groups && d.groups.length) {
+      const gRow = el('div', 'chips att-groups');
+      const allChip = el('button', `chip${!att.group ? ' is-on' : ''}`, 'Hammasi');
+      allChip.type = 'button';
+      allChip.addEventListener('click', () => { att.group = null; loadAttendance(att.day, { sync: true, full: true }); });
+      gRow.append(allChip);
+      d.groups.forEach((g) => {
+        const c = el('button', `chip${att.group === g.id ? ' is-on' : ''}`, g.name);
+        c.type = 'button';
+        c.addEventListener('click', () => { att.group = g.id; loadAttendance(att.day, { sync: true, full: true }); });
+        gRow.append(c);
+      });
+      bar.append(gRow);
+    }
+
+    const testBox = el('div', 'att-slot');
+    testBox.id = 'att-test-box';
+    const listBox = el('div', 'att-slot');
+    listBox.id = 'att-list-box';
+    root.replaceChildren(bar, testBox, listBox);
+    renderTestCard();
+    renderStudentListCard();
   }
 
   if (isOwner) {
     viewLoaders.attendance = () => {
-      loadAttendance();
+      loadAttendance(att.day, { sync: att.step === 'mark', full: true });
       Oyin.loadPeople?.();
     };
-    // O'quvchi savollarga javob berayotgan bo'lsa — ✓/✗ va ball o'zi yangilanib turadi
+    // Avto-davomat va test natijalari har 4 soniyada o'zi yangilanib turadi (test tanlovini buzmasdan)
     setInterval(async () => {
       const view = document.querySelector('.view[data-view="attendance"]');
       if (!view || view.hidden || document.hidden || att.step !== 'mark' || !att.data) return;
-      if (!att.data.users.some((u) => u.quiz && u.quiz.status !== 'done')) return;
       try {
-        const fresh = await api(`/api/attendance?day=${att.day}`);
-        if (JSON.stringify(fresh.users) === JSON.stringify(att.data.users)) return;
+        const fresh = await api(attUrl(att.day, att.day === att.data.today));
+        const sessionChanged = JSON.stringify(fresh.session) !== JSON.stringify(att.data.session);
+        const usersChanged = JSON.stringify(fresh.users) !== JSON.stringify(att.data.users);
+        if (!sessionChanged && !usersChanged) return;
         att.data = fresh;
-        renderAttendance();
+        if (sessionChanged) renderTestCard();
+        updateMarkDynamic();
       } catch { /* keyingi safar */ }
     }, 4000);
   }
 
-  // ---------------- Dars savollari (o'quvchi) ----------------
-  const lesson = { quiz: null, last: null };
+  // ---------------- Test (o'quvchi — Ball berishdan yuborilgan test) ----------------
+  const lesson = { quiz: null, last: null, busy: false };
   async function loadLesson() {
     try {
       lesson.quiz = (await api('/api/lesson-quiz')).quiz;
@@ -429,66 +726,137 @@
       handleAuthError(err);
     }
   }
+
+  function renderLessonResult(q) {
+    const card = el('div', 'card exam-card exam-card--result');
+    const score = q.score ?? lesson.last?.score ?? 0;
+    const total = q.count ?? lesson.last?.total ?? 0;
+    const review = q.review || lesson.last?.review || [];
+    card.append(
+      el('span', 'exam-live', 'Natija'),
+      el('h2', '', q.title || 'Test tugadi! 🎉'),
+      el('div', 'exam-score', `${score} / ${total}`),
+      el('p', '', q.saved
+        ? `✅ Ustoz saqladi — +${score} ball reytingga qo'shildi!`
+        : `⏳ Natijangiz ustozga yuborildi — ustoz «Saqlash» ni bosganda +${score} ball reytingga qo'shiladi.`),
+    );
+    if (review.length) {
+      const list = el('ol', 'exam-review');
+      review.forEach((r) => {
+        const ok = r.chosen === r.correct;
+        const li = el('li', ok ? 'is-right' : 'is-wrong');
+        li.append(
+          el('strong', '', r.question),
+          el('span', '', ok ? `✓ ${r.options[r.correct]}` : `✗ Siz: ${r.chosen === null ? '—' : r.options[r.chosen]} · To'g'ri: ${r.options[r.correct]}`),
+        );
+        if (r.explain) li.append(el('small', '', r.explain));
+        list.append(li);
+      });
+      card.append(list);
+    }
+    return card;
+  }
+
   function renderLesson() {
     const root = $('lesson-root');
     if (!root) return;
     root.replaceChildren();
-    const card = el('div', 'card lesson-card');
     const q = lesson.quiz;
-    if (lesson.last && lesson.last.done) {
-      card.append(el('h2', '', 'Savollar tugadi! 🎉'),
-        el('p', '', `${lesson.last.score} / ${lesson.last.total} to'g'ri — shuncha ball reytingga qo'shildi.`));
+    if (!q) {
+      const card = el('div', 'card empty');
+      const ic = el('span', 'empty__icon');
+      ic.append(icon('target'));
+      card.append(ic, el('h3', '', "Hozircha test yo'q"),
+        el('p', 'muted', "Ustoz «Ball berish» dan test boshlaganda shu yerda chiqadi."));
       root.append(card);
       return;
     }
-    if (!q) {
-      card.append(el('h2', '', 'Hozircha savol yo\'q'), el('p', 'muted', "Ustoz «Boshlash» ni bosganda shu yerda 5 ta HTML/CSS savol chiqadi."));
-      root.append(card);
+    if (q.status === 'done') {
+      root.append(renderLessonResult(q));
       return;
     }
     if (q.status === 'sent') {
-      card.append(el('span', 'badge badge--info', '📝 Dars savollari'), el('h2', '', `Ustoz sizga ${q.count} ta savol yubordi`),
-        el('p', '', `HTML va CSS bo'yicha ${q.count} ta savol. Har bir to'g'ri javob — 1 ball (bugungi darsga yoziladi). Javobni o'zgartirib bo'lmaydi.`));
-      const go = el('button', 'btn btn--primary btn--lg', 'Boshlash');
+      const card = el('div', 'card exam-card exam-card--intro');
+      const info = el('ul', 'exam-info');
+      [
+        `${q.count} ta savol`,
+        "Har bir to'g'ri javob — 1 ball",
+        "Ustoz «Saqlash» ni bosganda ball reytingga qo'shiladi",
+        "Javobni tanlagach o'zgartirib bo'lmaydi",
+      ].forEach((t) => {
+        const li = el('li');
+        li.append(icon('check'), el('span', '', t));
+        info.append(li);
+      });
+      const go = el('button', 'btn btn--primary btn--lg btn--block');
       go.type = 'button';
+      go.append(icon('target'), el('span', '', 'Boshlash'));
       go.addEventListener('click', async () => {
+        go.disabled = true;
         try {
+          lesson.last = null;
           lesson.quiz = (await api(`/api/lesson-quiz/${q.id}/begin`, { method: 'POST' })).quiz;
           Oyin.hideLessonBanner?.();
           renderLesson();
         } catch (err) {
+          go.disabled = false;
           if (!handleAuthError(err)) window.alert(err.message);
         }
       });
-      card.append(go);
+      card.append(el('span', 'exam-live', 'Test boshlandi'), el('h2', '', q.title || 'Dars testi'), info, go);
       root.append(card);
       return;
     }
     const cur = q.question;
-    card.append(el('small', 'muted', `${q.index + 1} / ${q.count} · ${cur.topic}`), el('h2', 'lesson-q', cur.question));
-    if (lesson.last && !lesson.last.done) {
-      card.prepend(el('p', lesson.last.correct ? 'lesson-res is-ok' : 'lesson-res is-bad',
-        lesson.last.correct ? "✓ To'g'ri! +1 ball" : `✗ Noto'g'ri. ${lesson.last.explain || ''}`));
-    }
-    const opts = el('div', 'lesson-opts');
+    if (!cur) { root.append(renderLessonResult(q)); return; }
+    const card = el('div', 'card exam-card');
+    const progress = el('div', 'exam-progress');
+    (q.marks || []).forEach((mk, i) => {
+      progress.append(el('span', mk === true ? 'is-right' : (mk === false ? 'is-wrong' : (i === q.index ? 'is-now' : ''))));
+    });
+    const right = (q.marks || []).filter((m) => m === true).length;
+    card.append(
+      el('div', 'exam-step', `Savol ${q.index + 1} / ${q.count} · to'g'ri: ${right}`),
+      progress,
+      topicBadge(cur.topic),
+      el('p', 'exam-q', cur.question),
+    );
+    const opts = el('div', 'quiz__options');
+    const buttons = [];
     cur.options.forEach((o, i) => {
-      const b = el('button', 'lesson-opt', o);
+      const b = el('button', 'quiz__opt');
       b.type = 'button';
+      b.append(el('span', 'quiz__letter', 'ABCD'[i]), el('code', '', o));
       b.addEventListener('click', async () => {
-        opts.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        if (lesson.busy) return;
+        lesson.busy = true;
+        buttons.forEach((x) => { x.disabled = true; });
+        b.classList.add('is-chosen');
         try {
           const r = await api(`/api/lesson-quiz/${q.id}/answer`, { method: 'POST', body: { choice: i } });
+          b.classList.remove('is-chosen');
+          b.classList.add(r.correct ? 'is-right' : 'is-wrong');
+          if (!r.correct && buttons[r.right]) buttons[r.right].classList.add('is-right');
+          if (progress.children[q.index]) progress.children[q.index].className = r.correct ? 'is-right' : 'is-wrong';
+          await new Promise((res) => setTimeout(res, r.correct ? 650 : 1200));
           lesson.last = r;
           lesson.quiz = r.quiz;
+          lesson.busy = false;
           renderLesson();
         } catch (err) {
+          lesson.busy = false;
+          buttons.forEach((x) => { x.disabled = false; });
+          b.classList.remove('is-chosen');
           if (!handleAuthError(err)) window.alert(err.message);
         }
       });
+      buttons.push(b);
       opts.append(b);
     });
-    card.append(opts);
+    card.append(opts, el('p', 'exam-muted', q.index === q.count - 1
+      ? 'Oxirgi savol — javob bersangiz test topshiriladi.'
+      : "Javobni bosing — keyingi savolga o'tasiz."));
     root.append(card);
   }
-  if (!isOwner) viewLoaders.lesson = () => { lesson.last = null; loadLesson(); };
+  if (!isOwner) viewLoaders.lesson = () => { lesson.last = null; lesson.busy = false; loadLesson(); };
 })();

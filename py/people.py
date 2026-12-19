@@ -154,10 +154,10 @@ def api_feed():
     items = []
     if follows:
         marks = ",".join("?" * len(follows))
-        for r in db.execute(f"SELECT * FROM hub_post WHERE kind IN ('photo', 'blog', 'forum') AND owner IN ({marks}) "
+        for r in db.execute(f"SELECT * FROM hub_post WHERE kind IN ('photo', 'forum') AND owner IN ({marks}) "
                             "ORDER BY created DESC LIMIT 60", follows):
-            link = {"photo": "photos", "blog": "blog", "forum": "forum"}[r["kind"]]
-            items.append({"type": {"photo": "📷 Rasm", "blog": "✍️ Blog", "forum": "❓ Savol"}[r["kind"]], "t": r["created"],
+            link = {"photo": "photos", "forum": "forum"}[r["kind"]]
+            items.append({"type": {"photo": "📷 Rasm", "forum": "❓ Savol"}[r["kind"]], "t": r["created"],
                           "title": r["title"], "text": r["body"][:240], "link": f"#{link}/{r['id']}",
                           "img": f"/api/hub/img/{r['id']}" if r["img"] else None, **_who(people, r["owner"])})
         for r in db.execute(f"SELECT * FROM vid_video WHERE owner IN ({marks}) ORDER BY created DESC LIMIT 30", follows):
