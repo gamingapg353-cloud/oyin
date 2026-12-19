@@ -754,7 +754,7 @@ def api_kh_answer(pin: str):
 # --------------------------------------------------------------------------- #
 #  Mini-o'yinlar: rekordlar (2048, ilon) va onlayn xonalar (X-O, shashka)
 # --------------------------------------------------------------------------- #
-SOLO = {"2048": 10_000_000, "snake": 100_000}
+SOLO = {"2048": 10_000_000, "snake": 100_000, "reaction": 999}  # reaction: 1000 - ms (kattasi yaxshi)
 ROOM_GAMES = {"xo": "X-O", "checkers": "Shashka"}
 ROOMS: dict = {}
 _room_lock = threading.Lock()
@@ -1064,3 +1064,198 @@ def _search(db, q, like, me):
 
 
 mod.SEARCH.append(_search)
+
+
+
+# --------------------------------------------------------------------------- #
+#  Dengiz jangi: do'st bilan onlayn. Kemalar joyi faqat serverda — raqib ko'rmaydi.
+# --------------------------------------------------------------------------- #
+SEA: dict = {}
+SEA_SHIPS = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1]
+
+
+def _sea_valid(ships) -> list | None:
+    """ships: [[katak, ...], ...] — 10 ta kema, to'g'ri chiziq, ustma-ust emas, bir-biriga tegmaydi."""
+    if not isinstance(ships, list) or sorted(len(x) for x in ships if isinstance(x, list)) != sorted(SEA_SHIPS) or len(ships) != len(SEA_SHIPS):
+        return None
+    board = [0] * 100
+    for n, ship in enumerate(ships, 1):
+        try:
+            cells = sorted(int(c) for c in ship)
+        except (TypeError, ValueError):
+            return None
+        if any(not 0 <= c < 100 for c in cells):
+            return None
+        rows = {c // 10 for c in cells}
+        cols = {c % 10 for c in cells}
+        if len(cells) > 1:
+            ok_h = len(rows) == 1 and cells == list(range(cells[0], cells[0] + len(cells)))
+            ok_v = len(cols) == 1 and cells == list(range(cells[0], cells[0] + 10 * len(cells), 10))
+            if not (ok_h or ok_v):
+                return None
+        for c in cells:
+            r, k = divmod(c, 10)
+            for dr in (-1, 0, 1):
+                for dk in (-1, 0, 1):
+                    rr, kk = r + dr, k + dk
+                    if 0 <= rr < 10 and 0 <= kk < 10 and board[rr * 10 + kk] not in (0, n):
+                        return None
+            board[c] = n
+    return board
+
+
+def _sea_out(r, me) -> dict:
+    seat = r["players"].index(me) if me in r["players"] else None
+    other = 1 - seat if seat is not None else None
+    mine = r["boards"][seat] if seat is not None else None
+
+    def shots_view(shooter, target_board):
+        out = {}
+        for c in r["shots"][shooter]:
+            hit = target_board is not None and target_board[c] > 0
+            sunk = hit and all(x in r["shots"][shooter] for x, v in enumerate(target_board) if v == target_board[c])
+            out[c] = "sunk" if sunk else "hit" if hit else "miss"
+        return out
+
+    return {"id": r["id"], "names": r["names"], "seat": seat, "players": r["players"], "ready": [b is not None for b in r["boards"]],
+            "turn": r["turn"], "winner": r["winner"], "moves": r["moves"],
+            "my_board": mine, "my_shots": shots_view(seat, r["boards"][other]) if seat is not None else {},
+            "their_shots": shots_view(other, mine) if seat is not None else {},
+            "enemy_board": r["boards"][other] if r["winner"] is not None and seat is not None else None}
+
+
+def _sea_cleanup() -> None:
+    now = time.time()
+    for rid in [k for k, x in SEA.items() if now - x["updated"] > (600 if x["winner"] is not None else 3600)]:
+        SEA.pop(rid, None)
+
+
+@bp.get("/api/mini/sea")
+@login_required
+def api_sea_list():
+    _, me = _me()
+    with _room_lock:
+        _sea_cleanup()
+        open_rooms = [{"id": r["id"], "name": r["names"][0]} for r in SEA.values()
+                      if r["players"][1] is None and r["players"][0] != me and r["invite"] in (None, me)]
+        mine = [{"id": r["id"], "names": r["names"]} for r in SEA.values() if me in r["players"] and r["winner"] is None]
+    return jsonify(open=open_rooms, mine=mine)
+
+
+@bp.post("/api/mini/sea/new")
+@login_required
+def api_sea_new():
+    user, me = _me()
+    inv = (request.get_json(silent=True) or {}).get("invite")
+    invite = inv if isinstance(inv, str) and re.fullmatch(r"owner|u\d+", inv) else None
+    with _room_lock:
+        _sea_cleanup()
+        for rid in [k for k, x in SEA.items() if x["players"][0] == me and x["players"][1] is None]:
+            SEA.pop(rid)
+        rid = secrets.token_hex(4)
+        SEA[rid] = {"id": rid, "players": [me, None], "names": [user["name"], None], "boards": [None, None], "shots": [set(), set()],
+                    "turn": 0, "winner": None, "moves": 0, "updated": time.time(), "invite": invite, "paid": False}
+    if invite:
+        classroom.notify(invite, f"🚢 {user['name']} sizni Dengiz jangiga chaqiryapti!", f"/panel#mini/sea/{rid}")
+    return jsonify(id=rid)
+
+
+@bp.post("/api/mini/sea/<rid>/join")
+@login_required
+def api_sea_join(rid: str):
+    user, me = _me()
+    with _room_lock:
+        r = SEA.get(rid)
+        if r is None:
+            return _err("Xona topilmadi", 404)
+        if me not in r["players"]:
+            if r["players"][1] is not None:
+                return _err("Xona to'lgan")
+            if r["invite"] not in (None, me):
+                return _err("Bu xona boshqa odam uchun")
+            r["players"][1], r["names"][1] = me, user["name"]
+            r["updated"] = time.time()
+        return jsonify(room=_sea_out(r, me))
+
+
+@bp.get("/api/mini/sea/<rid>")
+@login_required
+def api_sea_get(rid: str):
+    _, me = _me()
+    with _room_lock:
+        r = SEA.get(rid)
+        if r is None:
+            return _err("Xona topilmadi", 404)
+        return jsonify(room=_sea_out(r, me))
+
+
+@bp.post("/api/mini/sea/<rid>/place")
+@login_required
+def api_sea_place(rid: str):
+    _, me = _me()
+    board = _sea_valid((request.get_json(silent=True) or {}).get("ships"))
+    if board is None:
+        return _err("Kemalar noto'g'ri joylangan (tegib turmasin, to'g'ri chiziq bo'lsin)")
+    with _room_lock:
+        r = SEA.get(rid)
+        if r is None or me not in r["players"]:
+            return _err("Xona topilmadi", 404)
+        seat = r["players"].index(me)
+        if r["boards"][seat] is not None:
+            return _err("Kemalar allaqachon joylangan")
+        r["boards"][seat] = board
+        r["updated"] = time.time()
+        return jsonify(room=_sea_out(r, me))
+
+
+@bp.post("/api/mini/sea/<rid>/fire")
+@login_required
+def api_sea_fire(rid: str):
+    _, me = _me()
+    try:
+        cell = int((request.get_json(silent=True) or {}).get("cell"))
+    except (TypeError, ValueError):
+        return _err("Noto'g'ri")
+    if not 0 <= cell < 100:
+        return _err("Noto'g'ri")
+    with _room_lock:
+        r = SEA.get(rid)
+        if r is None or me not in r["players"]:
+            return _err("Xona topilmadi", 404)
+        seat = r["players"].index(me)
+        if r["winner"] is not None or None in r["boards"] or r["turn"] != seat:
+            return _err("Hozir navbatingiz emas")
+        if cell in r["shots"][seat]:
+            return _err("Bu katakka otgansiz")
+        r["shots"][seat].add(cell)
+        enemy = r["boards"][1 - seat]
+        r["moves"] += 1
+        r["updated"] = time.time()
+        if enemy[cell] == 0:
+            r["turn"] = 1 - seat  # tegmasa navbat o'tadi, tegsa yana otadi
+        elif all(c in r["shots"][seat] for c, v in enumerate(enemy) if v):
+            r["winner"] = seat
+        pay = r["winner"] is not None and not r["paid"]
+        if pay:
+            r["paid"] = True
+        out = _sea_out(r, me)
+    if pay:
+        gs.add_money(get_db(), me, WIN_PRIZE)
+    return jsonify(room=out)
+
+
+@bp.post("/api/mini/sea/<rid>/leave")
+@login_required
+def api_sea_leave(rid: str):
+    _, me = _me()
+    with _room_lock:
+        r = SEA.get(rid)
+        if r is None or me not in r["players"]:
+            return jsonify(ok=True)
+        seat = r["players"].index(me)
+        if r["players"][1] is None:
+            SEA.pop(rid, None)
+        elif r["winner"] is None:
+            r["winner"] = 1 - seat
+            r["updated"] = time.time()
+    return jsonify(ok=True)

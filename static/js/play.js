@@ -12,6 +12,7 @@
     const v = hashParts()[0];
     if (v !== 'kahoot') stopTimer('kh');
     if (v !== 'mini') { stopTimer('room'); stopTimer('snake'); }
+    else if (hashParts()[1] !== 'sea' && hashParts()[1] !== 'room') stopTimer('room');
   });
 
   // =====================================================================
@@ -394,7 +395,8 @@
   // =====================================================================
   const GAMES = [['2048', '🔢', '2048', 'Raqamlarni qo\'shib 2048 ga yeting'], ['snake', '🐍', 'Ilon', 'Olmalarni yeb, uzunroq bo\'ling'],
     ['xo', '❌', 'X-O', "Do'st bilan onlayn yoki kompyuterga qarshi"], ['checkers', '⚫', 'Shashka', "AI ga qarshi, do'st bilan onlayn yoki bir telefonda"],
-    ['chess', '♛', 'Shaxmat', 'AI ga qarshi yoki bir telefonda 2 kishi']];
+    ['chess', '♛', 'Shaxmat', 'AI ga qarshi yoki bir telefonda 2 kishi'], ['sea', '🚢', 'Dengiz jangi', "Do'st bilan onlayn yoki kompyuterga qarshi"],
+    ['reaction', '⚡', 'Reaksiya testi', 'Qanchalik tez bosasiz?']];
 
   async function loadMini(param) {
     const root = $('sx-mini');
@@ -404,21 +406,23 @@
     const parts = hashParts();
     if (param === '2048') { game2048(root); return; }
     if (param === 'snake') { gameSnake(root); return; }
+    if (param === 'reaction') { gameReaction(root); return; }
+    if (param === 'sea') { if (parts[2]) seaRoom(parts[2]); else seaMenu(root); return; }
     if (param === 'room' && parts[2]) { openRoom(parts[2]); return; }
     if (param === 'xo' || param === 'checkers' || param === 'chess') { chooseMode(root, param); return; }
     let d;
     let rooms;
     try { [d, rooms] = await Promise.all([api('/api/mini/top'), api('/api/mini/rooms')]); } catch (err) { fail(err); return; }
     const tiles = h('div.mg-tiles', GAMES.map(([k, e, t, s]) => h('a.mg-tile', { href: `#mini/${k}` }, h('span.mg-tile__e', e), h('b', t), h('small', s),
-      d.mine[k] ? h('span.sx-tag', `Rekordingiz: ${num(d.mine[k])}`) : '')));
+      d.mine[k] ? h('span.sx-tag', k === 'reaction' ? `Rekordingiz: ${1000 - d.mine[k]} ms` : `Rekordingiz: ${num(d.mine[k])}`) : '')));
     const open = rooms.open.filter((r) => r.seat == null);
     const roomsBox = h('div.sx-card', h('h3', '🎮 Sizni kutayotgan o\'yinlar'),
       open.length ? open.map((r) => h('div.mg-room', h('span.sx-grow', `${r.label}: ${r.names[0]}`), btn('btn btn--primary', "Qo'shilish", async () => {
         try { await api(`/api/mini/rooms/${r.id}/join`, { method: 'POST' }); window.location.hash = `mini/room/${r.id}`; } catch (err) { fail(err); }
       }))) : h('p.sx-muted', "Hozir ochiq xona yo'q. X-O yoki Shashkani tanlab, o'zingiz oching!"),
       rooms.mine.filter((r) => r.winner == null).map((r) => h('a.mg-room', { href: `#mini/room/${r.id}` }, h('span.sx-grow', `▶ ${r.label}: ${r.names.join(' vs ')}`), h('span.sx-tag', 'Davom etish'))));
-    const tops = h('div.mg-tops', ['2048', 'snake'].map((k) => h('div.sx-card', h('h3', `🏆 ${k === '2048' ? '2048' : 'Ilon'} rekordlari`),
-      h('ol.dl-top', d.top[k].length ? d.top[k].map((t) => h(`li${t.me ? '.is-me' : ''}`, h('span.sx-grow', t.name), h('b', num(t.best)))) : h('p.sx-muted', "Hali rekord yo'q")))));
+    const tops = h('div.mg-tops', ['2048', 'snake', 'reaction'].map((k) => h('div.sx-card', h('h3', `🏆 ${{ 2048: '2048', snake: 'Ilon', reaction: 'Reaksiya' }[k]} rekordlari`),
+      h('ol.dl-top', (d.top[k] || []).length ? d.top[k].map((t) => h(`li${t.me ? '.is-me' : ''}`, h('span.sx-grow', t.name), h('b', k === 'reaction' ? `${1000 - t.best} ms` : num(t.best)))) : h('p.sx-muted', "Hali rekord yo'q")))));
     root.replaceChildren(h('h2', '🕹 Mini-o\'yinlar'), tiles, roomsBox, tops);
   }
 
@@ -426,7 +430,8 @@
     if (!score) return;
     try {
       const r = await api('/api/mini/score', { method: 'POST', body: { game, score } });
-      toast(r.record ? `🏆 Yangi rekord: ${num(score)}!` : `Natija: ${num(score)} (rekordingiz ${num(r.best)})`);
+      const f = (v) => (game === 'reaction' ? `${1000 - v} ms` : num(v));
+      toast(r.record ? `🏆 Yangi rekord: ${f(score)}!` : `Natija: ${f(score)} (rekordingiz ${f(r.best)})`);
     } catch { /* */ }
   }
   function swipe(elm, fn) {
@@ -1104,6 +1109,212 @@
     root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: '#mini/chess' }, icon('arrow-left'), ' Orqaga'),
       h('h2.sx-grow', ai ? `♛ Shaxmat — AI ${level}-daraja` : '♛ Shaxmat'), ai ? h('span.sx-tag', 'Siz: oq') : ''), status, boardEl, acts,
     h('p.sx-muted', "Qoidalar: oddiy shaxmat. Rokirovka va «o'tib ketayotganni urish» bor, piyoda oxirgi qatorga yetsa — farzin bo'ladi."));
+  }
+
+  // =====================================================================
+  //  Reaksiya testi
+  // =====================================================================
+  function gameReaction(root) {
+    let state = 'idle';
+    let t0 = 0;
+    let wait = 0;
+    const results = [];
+    const pad = h('button.rx-pad', { type: 'button' });
+    const info = h('p.sx-muted', "5 marta urinib ko'ring — o'rtacha natija rekord bo'ladi. Erta bossangiz hisoblanmaydi.");
+    const list = h('div.sx-row');
+    const set = (cls, big, small) => { pad.className = `rx-pad ${cls}`; pad.replaceChildren(h('b', big), h('small', small)); };
+    set('', 'Boshlash', 'Bosing');
+    pad.addEventListener('pointerdown', () => {
+      if (state === 'idle' || state === 'done') {
+        state = 'wait';
+        set('is-wait', 'Kuting...', "Yashil bo'lganda bosing");
+        wait = setTimeout(() => { state = 'go'; t0 = performance.now(); set('is-go', 'BOS!', ''); }, 1200 + Math.random() * 2500);
+      } else if (state === 'wait') {
+        clearTimeout(wait);
+        state = 'idle';
+        set('is-bad', 'Erta bosdingiz!', 'Qaytadan bosing');
+      } else if (state === 'go') {
+        const ms = Math.round(performance.now() - t0);
+        results.push(ms);
+        list.append(h('span.sx-tag', `${ms} ms`));
+        if (results.length >= 5) {
+          const avg = Math.round(results.reduce((a, b) => a + b, 0) / results.length);
+          state = 'done';
+          set('is-done', `${avg} ms`, "O'rtacha natija · yana bosing");
+          if (avg < 999) saveScore('reaction', 1000 - avg);
+          results.length = 0;
+          setTimeout(() => list.replaceChildren(), 1500);
+        } else {
+          state = 'idle';
+          set('', `${ms} ms`, `${results.length}/5 · yana bosing`);
+        }
+      }
+    });
+    root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', '⚡ Reaksiya testi')), info, pad, list);
+  }
+
+  // =====================================================================
+  //  Dengiz jangi
+  // =====================================================================
+  const SEA_SIZES = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+  function seaRandom() {
+    for (;;) {
+      const board = Array(100).fill(0);
+      const ships = [];
+      let ok = true;
+      for (const size of SEA_SIZES) {
+        let placed = false;
+        for (let t = 0; t < 300 && !placed; t += 1) {
+          const hor = Math.random() < 0.5;
+          const r = Math.floor(Math.random() * (hor ? 10 : 11 - size));
+          const c = Math.floor(Math.random() * (hor ? 11 - size : 10));
+          const cells = Array.from({ length: size }, (_, k) => (hor ? r * 10 + c + k : (r + k) * 10 + c));
+          const free = cells.every((x) => {
+            const xr = Math.floor(x / 10);
+            const xc = x % 10;
+            for (let dr = -1; dr <= 1; dr += 1) for (let dc = -1; dc <= 1; dc += 1) {
+              const rr = xr + dr;
+              const cc = xc + dc;
+              if (rr >= 0 && rr < 10 && cc >= 0 && cc < 10 && board[rr * 10 + cc]) return false;
+            }
+            return true;
+          });
+          if (free) { cells.forEach((x) => { board[x] = ships.length + 1; }); ships.push(cells); placed = true; }
+        }
+        if (!placed) { ok = false; break; }
+      }
+      if (ok) return { board, ships };
+    }
+  }
+  function seaGrid(board, shots, onFire, showShips) {
+    const g = h('div.sea-grid');
+    for (let i = 0; i < 100; i += 1) {
+      const s = shots[i];
+      const ship = showShips && board && board[i] > 0;
+      const cell = h(`div.sea-cell${ship ? '.is-ship' : ''}${s === 'miss' ? '.is-miss' : ''}${s === 'hit' ? '.is-hit' : ''}${s === 'sunk' ? '.is-sunk' : ''}${onFire && !s ? '.is-aim' : ''}`,
+        s === 'miss' ? '•' : s ? '✖' : '');
+      if (onFire && !s) cell.addEventListener('click', () => onFire(i));
+      g.append(cell);
+    }
+    return g;
+  }
+  function seaShots(board, set) {
+    const out = {};
+    set.forEach((c) => {
+      const hit = board[c] > 0;
+      const sunk = hit && board.every((v, k) => v !== board[c] || set.has(k));
+      out[c] = sunk ? 'sunk' : hit ? 'hit' : 'miss';
+    });
+    return out;
+  }
+  async function seaMenu(root) {
+    let people = [];
+    let rooms = { open: [], mine: [] };
+    try { [people, rooms] = await Promise.all([api('/api/game/people').then((d) => d.people.filter((p) => !p.me)), api('/api/mini/sea')]); } catch { /* */ }
+    const sel = h('select.input', h('option', { value: '' }, 'Hamma uchun ochiq xona'), people.map((p) => h('option', { value: p.key }, `${p.online ? '🟢 ' : ''}${p.name}`)));
+    root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', '🚢 Dengiz jangi')),
+      h('div.sx-card.mg-mode', h('h3', "🌐 Do'st bilan onlayn"), h('p.sx-muted', "Kemalaringizni raqib ko'rmaydi. Tegizsangiz — yana otasiz. G'olib +40 o'yin puli."), sel,
+        btn('btn btn--primary', '🌐 Xona ochish', async () => {
+          try { const r = await api('/api/mini/sea/new', { method: 'POST', body: { invite: sel.value || null } }); window.location.hash = `mini/sea/${r.id}`; } catch (err) { fail(err); }
+        })),
+      rooms.open.length || rooms.mine.length ? h('div.sx-card', h('h3', '🎮 Xonalar'),
+        rooms.mine.map((r) => h('a.mg-room', { href: `#mini/sea/${r.id}` }, h('span.sx-grow', `▶ ${r.names.filter(Boolean).join(' vs ')}`), h('span.sx-tag', 'Davom etish'))),
+        rooms.open.map((r) => h('a.mg-room', { href: `#mini/sea/${r.id}` }, h('span.sx-grow', `${r.name} kutyapti`), h('span.sx-tag', "Qo'shilish")))) : '',
+      h('div.sx-card.mg-mode', h('h3', '🤖 Kompyuterga qarshi'), btn('btn btn--ghost', 'Boshlash', () => seaAi(root))));
+  }
+  function seaAi(root) {
+    const mine = seaRandom();
+    const enemy = seaRandom();
+    const myShots = new Set();
+    const aiShots = new Set();
+    let hunt = [];
+    let over = null;
+    let busy = false;
+    const status = h('p.mg-status');
+    const area = h('div.sea-two');
+    const done = (board, set) => board.every((v, k) => !v || set.has(k));
+    const aiFire = () => {
+      let c;
+      while (hunt.length) { const x = hunt.shift(); if (!aiShots.has(x)) { c = x; break; } }
+      if (c == null) { do { c = Math.floor(Math.random() * 100); } while (aiShots.has(c)); }
+      aiShots.add(c);
+      if (mine.board[c]) {
+        const r = Math.floor(c / 10);
+        const k = c % 10;
+        [[r - 1, k], [r + 1, k], [r, k - 1], [r, k + 1]].forEach(([a, b]) => { if (a >= 0 && a < 10 && b >= 0 && b < 10) hunt.push(a * 10 + b); });
+        if (mine.board.every((v, i) => v !== mine.board[c] || aiShots.has(i))) hunt = [];
+        if (done(mine.board, aiShots)) { over = 'ai'; busy = false; paint(); return; }
+        paint();
+        setTimeout(aiFire, 600);
+        return;
+      }
+      busy = false;
+      paint();
+    };
+    const paint = () => {
+      status.textContent = over === 'me' ? "🏆 Siz yutdingiz! Hamma kemalar cho'kdi" : over === 'ai' ? '😔 Kompyuter yutdi' : busy ? '🤖 Kompyuter otyapti...' : '👉 Raqib maydoniga oting';
+      area.replaceChildren(
+        h('div', h('h3', 'Raqib maydoni'), seaGrid(enemy.board, seaShots(enemy.board, myShots), over || busy ? null : (i) => {
+          myShots.add(i);
+          if (done(enemy.board, myShots)) { over = 'me'; paint(); return; }
+          if (!enemy.board[i]) { busy = true; paint(); setTimeout(aiFire, 500); } else paint();
+        }, !!over)),
+        h('div', h('h3', 'Sizning kemalaringiz'), seaGrid(mine.board, seaShots(mine.board, aiShots), null, true)));
+    };
+    paint();
+    root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: '#mini/sea' }, icon('arrow-left'), ' Orqaga'), h('h2.sx-grow', '🚢 Dengiz jangi — kompyuter'),
+      btn('btn btn--ghost', 'Qaytadan', () => seaAi(root))), status, area);
+  }
+  async function seaRoom(rid) {
+    const root = $('sx-mini');
+    let draft = seaRandom();
+    let lastKey = '';
+    const draw = (r) => {
+      const me = r.seat;
+      const opp = r.names[1 - me] || '...';
+      const status = h('p.mg-status');
+      const area = h('div.sea-two');
+      if (!r.players[1]) status.textContent = "⏳ Raqib kutilmoqda... Do'stingizga ayting: Mini-o'yinlar → Dengiz jangi";
+      if (r.my_board == null) {
+        status.textContent = r.players[1] ? '🚢 Kemalaringizni joylang' : status.textContent;
+        area.append(h('div', h('h3', 'Kemalaringiz'), seaGrid(draft.board, {}, null, true),
+          h('div.sx-row', btn('btn btn--ghost', '🎲 Boshqacha joylash', () => { draft = seaRandom(); draw(r); }),
+            btn('btn btn--primary', '✅ Tayyor', async () => {
+              try { draw((await api(`/api/mini/sea/${rid}/place`, { method: 'POST', body: { ships: draft.ships } })).room); } catch (err) { fail(err); }
+            }))));
+      } else {
+        const ready = r.ready.every(Boolean) && r.players[1];
+        const myTurn = ready && r.winner == null && r.turn === me;
+        if (r.winner != null) status.textContent = r.winner === me ? "🏆 Siz yutdingiz! +40 o'yin puli" : `😔 ${opp} yutdi`;
+        else if (!ready) status.textContent = `⏳ ${opp} kemalarini joylayapti...`;
+        else status.textContent = myTurn ? '👉 Navbat sizda — raqib maydoniga oting' : `⏳ ${opp} otyapti...`;
+        area.append(
+          h('div', h('h3', `${opp} maydoni`), seaGrid(r.enemy_board, r.my_shots, myTurn ? async (i) => {
+            try { draw((await api(`/api/mini/sea/${rid}/fire`, { method: 'POST', body: { cell: i } })).room); } catch (err) { fail(err); }
+          } : null, r.enemy_board != null)),
+          h('div', h('h3', 'Sizning kemalaringiz'), seaGrid(r.my_board, r.their_shots, null, true)));
+      }
+      const acts = h('div.sx-row', btn('btn btn--ghost', r.winner == null && r.players[1] ? "Taslim bo'lish" : 'Chiqish', async () => {
+        if (r.winner == null && r.players[1] && !window.confirm("Taslim bo'lasizmi? Raqib yutadi.")) return;
+        try { await api(`/api/mini/sea/${rid}/leave`, { method: 'POST' }); } catch { /* */ }
+        window.location.hash = 'mini/sea';
+      }));
+      root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: '#mini/sea' }, icon('arrow-left'), ' Orqaga'),
+        h('h2.sx-grow', `🚢 ${r.names[0]} vs ${r.names[1] || '...'}`)), status, area, acts);
+    };
+    const tick = async () => {
+      let r;
+      try { r = (await api(`/api/mini/sea/${rid}`)).room; } catch (err) { stopTimer('room'); fail(err); window.location.hash = 'mini/sea'; return; }
+      if (hashParts()[2] !== rid) return;
+      const key = `${r.moves}-${r.players.join()}-${r.ready.join()}-${r.winner}-${r.my_board ? 1 : 0}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      draw(r);
+    };
+    stopTimer('room');
+    try { await api(`/api/mini/sea/${rid}/join`, { method: 'POST' }); } catch (err) { fail(err); window.location.hash = 'mini/sea'; return; }
+    await tick();
+    timers.room = setInterval(tick, 1200);
   }
 
   // ---------------- Onlayn xona ----------------

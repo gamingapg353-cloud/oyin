@@ -102,7 +102,7 @@
     com.href = `#photos/${p.id}`;
     com.append(icon('message'), el('span', '', num(p.comments)));
     acts.append(like, com);
-    c.append(head, pic, acts);
+    c.append(head, pic, acts, Oyin.reactBar('post', p.id));
     if (p.body) { const cap = el('p', 'hb-caption'); cap.append(el('strong', '', `${p.name} `), document.createTextNode(p.body)); c.append(cap); }
     if (p.comments) { const a = el('a', 'hb-more', `Barcha izohlar (${p.comments})`); a.href = `#photos/${p.id}`; c.append(a); }
     return c;
@@ -166,7 +166,7 @@
       if (p.body) side.append(el('p', 'hb-caption', p.body));
       const acts = el('div', 'hb-acts');
       acts.append(likeBtn(p));
-      side.append(acts, comments(view, p, d.comments));
+      side.append(acts, Oyin.reactBar('post', p.id), comments(view, p, d.comments));
       page.append(main, side);
     } else {
       if (p.img) { const cov = el('div', 'hb-page__cover'); cov.append(img(p.img)); main.append(cov); }
@@ -177,7 +177,7 @@
       main.append(head, paragraphs(p.body));
       const acts = el('div', 'hb-acts');
       acts.append(likeBtn(p));
-      main.append(acts, comments(view, p, d.comments));
+      main.append(acts, Oyin.reactBar('post', p.id), comments(view, p, d.comments));
       page.append(main);
     }
     box.append(back, page);

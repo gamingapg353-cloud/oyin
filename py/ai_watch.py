@@ -92,6 +92,13 @@ def activity(db, since: float) -> tuple[list, bool]:
                        ", ".join(f"{who(r['player_key'])} {r['secs'] // 60} daq" for r in rows[:5]))
     except Exception:  # noqa: BLE001
         pass
+    try:
+        import ai_judge
+        lines = ai_judge.login_lines(db, since)
+        if lines:
+            out.append("Kim qachon kirdi (Toshkent vaqti): " + "; ".join(lines[:15]))
+    except Exception:  # noqa: BLE001
+        pass
     return out, urgent
 
 

@@ -316,7 +316,7 @@
       const url = `${window.location.origin}/panel#video/${v.id}`;
       navigator.clipboard?.writeText(url).then(() => { share.textContent = '✅ Nusxa olindi'; }, () => window.prompt('Havola:', url));
     });
-    acts.append(like, share);
+    acts.append(like, share, Oyin.reactBar('video', v.id));
     if (!v.mine && v.kind === 'file') acts.append(btn('vt-pill', [icon('flag'), ' Shikoyat'], () => Oyin.sx.report('video', v.id)));
     if (v.can_delete) {
       acts.append(btn('vt-pill vt-pill--danger', [icon('trash'), " O'chirish"], async () => {

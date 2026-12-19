@@ -97,10 +97,54 @@ SEED_DECKS = [
 ]
 
 
+PY_COURSE = ("Python asoslari", "Python dasturlash tilini noldan o'rganamiz: chiqarish, o'zgaruvchi, shart, sikl va funksiya.", "🐍", [
+    ("1-dars: print va o'zgaruvchilar", "Python — eng oson va eng mashhur dasturlash tillaridan biri.\n\n"
+     "Ekranga chiqarish:\nprint(\"Salom, dunyo!\")\n\n"
+     "O'zgaruvchi — qiymat saqlanadigan «quti»:\nism = \"Ali\"\nyosh = 12\nprint(ism, yosh)\n\n"
+     "Turlar: matn (str) — \"Ali\", butun son (int) — 12, kasr son (float) — 3.5, rost/yolg'on (bool) — True/False.\n"
+     "Foydalanuvchidan so'rash: ism = input(\"Ismingiz: \")\n\n"
+     "Hisoblash: + - * /, butun bo'lish //, qoldiq %, daraja **. Masalan 2 ** 3 = 8.",
+     [("Python'da ekranga chiqarish qaysi?", ["console.log()", "print()", "echo"], 1),
+      ("yosh = 12 — bu nima?", ["O'zgaruvchi", "Funksiya", "Sikl"], 0),
+      ("2 ** 3 nechaga teng?", ["6", "8", "9"], 1)]),
+    ("2-dars: shartlar (if, elif, else)", "Dastur qaror qabul qiladi:\n\n"
+     "ball = 85\nif ball >= 90:\n    print(\"A'lo\")\nelif ball >= 70:\n    print(\"Yaxshi\")\nelse:\n    print(\"Harakat qiling\")\n\n"
+     "Muhim: if dan keyin ikki nuqta (:) qo'yiladi, ichidagi qatorlar 4 ta bo'sh joy bilan suriladi (otstup).\n\n"
+     "Taqqoslash: == teng, != teng emas, > katta, < kichik, >= katta yoki teng.\n"
+     "Birlashtirish: and (ikkalasi ham), or (bittasi), not (teskarisi).\nif yosh >= 7 and yosh <= 17:\n    print(\"O'quvchi\")",
+     [("Teng ekanini tekshirish qaysi?", ["=", "==", "==="], 1),
+      ("if qatori oxirida nima qo'yiladi?", [";", ":", "{"], 1),
+      ("«Aks holda» qaysi kalit so'z?", ["else", "elif", "then"], 0)]),
+    ("3-dars: sikllar (for va while)", "Bir ishni ko'p marta qilish uchun sikl ishlatiladi.\n\n"
+     "for i in range(5):\n    print(i)   # 0 1 2 3 4 chiqadi\n\n"
+     "range(1, 11) — 1 dan 10 gacha. range(0, 10, 2) — 0, 2, 4, 6, 8.\n\n"
+     "while — shart rost ekan, takrorlanadi:\nson = 3\nwhile son > 0:\n    print(son)\n    son = son - 1\nprint(\"Start!\")\n\n"
+     "break — sikldan chiqish, continue — keyingi qadamga o'tish.\n"
+     "Ro'yxat bo'yicha yurish:\nmevalar = [\"olma\", \"nok\"]\nfor m in mevalar:\n    print(m)",
+     [("range(5) qaysi sonlarni beradi?", ["1 dan 5 gacha", "0 dan 4 gacha", "0 dan 5 gacha"], 1),
+      ("Sikldan darhol chiqish qaysi?", ["stop", "exit", "break"], 2),
+      ("Shart rost ekan takrorlanadigan sikl?", ["while", "for", "if"], 0)]),
+    ("4-dars: funksiyalar va ro'yxatlar", "Funksiya — nomi bor kod bo'lagi, uni xohlagancha chaqirish mumkin:\n\n"
+     "def salom(ism):\n    print(\"Salom,\", ism)\n\nsalom(\"Ali\")\nsalom(\"Vali\")\n\n"
+     "Natija qaytarish — return:\ndef kvadrat(x):\n    return x * x\nprint(kvadrat(4))   # 16\n\n"
+     "Ro'yxat (list):\nsonlar = [3, 1, 2]\nsonlar.append(5)   # oxiriga qo'shish\nsonlar.sort()      # tartiblash\nprint(len(sonlar)) # uzunligi: 4\nprint(sonlar[0])   # birinchisi (indeks 0 dan boshlanadi)",
+     [("Funksiya qaysi so'z bilan e'lon qilinadi?", ["function", "def", "func"], 1),
+      ("Ro'yxat oxiriga qo'shish?", ["append()", "add()", "push()"], 0),
+      ("sonlar[0] — bu qaysi element?", ["Oxirgisi", "Birinchisi", "Ikkinchisi"], 1)]),
+])
+
+
 def upgrade(db) -> None:
     db.executescript(SCHEMA)
     if not db.execute("SELECT 1 FROM st_course LIMIT 1").fetchone():
         title, about, emoji, lessons = SEED_COURSE
+        cid = db.execute("INSERT INTO st_course (title, about, emoji, owner, created) VALUES (?, ?, ?, 'owner', ?)",
+                         (title, about, emoji, time.time())).lastrowid
+        for i, (lt, body, quiz) in enumerate(lessons):
+            db.execute("INSERT INTO st_lesson (course, pos, title, body, quiz) VALUES (?, ?, ?, ?, ?)",
+                       (cid, i, lt, body, json.dumps([{"q": q, "options": o, "a": a} for q, o, a in quiz], ensure_ascii=False)))
+    if not db.execute("SELECT 1 FROM st_course WHERE title = ?", (PY_COURSE[0],)).fetchone():
+        title, about, emoji, lessons = PY_COURSE
         cid = db.execute("INSERT INTO st_course (title, about, emoji, owner, created) VALUES (?, ?, ?, 'owner', ?)",
                          (title, about, emoji, time.time())).lastrowid
         for i, (lt, body, quiz) in enumerate(lessons):
