@@ -19818,3 +19818,159 @@ html.is-leaving body {
 .ai-backup__row a {
   font-size: 13px;
 }
+
+.ai__mic-btn.is-on {
+  background: color-mix(in srgb, #ef4444 22%, transparent);
+  color: #ef4444;
+  animation: ai-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ai-pulse {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, #ef4444 18%, transparent);
+  }
+}
+
+.ai__rec {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ai__rec[hidden] {
+  display: none;
+}
+
+.ai__rec .btn {
+  flex: none;
+  margin-left: auto;
+}
+
+.ai__rec .btn + .btn {
+  margin-left: 0;
+}
+
+.ai__rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: ai-blink 1s steps(2) infinite;
+}
+
+@keyframes ai-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.ai__rec-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.ai__voice audio {
+  display: block;
+  width: 280px;
+  max-width: 60vw;
+  height: 38px;
+}
+
+.ai__voice span {
+  font-weight: 700;
+}
+
+.ai__heard {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.ai__art {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin: 10px 0 4px;
+}
+
+.ai__art img {
+  display: block;
+  width: 360px;
+  max-width: 100%;
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  cursor: zoom-in;
+}
+
+.ai__tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.ai__tool {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ai__tool svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ai__tool:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.ai__tool.is-on {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.ai__tool.is-wait {
+  animation: ai-blink 0.8s steps(2) infinite;
+}
+
+.ai__when {
+  margin-left: 6px;
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .ai__rec {
+    gap: 6px;
+    padding: 0 6px;
+  }
+  .ai__rec > span:nth-child(2) {
+    display: none;
+  }
+  .ai__rec .btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 0;
+  }
+  .ai__rec .btn svg {
+    width: 18px;
+    height: 18px;
+  }
+}

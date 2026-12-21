@@ -395,6 +395,7 @@
     let pics = 0;
     for (let i = keep.length - 1; i >= 0; i -= 1) {
       if (keep[i].img && (pics += 1) > 2) keep[i] = { ...keep[i], img: undefined, text: keep[i].text || '📷 (rasm)' };
+      if (keep[i].audioUrl) keep[i] = { ...keep[i], audioUrl: undefined }; // ovoz fayli sahifa yopilsa yo'qoladi
     }
     try { if (aiChat) sessionStorage.setItem(`${AI_KEY}-id`, aiChat); else sessionStorage.removeItem(`${AI_KEY}-id`); } catch { /* */ }
     try { sessionStorage.setItem(AI_KEY, JSON.stringify(keep)); } catch { try { sessionStorage.removeItem(AI_KEY); } catch { /* */ } }
@@ -432,7 +433,7 @@
     }
   }
   // Boshqaruv amali (ball, ban, e'lon...): faqat foydalanuvchi bosganda, saytning o'z API si orqali bajariladi
-  const AI_API_OK = /^\/api\/(users\/\d+\/points|points\/gift|ban|admin\/announce|homeworks|users|ab\/build)$/;
+  const AI_API_OK = /^\/api\/(users\/\d+\/points|users\/\d+\/password|points\/gift|ban|admin\/announce|homeworks|users|ab\/build)$/;
   // AI yasagan bo'lim tayyor bo'lsa — ochish tugmasi va chap menyuni yangilash
   function builtDone(res, list) {
     if (!res || !res.hash) return;
@@ -473,6 +474,81 @@ ${a.ask || a.label}`)) return;
     });
     return row;
   }
+  // Ovozni 16 kHz mono WAV ga aylantirish (Gemini va ChatGPT ikkalasi ham tushunadi, hajmi kichik)
+  async function toWav(blob) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    let audio;
+    try { audio = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { ctx.close?.(); }
+    const rate = 16000;
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(audio.duration * rate)), rate);
+    const src = off.createBufferSource();
+    src.buffer = audio;
+    src.connect(off.destination);
+    src.start();
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const put = (o, str) => { for (let i = 0; i < str.length; i += 1) view.setUint8(o + i, str.charCodeAt(i)); };
+    put(0, 'RIFF'); view.setUint32(4, 36 + pcm.length * 2, true); put(8, 'WAVE'); put(12, 'fmt ');
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true);
+    view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); put(36, 'data');
+    view.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i += 1) {
+      const v = Math.max(-1, Math.min(1, pcm[i]));
+      view.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+    }
+    return new Blob([view], { type: 'audio/wav' });
+  }
+  // «Ovoz chiqarib o'qish»: server ovozi (ElevenLabs/ChatGPT) bo'lsa — o'sha, bo'lmasa brauzerning o'z ovozi
+  let speaking = null;
+  function stopSpeak() {
+    if (!speaking) return;
+    speaking.audio?.pause();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    speaking.btn.classList.remove('is-on', 'is-wait');
+    speaking.btn.title = "Ovoz chiqarib o'qish";
+    speaking = null;
+  }
+  function browserVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const all = window.speechSynthesis.getVoices();
+    return all.find((v) => /^uz/i.test(v.lang)) || all.find((v) => /^tr/i.test(v.lang)) || all.find((v) => /^ru/i.test(v.lang)) || all[0] || null;
+  }
+  if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+  async function readAloud(m, b) {
+    const same = speaking && speaking.btn === b;
+    stopSpeak();
+    if (same) return;
+    const me = { btn: b };
+    speaking = me;
+    b.classList.add('is-on', 'is-wait');
+    b.title = "To'xtatish";
+    try {
+      const r = await api('/api/study/ai/speak', { method: 'POST', body: { text: m.text } });
+      if (speaking !== me) return;
+      b.classList.remove('is-wait');
+      if (r.url) {
+        const a = new Audio(r.url);
+        me.audio = a;
+        a.addEventListener('ended', () => { if (speaking === me) stopSpeak(); });
+        await a.play();
+        return;
+      }
+      const v = browserVoice();
+      if (!v) throw new Error("Bu brauzerda ovoz yo'q — Chrome yoki Edge'dan foydalaning");
+      if (r.note && APP_ROLE === 'owner') toast(r.note);
+      const u = new SpeechSynthesisUtterance(r.text);
+      u.voice = v;
+      u.lang = v.lang;
+      u.rate = 0.95;
+      u.onend = () => { if (speaking === me) stopSpeak(); };
+      window.speechSynthesis.speak(u);
+    } catch (err) {
+      if (speaking === me) stopSpeak();
+      fail(err);
+    }
+  }
+  const APP_ROLE = (window.APP || {}).role;
   function loadAi() {
     const root = $('sx-ai');
     if (!root) return;
@@ -516,21 +592,115 @@ ${a.ask || a.label}`)) return;
     form.addEventListener('dragover', (e) => { e.preventDefault(); form.classList.add('is-over'); });
     form.addEventListener('dragleave', () => form.classList.remove('is-over'));
     form.addEventListener('drop', (e) => { e.preventDefault(); form.classList.remove('is-over'); setPic(e.dataTransfer.files[0]); });
+    // 🎤 Ovozli xabar: mikrofon → 16 kHz WAV → AI o'zi eshitib javob beradi
+    const micBtn = btn('ai__pic-btn ai__mic-btn', icon('mic'), () => (rec ? stopRec(true) : startRec()), 'Ovozli xabar yuborish');
+    const recBar = el('div', 'ai__rec');
+    recBar.hidden = true;
+    const recTime = el('span', 'ai__rec-time', '0:00');
+    recBar.append(el('span', 'ai__rec-dot'), el('span', '', 'Yozilmoqda'), recTime,
+      btn('btn btn--ghost btn--sm', [icon('x'), " Bekor"], () => stopRec(false), 'Bekor qilish'),
+      btn('btn btn--primary btn--sm', [icon('send'), ' Yuborish'], () => stopRec(true), 'Yuborish'));
+    let rec = null;
+    async function startRec() {
+      if (send.disabled) return;
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { toast("Bu brauzer ovoz yozolmaydi — Chrome yoki Edge'dan foydalaning"); return; }
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { toast("🎤 Mikrofonga ruxsat bering (manzil satridagi qulf belgisi → Mikrofon)"); return; }
+      const mr = new MediaRecorder(stream);
+      const chunks = [];
+      const started = Date.now();
+      rec = { mr, stream, chunks, started, send: false };
+      mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      mr.onstop = async () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        const r = rec;
+        rec = null;
+        clearInterval(r.timer);
+        recBar.hidden = true;
+        t.hidden = false;
+        send.hidden = false;
+        micBtn.classList.remove('is-on');
+        const dur = Math.round((Date.now() - r.started) / 1000);
+        if (!r.send) return;
+        if (dur < 1) { toast('Juda qisqa — tugmani bosib gapiring'); return; }
+        try {
+          const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+          const wav = await toWav(blob);
+          const url = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(wav); });
+          ask({ typed: t.value.trim(), audio: url, audioUrl: URL.createObjectURL(wav), dur });
+          t.value = '';
+        } catch { toast("Ovozni o'qib bo'lmadi — qayta urinib ko'ring"); }
+      };
+      mr.start(250);
+      rec.timer = setInterval(() => {
+        const sec = Math.floor((Date.now() - started) / 1000);
+        recTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        if (sec >= 90) stopRec(true); // 1,5 daqiqadan oshmasin
+      }, 250);
+      t.hidden = true;
+      send.hidden = true;
+      recBar.hidden = false;
+      micBtn.classList.add('is-on');
+      Oyin.sfx?.('tap');
+    }
+    function stopRec(doSend) {
+      if (!rec) return;
+      rec.send = doSend;
+      if (rec.mr.state !== 'inactive') rec.mr.stop();
+    }
     const row = el('div', 'ai__row');
-    row.append(picBtn, t, send, picIn);
+    row.append(picBtn, micBtn, t, recBar, send, picIn);
     form.append(picBox, row);
     const left = el('small', 'sx-muted ai__left');
     function bubble(m) {
       const b = el('div', `ai__msg ai__msg--${m.role}`);
       if (m.role === 'ai') {
         const body = md(m.text);
+        (m.images || []).forEach((src) => {
+          const fig = el('figure', 'ai__art');
+          const im = el('img');
+          im.src = src;
+          im.alt = 'AI chizgan rasm';
+          im.loading = 'lazy';
+          im.addEventListener('click', () => window.open(src, '_blank', 'noopener'));
+          const dl = el('a', 'btn btn--ghost btn--sm', '⬇ Yuklab olish');
+          dl.href = src;
+          dl.download = 'ai-rasm.png';
+          fig.append(im, dl);
+          body.append(fig);
+        });
         if (m.actions?.length) body.append(aiActions(m.actions));
+        body.append(msgTools(m));
         b.append(el('span', 'ai__av', '🤖'), body);
       } else {
         if (m.img) { const im = el('img', 'ai__msg-img'); im.src = m.img; im.alt = 'Yuborilgan rasm'; b.append(im); }
-        if (m.text) b.append(el('p', '', m.text));
+        if (m.voice) {
+          const v = el('div', 'ai__voice');
+          if (m.audioUrl) { const a = el('audio'); a.controls = true; a.src = m.audioUrl; v.append(a); } else v.append(el('span', '', `🎤 Ovozli xabar${m.dur ? ` · ${m.dur} s` : ''}`));
+          b.append(v);
+          if (m.heard) b.append(el('p', 'ai__heard', `«${m.heard}»`));
+          else if (m.text && !m.text.startsWith('🎤')) b.append(el('p', 'ai__heard', `«${m.text}»`));
+        } else if (m.text) b.append(el('p', '', m.text));
       }
       return b;
+    }
+    // Javob ostidagi tugmalar: nusxa olish, ovoz chiqarib o'qish, vaqt
+    function msgTools(m) {
+      const bar = el('div', 'ai__tools');
+      const copy = btn('ai__tool', icon('layers'), async () => {
+        try { await navigator.clipboard.writeText(m.text); copy.classList.add('is-on'); toast('📋 Nusxa olindi'); setTimeout(() => copy.classList.remove('is-on'), 1500); } catch { toast("Nusxa olinmadi"); }
+      }, 'Nusxa olish');
+      const say = btn('ai__tool', icon('volume'), () => readAloud(m, say), "Ovoz chiqarib o'qish");
+      bar.append(copy, say);
+      if (m.at) bar.append(el('small', 'ai__when', when(m.at)));
+      return bar;
+    }
+    function when(at) {
+      const s = Math.max(0, Math.round(Date.now() / 1000 - at));
+      if (s < 45) return 'hozirgina';
+      if (s < 3600) return `${Math.round(s / 60)} daqiqa oldin`;
+      if (s < 86400) return `${Math.round(s / 3600)} soat oldin`;
+      return new Date(at * 1000).toLocaleDateString('uz', { day: 'numeric', month: 'short' });
     }
     function render() {
       list.replaceChildren();
@@ -550,13 +720,19 @@ ${a.ask || a.label}`)) return;
       aiMsgs.forEach((m) => list.append(bubble(m)));
       list.scrollTop = list.scrollHeight;
     }
-    form.addEventListener('submit', async (e) => {
+    form.addEventListener('submit', (e) => {
       e.preventDefault();
       const typed = t.value.trim();
       if ((!typed && !pic) || send.disabled) return;
-      const text = typed || 'Rasmdagi masalani yechib, tushuntirib ber';
-      const image = pic;
-      aiMsgs.push(image ? { role: 'me', text: typed, img: image } : { role: 'me', text });
+      ask({ typed, image: pic });
+    });
+    async function ask({ typed, image = null, audio = null, audioUrl = null, dur = 0 }) {
+      if (send.disabled) return;
+      const text = typed || (audio ? '(ovozli xabar)' : 'Rasmdagi masalani yechib, tushuntirib ber');
+      const now = Date.now() / 1000;
+      const mine = audio ? { role: 'me', text: typed, voice: true, audioUrl, dur, at: now }
+        : image ? { role: 'me', text: typed, img: image, at: now } : { role: 'me', text, at: now };
+      aiMsgs.push(mine);
       t.value = '';
       pic = null;
       picBox.hidden = true;
@@ -568,16 +744,17 @@ ${a.ask || a.label}`)) return;
       list.scrollTop = list.scrollHeight;
       send.disabled = true;
       try {
-        const history = aiMsgs.slice(-12).map((m) => ({ role: m.role, text: m.text || (m.img ? '(rasm yubordim)' : '') }));
+        const history = aiMsgs.slice(-12).map((m) => ({ role: m.role, text: m.heard || m.text || (m.img ? '(rasm yubordim)' : m.voice ? '(ovozli xabar)' : '') }));
         history[history.length - 1].text = text;
-        const r = await api('/api/study/ai', { method: 'POST', body: { messages: history, image, chat: aiChat } });
+        const r = await api('/api/study/ai', { method: 'POST', body: { messages: history, image, audio, chat: aiChat } });
+        if (audio) mine.heard = r.heard || '';
         // Owner/admin buyurgan amallar darhol bajariladi (saytning o'z API si, o'z huquqlari bilan)
         for (const a of r.actions || []) {
           if (!a.run || a.type !== 'api' || !AI_API_OK.test(a.url || '')) continue;
           if (a.url === '/api/ab/build') { wait.textContent = "🛠 AI saytga yangi bo'lim yasayapti... (1–2 daqiqa)"; }
           try { const res = a.url === '/api/ab/build' ? await Oyin.abBuild(a.body, (sec) => { wait.textContent = `🛠 AI saytga yangi bo'lim yasayapti... ${sec} soniya`; }) : await api(a.url, { method: 'POST', body: a.body }); a.done = true; builtDone(res, r.actions); } catch (err) { a.err = err.message || 'Xato'; }
         }
-        aiMsgs.push({ role: 'ai', text: r.text, actions: r.actions || [] });
+        aiMsgs.push({ role: 'ai', text: r.text, actions: r.actions || [], images: r.images || [], at: r.at || Date.now() / 1000 });
         if (r.chat) { aiChat = r.chat.id; loadChats(); }
         if (r.auto) setTimeout(() => runAiAction({ type: 'go', hash: r.auto }), 1200);
         if (r.left != null) left.textContent = `Bugun yana ${r.left} ta savol bera olasiz`;
@@ -592,7 +769,7 @@ ${a.ask || a.label}`)) return;
         render();
         t.focus();
       }
-    });
+    }
     t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
     t.addEventListener('input', () => { t.style.height = 'auto'; t.style.height = `${Math.min(160, t.scrollHeight)}px`; });
     // Chap tomonda: oldingi suhbatlar ro'yxati (Claude/ChatGPT kabi)

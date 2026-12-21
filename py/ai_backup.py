@@ -95,6 +95,15 @@ def _part(part, pid: str, flags: dict):
         if mime.startswith("image/"):
             flags["image"] = True
             return {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}}
+        if mime.startswith("audio/"):  # ovozli xabar: ChatGPT avval matnga aylantiradi
+            if pid == "openai":
+                try:
+                    import ai_media
+                    said = ai_media.transcribe(blob.data, mime)
+                    return {"type": "text", "text": f"[Voice message, transcribed]: {said or '(jimlik)'}"}
+                except Exception as err:  # noqa: BLE001
+                    return {"type": "text", "text": f"[Voice message could not be transcribed: {err}]"}
+            return {"type": "text", "text": "[Voice message — this assistant cannot listen to audio; ask the user to type it]"}
         if mime == "application/pdf" and PROVIDERS[pid]["pdf"]:
             return {"type": "file", "file": {"filename": "fayl.pdf", "file_data": f"data:{mime};base64,{data}"}}
         return {"type": "text", "text": f"[{mime} fayl — zaxira AI uni o'qiy olmaydi]"}

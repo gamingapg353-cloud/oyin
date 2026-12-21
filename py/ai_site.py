@@ -18,6 +18,7 @@ import re
 import time
 from datetime import date, datetime, timedelta
 
+import config
 import game_fun as gf
 
 SECTIONS = {
@@ -59,7 +60,7 @@ STAFF_SECTIONS = {
     "settings": ("Sozlamalar", "Sayt sozlamalari."),
     "admin": ("Admin", "Admin paneli."),
 }
-TAG_RE = re.compile(r"\[\[(go|note|event|search|points|ban|unban|announce|homework|adduser|build|rebuild):(.{1,1500}?)\]\](?!\])", re.S)
+TAG_RE = re.compile(r"\[\[(go|note|event|search|points|ban|unban|announce|homework|adduser|setpass|build|rebuild):(.{1,1500}?)\]\](?!\])", re.S)
 HASH_RE = re.compile(r"^[a-z-]+(?:/[a-z0-9-]{1,20}){0,2}$")
 OPEN_RE = re.compile(r"\b(och|ochib|ochgin|o'?t|o'?tkaz|kir|olib bor|ko'?rsat|open)", re.I)
 MAX_ACTIONS = 3
@@ -85,7 +86,9 @@ def personal(db, user) -> str:
     now = datetime.now(gf.TASHKENT)
     today = now.date().isoformat()
     out = [f"Bugun: {today} ({['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'][now.weekday()]}), soat {now:%H:%M}.",
-           f"Foydalanuvchi: {user['name']} ({'owner — sayt egasi, o`qituvchi' if user['role'] == 'owner' else 'o`quvchi'})."]
+           f"Foydalanuvchi: {user['name']} ({'owner — sayt egasi, o`qituvchi' if user['role'] == 'owner' else 'o`quvchi'}).",
+           f"Sayt egasi (owner, o'qituvchi): {config.OWNER_NAME or 'Owner'}. Owner'ning login va parolini sen bilmaysan — "
+           "hech qachon so'rama, taxmin qilma va aytma."]
     try:
         import play
         s = play._streak_row(db, key)
@@ -151,7 +154,9 @@ def _admin_help(db, user, staff: bool) -> str:
                   "[[announce:TEXT]] — send an announcement to everyone (5..200 letters)."]
     if owner:
         lines += ["[[homework:TITLE|DESCRIPTION|DEADLINE]] — create homework; DEADLINE is YYYY-MM-DDTHH:MM or empty.",
-                  "[[adduser:NAME]] — create a new student account (login and password = the name)."]
+                  "[[adduser:NAME|LOGIN|PASSWORD]] — create a new student account. LOGIN and PASSWORD are optional",
+                  "  (if empty, both = the name). Use the login/password the owner says; tell the owner the login and password.",
+                  "[[setpass:NAME|NEW_PASSWORD]] — set a new password for an existing student (when the owner asks)."]
     if owner:
         import ai_builder
         lines += ["WEBSITE BUILDER — you CAN add new things to this website yourself, and they appear on the site immediately:",
@@ -307,8 +312,23 @@ def _admin_action(db, user, staff: bool, kind: str, arg: str):
         name = " ".join(parts[0].split())[:40]
         if not name:
             return None, "Ismni yozing"
-        return _api("/api/users", {"name": name}, f"👤 {name} — yangi o'quvchi qo'shish",
-                    f"Yangi o'quvchi: {name} (login va parol: {name})"), None
+        login = (parts[1] if len(parts) > 1 else "").strip()[:40] or name
+        password = (parts[2] if len(parts) > 2 else "").strip()[:60] or name
+        if config.OWNER_LOGIN and login.casefold() == config.OWNER_LOGIN.casefold():
+            return None, "Bu login band"
+        return _api("/api/users", {"name": name, "login": login, "password": password}, f"👤 {name} — yangi o'quvchi qo'shish",
+                    f"Yangi o'quvchi: {name} (login: {login}, parol: {password})"), None
+    if kind == "setpass":
+        if not owner:
+            return None, None
+        row, err = _find_user(db, parts[0])
+        if err:
+            return None, err
+        password = (parts[1] if len(parts) > 1 else "").strip()[:60]
+        if not password:
+            return None, "Yangi parolni yozing"
+        return _api(f"/api/users/{row['id']}/password", {"new": password}, f"🔑 {row['name']} — yangi parol",
+                    f"{row['name']} ning yangi paroli: {password}"), None
     return None, None
 
 
@@ -341,7 +361,7 @@ def run_actions(db, user, staff: bool, text: str, question: str):
                 done_lines.append(f"✅ Eslatma saqlandi: «{title or body[:40]}»")
                 if not any(a.get("hash") == "notes" for a in actions):
                     actions.append({"type": "go", "hash": "notes", "label": "➡ Eslatmalar"})
-        elif kind in ("points", "ban", "unban", "announce", "homework", "adduser", "build", "rebuild"):
+        elif kind in ("points", "ban", "unban", "announce", "homework", "adduser", "setpass", "build", "rebuild"):
             act, err = _admin_action(db, user, staff, kind, arg)
             if act:
                 # Owner/admin o'zi buyurgan bo'lsa — darhol bajariladi (tasdiq tugmasisiz)
