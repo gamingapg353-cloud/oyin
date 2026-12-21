@@ -12,6 +12,7 @@ o'zi ko'rib chiqib, bahoni qo'lda o'zgartirishi mumkin.
 import io
 import os
 import re
+import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -440,6 +441,27 @@ def check(title: str, description: str, files: list[tuple[str, bytes]],
                  feedback=out.feedback.strip(), mistakes=mistakes)
 
 
+# Modellar "salomatligi": band (503/504), limiti tugagan (429) yoki yo'q (404) model bir muddat chetga suriladi,
+# shunda keyingi so'rov darrov ishlayotgan modelga boradi (har safar band modelni kutib o'tirmaydi).
+_MODEL_REST = {404: 6 * 3600, 429: 300}
+_MODEL_REST_BUSY = 90
+_model_rest_until: dict[str, float] = {}
+
+
+def _rest_model(model: str, code) -> None:
+    _model_rest_until[model] = time.time() + _MODEL_REST.get(code, _MODEL_REST_BUSY)
+
+
+def _model_order(models: list[str], max_models: int) -> list[str]:
+    """Chaqiruvchi bergan tartib saqlanadi, lekin yaqinda band bo'lganlar oxiriga suriladi.
+    Ro'yxat qisqa bo'lsa ham config'dagi boshqa modellar zaxira sifatida qo'shiladi."""
+    pool = list(dict.fromkeys(list(models) + [config.AI_MODEL] + list(getattr(config, "AI_FALLBACK_MODELS", []))))
+    now = time.time()
+    ready = [m for m in pool if _model_rest_until.get(m, 0) <= now]
+    resting = sorted((m for m in pool if _model_rest_until.get(m, 0) > now), key=lambda m: _model_rest_until[m])
+    return (ready + resting)[:max(max_models, 4)]
+
+
 def _generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, attempts: int = 2,
               max_models: int = 99, models: list | None = None):
     """Gemini'ga so'rov: asosiy model band bo'lsa — zaxira modellarga o'tadi."""
@@ -451,16 +473,34 @@ def _generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, a
     ))
     if models is None:
         models = [config.AI_MODEL] + [m for m in getattr(config, "AI_FALLBACK_MODELS", []) if m != config.AI_MODEL]
-    models = models[:max_models]
+    models = _model_order(models, max_models)
+    # Hammasi band bo'lsa — biroz kutib, eng yaxshi ikkitasini yana bir bor sinaymiz (503 odatda bir necha soniyalik)
+    started, budget = time.time(), max(40.0, timeout_ms / 1000 * 2)
+    queue = list(models) + [None] + list(models)
     response = None
     last_busy = None
-    for model in models:
+    tried = set()
+    second = 0  # ikkinchi aylanada nechta model sinaldi
+    for model in queue:
+        if model is None:  # birinchi aylana tugadi
+            if time.time() - started > budget - 8:
+                break
+            time.sleep(2.0)
+            continue
+        if model in tried:
+            if second >= 2 or _model_rest_until.get(model, 0) - time.time() > _MODEL_REST_BUSY:
+                continue  # 404/429 bo'lgan modelni qayta sinash befoyda
+            second += 1
+        if time.time() - started > budget:
+            break
+        tried.add(model)
         try:
             response = client.models.generate_content(
                 model=model,
                 contents=parts,
                 config=types.GenerateContentConfig(**options),
             )
+            _model_rest_until.pop(model, None)
             break
         except genai_errors.ClientError as err:
             message = (err.message or "").lower()
@@ -468,16 +508,30 @@ def _generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, a
                 raise AICheckError("API kalit noto'g'ri. .env faylidagi GEMINI_API_KEY ni tekshiring.") from None
             if err.code in (404, 429):
                 last_busy = err  # model yo'q yoki limiti tugagan — keyingisini sinaymiz
+                _rest_model(model, err.code)
                 continue
+            if err.code == 400 and "thinking" in message and "thinking_config" in options:
+                # bu model "thinking_level"ni bilmaydi — usiz qayta so'raymiz
+                options = {k: v for k, v in options.items() if k != "thinking_config"}
+                try:
+                    response = client.models.generate_content(model=model, contents=parts,
+                                                               config=types.GenerateContentConfig(**options))
+                    break
+                except genai_errors.APIError as err2:
+                    last_busy = err2
+                    _rest_model(model, err2.code)
+                    continue
             raise AICheckError(f"AI so'rovni qabul qilmadi ({err.code}): {err.message}") from None
         except genai_errors.ServerError as err:
             last_busy = err  # bu model band — keyingisini sinaymiz
+            _rest_model(model, err.code)
             continue
         except genai_errors.APIError as err:
             raise AICheckError(f"AI xatosi ({err.code}). Birozdan keyin «Qayta tekshirish»ni bosing.", transient=True) from None
         except Exception as err:  # internet yo'q, vaqt tugadi va h.k.
             if "timeout" in type(err).__name__.lower():
                 last_busy = err  # bu model sekin — keyingisini sinaymiz
+                _rest_model(model, 504)
                 continue
             raise AICheckError(
                 f"AI serveriga ulanib bo'lmadi ({type(err).__name__}). Birozdan keyin «Qayta tekshirish»ni bosing.",
@@ -485,8 +539,8 @@ def _generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, a
             ) from None
     if response is None:
         code = getattr(last_busy, "code", "?")
-        raise AICheckError(f"Gemini serverlari hozir band ({code}) — barcha {len(models)} model sinab ko'rildi. "
-                           "Birozdan keyin «Qayta tekshirish»ni bosing — faylni qayta yuklash shart emas.",
+        raise AICheckError(f"Google'ning Gemini serverlari hozir juda band ({code}) — {len(tried)} ta model sinab ko'rildi. "
+                           "1–2 daqiqadan keyin «Qayta tekshirish»ni bosing — faylni qayta yuklash shart emas.",
                            transient=True)
     return response
 

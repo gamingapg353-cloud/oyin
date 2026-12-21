@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import time
 from datetime import datetime
+from decimal import Decimal
 
 from flask import Blueprint, jsonify, request, send_file
 
@@ -31,9 +32,39 @@ CREATE TABLE IF NOT EXISTS promo_fail (player_key TEXT NOT NULL, at REAL NOT NUL
 """
 
 BANNER_COLORS = ("info", "success", "warn", "party")
-PROMO_MAX_AMOUNT = 10_000_000
+PROMO_MAX_AMOUNT = 10 ** 30   # owner xohlagancha katta pul qo'ya oladi (owner puli 10^32)
 PROMO_FAILS = 5                # 10 daqiqada 5 ta xato kod — kutish kerak
-PROMO_RE = re.compile(r"^[A-Z0-9]{3,20}$")
+PROMO_LEN = 40                 # kod istalgan harf/raqam/belgi bo'lishi mumkin (bo'shliqlar hisobga olinmaydi)
+
+
+def _promo_norm(raw) -> str:
+    """Kodni bir xil ko'rinishga keltiradi: bo'shliqsiz, katta harf (o'zbek, rus harflari ham)."""
+    text = re.sub(r"[‘’ʻʼ`´]", "'", str(raw or ""))   # o'zbekcha apostrof turlari bir xil bo'lsin
+    return re.sub(r"\s+", "", text).upper()
+
+
+def _promo_ok(code: str) -> bool:
+    return 0 < len(code) <= PROMO_LEN and code.isprintable()
+
+
+def _amount(v):
+    """Pul miqdori: son yoki raqamlar qatori ("1000000000000"). Noto'g'ri bo'lsa — None."""
+    if isinstance(v, str):
+        v = re.sub(r"[\s_]", "", v)
+        if not v.isdigit() or len(v) > 31:
+            return None
+        v = int(v)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+        return None
+    if not 1 <= v <= PROMO_MAX_AMOUNT:
+        return None
+    return int(v) if v < 2 ** 62 else float(v)   # juda katta son bazaga REAL bo'lib yoziladi
+
+
+def _money_txt(n) -> str:
+    if isinstance(n, float):
+        n = int(Decimal(repr(n)))   # 1e+24 → 1 000 000 000 000 000 000 000 000 (ortiqcha raqamlarsiz)
+    return f"{int(n):,}".replace(",", " ")
 BACKUP_DIR = core.DATA_DIR / "backups"
 BACKUP_KEEP = 5
 ONLINE_WINDOW = 120            # shuncha soniyada so'rov yuborgan — onlayn
@@ -168,7 +199,7 @@ def api_banner_set():
 #  Promo-kodlar (o'yin puli)
 # --------------------------------------------------------------------------- #
 def _promo_json(r) -> dict:
-    return {"code": r["code"], "amount": r["amount"], "uses_max": r["uses_max"], "used": r["used"],
+    return {"code": r["code"], "amount": r["amount"], "amount_text": _money_txt(r["amount"]), "uses_max": r["uses_max"], "used": r["used"],
             "until": r["until"], "note": r["note"], "created": r["created"],
             "active": r["used"] < r["uses_max"] and (not r["until"] or r["until"] > time.time())}
 
@@ -184,14 +215,14 @@ def api_promo_list():
 @owner_required
 def api_promo_create():
     d = _json()
-    code = str(d.get("code") or "").strip().upper() or secrets.token_hex(3).upper()
-    if not PROMO_RE.match(code):
-        return _err("Kod 3–20 ta lotin harfi yoki raqam bo'lsin (masalan: BAYRAM2026)")
-    amount, uses = d.get("amount"), d.get("uses", 10)
-    if isinstance(amount, bool) or not isinstance(amount, int) or not 1 <= amount <= PROMO_MAX_AMOUNT:
-        return _err(f"Pul miqdori 1 dan {PROMO_MAX_AMOUNT:,} gacha".replace(",", " "))
-    if isinstance(uses, bool) or not isinstance(uses, int) or not 1 <= uses <= 1000:
-        return _err("Necha kishi ishlata oladi: 1–1000")
+    code = _promo_norm(d.get("code")) or secrets.token_hex(3).upper()
+    if not _promo_ok(code):
+        return _err(f"Kod {PROMO_LEN} ta belgidan oshmasin")
+    amount, uses = _amount(d.get("amount")), d.get("uses", 10)
+    if amount is None:
+        return _err("Pul miqdorini yozing (1 so'mdan boshlab, xohlagancha katta)")
+    if isinstance(uses, bool) or not isinstance(uses, int) or not 1 <= uses <= 100000:
+        return _err("Necha kishi ishlata oladi: 1–100 000")
     days = d.get("days")
     until = time.time() + days * 86400 if isinstance(days, int) and not isinstance(days, bool) and 0 < days <= 365 else None
     db = get_db()
@@ -204,11 +235,11 @@ def api_promo_create():
     return jsonify(item=_promo_json(db.execute("SELECT * FROM promo_code WHERE code = ?", (code,)).fetchone()))
 
 
-@bp.delete("/api/site/promo/<code>")
+@bp.post("/api/site/promo/delete")
 @owner_required
-def api_promo_delete(code: str):
+def api_promo_delete():
     db = get_db()
-    db.execute("DELETE FROM promo_code WHERE code = ?", (code.upper(),))
+    db.execute("DELETE FROM promo_code WHERE code = ?", (_promo_norm(_json().get("code")),))
     db.commit()
     return jsonify(ok=True)
 
@@ -220,13 +251,13 @@ def api_promo_redeem():
     if user["role"] == "owner":
         return _err("Sizning pulingiz cheksiz 😄 Kodni o'quvchilarga bering")
     key = _key(user)
-    code = re.sub(r"\s+", "", str(_json().get("code") or "")).upper()
+    code = _promo_norm(_json().get("code"))
     db = get_db()
     now = time.time()
     fails = db.execute("SELECT COUNT(*) FROM promo_fail WHERE player_key = ? AND at > ?", (key, now - 600)).fetchone()[0]
     if fails >= PROMO_FAILS:
         return _err("Ko'p xato kod kiritildi — 10 daqiqadan keyin urinib ko'ring ⏳", 429)
-    r = db.execute("SELECT * FROM promo_code WHERE code = ?", (code,)).fetchone() if PROMO_RE.match(code) else None
+    r = db.execute("SELECT * FROM promo_code WHERE code = ?", (code,)).fetchone() if _promo_ok(code) else None
     if r is None:
         db.execute("INSERT INTO promo_fail (player_key, at) VALUES (?, ?)", (key, now))
         db.execute("DELETE FROM promo_fail WHERE at < ?", (now - 3600,))
@@ -243,7 +274,7 @@ def api_promo_redeem():
     game.ensure_player(db, key)  # o'yinga hali kirmagan bo'lsa ham hisob ochiladi
     gs.add_money(db, key, r["amount"])
     db.commit()
-    return jsonify(amount=r["amount"], text=f"🎉 Promo-kod ishladi! O'yin hisobingizga +{r['amount']:,} so'm".replace(",", " "))
+    return jsonify(amount=r["amount"], text=f"🎉 Promo-kod ishladi! O'yin hisobingizga +{_money_txt(r['amount'])} so'm")
 
 
 # --------------------------------------------------------------------------- #

@@ -19621,7 +19621,23 @@ html.is-leaving body {
   opacity: 0.55;
 }
 
+.bq-promo__main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  justify-items: start;
+}
+
+.bq-promo__sum {
+  overflow-wrap: anywhere;
+  color: var(--success);
+  font-size: 14px;
+}
+
 .bq-promo__code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 3px 8px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--primary) 18%, transparent);

@@ -124,7 +124,7 @@
   function promoDialog() {
     const { modal, input } = Oyin.sx;
     const inp = input('', 'Masalan: BAYRAM2026');
-    inp.maxLength = 24;
+    inp.maxLength = 60;
     inp.style.textTransform = 'uppercase';
     modal({
       title: '🎟️ Promo-kod',
@@ -287,9 +287,14 @@
     }
 
     function promoCard() {
-      const code = h('input.input', { placeholder: "Kod (bo'sh qolsa — o'zi yasaydi)", maxlength: 20 });
-      const amount = h('input.input', { type: 'number', min: 1, max: 10000000, value: 5000, placeholder: "Pul (so'm)" });
-      const uses = h('input.input', { type: 'number', min: 1, max: 1000, value: 10, placeholder: 'Necha kishi' });
+      const code = h('input.input', { placeholder: "Kod — istalgan so'z (bo'sh qolsa, o'zi yasaydi)", maxlength: 40 });
+      const amount = h('input.input', { inputmode: 'numeric', value: '5000', placeholder: "Pul (so'm) — xohlagancha" });
+      const uses = h('input.input', { type: 'number', min: 1, max: 100000, value: 10, placeholder: 'Necha kishi' });
+      // Katta sonni bo'shliq bilan ko'rsatamiz: 1000000 → 1 000 000
+      amount.addEventListener('input', () => {
+        const digits = amount.value.replace(/\D/g, '').replace(/^0+/, '');
+        amount.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      });
       const days = h('select.input.sx-w-auto', [['', 'Muddatsiz'], ['1', '1 kun'], ['3', '3 kun'], ['7', '7 kun'], ['30', '30 kun']].map(([v, t]) => h('option', { value: v }, t)));
       const list = h('div.bq-promos');
       async function loadList() {
@@ -298,12 +303,14 @@
           list.replaceChildren();
           if (!d.items.length) list.append(h('p.sx-muted', "Hali promo-kod yo'q"));
           d.items.forEach((p) => list.append(h(`div.bq-promo${p.active ? '' : '.is-off'}`,
-            h('code.bq-promo__code', p.code),
-            h('span.sx-grow', `+${fmt(p.amount)} so'm · ${p.used}/${p.uses_max} ishlatildi${p.until ? ` · ${new Date(p.until * 1000).toLocaleDateString('uz')} gacha` : ''}${p.active ? '' : ' · tugagan'}`),
+            h('div.bq-promo__main',
+              h('code.bq-promo__code', p.code),
+              h('strong.bq-promo__sum', `+${p.amount_text || fmt(p.amount)} so'm`),
+              h('small.sx-muted', `${p.used}/${p.uses_max} ishlatildi${p.until ? ` · ${new Date(p.until * 1000).toLocaleDateString('uz')} gacha` : ''}${p.active ? '' : ' · tugagan'}`)),
             btn('btn btn--ghost btn--sm', '📋', () => { navigator.clipboard?.writeText(p.code); toast(`${p.code} nusxalandi`); }, 'Nusxalash'),
             btn('btn btn--ghost btn--sm', '🗑️', async () => {
               if (!window.confirm(`${p.code} o'chirilsinmi?`)) return;
-              try { await Oyin.api(`/api/site/promo/${encodeURIComponent(p.code)}`, { method: 'DELETE' }); loadList(); } catch (err) { fail(err); }
+              try { await Oyin.api('/api/site/promo/delete', { method: 'POST', body: { code: p.code } }); loadList(); } catch (err) { fail(err); }
             }, "O'chirish"))));
         } catch (err) { fail(err); }
       }
@@ -311,7 +318,7 @@
       const make = btn('btn btn--primary', 'Yaratish', async () => {
         try {
           const d = await Oyin.api('/api/site/promo', { method: 'POST', body: {
-            code: code.value.trim(), amount: Math.trunc(Number(amount.value)), uses: Math.trunc(Number(uses.value)),
+            code: code.value.trim(), amount: amount.value.replace(/\D/g, ''), uses: Math.trunc(Number(uses.value)),
             days: days.value ? Number(days.value) : null } });
           code.value = '';
           toast(`🎟️ ${d.item.code} tayyor — o'quvchilarga ayting`);
