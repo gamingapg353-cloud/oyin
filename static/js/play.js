@@ -11,7 +11,7 @@
   window.addEventListener('hashchange', () => {
     const v = hashParts()[0];
     if (v !== 'kahoot') stopTimer('kh');
-    if (v !== 'mini') { stopTimer('room'); stopTimer('snake'); }
+    if (v !== 'mini') { stopTimer('room'); stopTimer('snake'); stopTimer('chx'); }
     else if (hashParts()[1] !== 'sea' && hashParts()[1] !== 'room') stopTimer('room');
   });
 
@@ -395,7 +395,7 @@
   // =====================================================================
   const GAMES = [['2048', '🔢', '2048', 'Raqamlarni qo\'shib 2048 ga yeting'], ['snake', '🐍', 'Ilon', 'Olmalarni yeb, uzunroq bo\'ling'],
     ['xo', '❌', 'X-O', "Do'st bilan onlayn yoki kompyuterga qarshi"], ['checkers', '⚫', 'Shashka', "AI ga qarshi, do'st bilan onlayn yoki bir telefonda"],
-    ['chess', '♛', 'Shaxmat', 'AI ga qarshi yoki bir telefonda 2 kishi'], ['sea', '🚢', 'Dengiz jangi', "Do'st bilan onlayn yoki kompyuterga qarshi"],
+    ['chess', '♛', 'Shaxmat', 'AI, onlayn reyting, darslar'], ['sea', '🚢', 'Dengiz jangi', "Do'st bilan onlayn yoki kompyuterga qarshi"],
     ['reaction', '⚡', 'Reaksiya testi', 'Qanchalik tez bosasiz?']];
 
   async function loadMini(param) {
@@ -403,7 +403,9 @@
     if (!root) return;
     stopTimer('room');
     stopTimer('snake');
+    stopTimer('chx');
     const parts = hashParts();
+    if (param === 'chess') { chessHub(root, parts[2] || 'home', parts[3]); return; }
     if (param === '2048') { game2048(root); return; }
     if (param === 'snake') { gameSnake(root); return; }
     if (param === 'reaction') { gameReaction(root); return; }
@@ -585,12 +587,6 @@
 
   // ---------------- X-O va Shashka: rejim tanlash ----------------
   async function chooseMode(root, game) {
-    if (game === 'chess') {
-      const info = await aiInfo('chess');
-      root.replaceChildren(h('div.hb-bar', back(), h('h2.sx-grow', '♛ Shaxmat')), aiCard(root, 'chess', info),
-        h('div.sx-card.mg-mode', h('h3', '📱 Bir qurilmada 2 kishi'), btn('btn btn--ghost', 'Boshlash', () => chessGame(root, null))));
-      return;
-    }
     const label = game === 'xo' ? 'X-O' : 'Shashka';
     const info = game === 'checkers' ? await aiInfo('checkers') : null;
     let people = [];
@@ -789,7 +785,7 @@
     return h('div.sx-card.mg-mode', h('h3', `🤖 AI ga qarshi — ${info.level}-daraja`),
       h('div.ai-meter', Array.from({ length: 10 }, (_, i) => h(`span${i < info.level ? '.is-on' : ''}`))),
       h('p.sx-muted', `AI ni yutsangiz, u kuchayib boradi (eng yuqori — 10). Yutuq: +${20 * info.level} o'yin puli. Siz ${info.wins} marta yutgansiz, ${info.losses} marta yutqazgansiz.`),
-      btn('btn btn--primary', '🤖 Boshlash', () => (game === 'chess' ? chessGame(root, info.level) : localGame(root, 'checkers', false, info.level))));
+      btn('btn btn--primary', '🤖 Boshlash', () => localGame(root, 'checkers', false, info.level)));
   }
   async function aiStart(game) {
     try { await api('/api/mini/ai/start', { method: 'POST', body: { game } }); } catch { /* */ }
@@ -1045,70 +1041,514 @@
   }
   function csOnlyKings(b) { return b.every((p) => !p || p[1] === 'K' || p[1] === 'N' || p[1] === 'B') && b.filter((p) => p && p[1] !== 'K').length <= 1; }
 
-  function chessGame(root, level) {
-    // level == null — bir qurilmada 2 kishi
-    const ai = level != null;
+  // =====================================================================
+  //  Shaxmat markazi: Asosiy (AI / 2 kishi) · O'rganish · Onlayn · Statistika · Profil
+  // =====================================================================
+  const CHX_TABS = [['home', '🏠', 'Asosiy'], ['learn', '🎓', "O'rganish"], ['online', '🏆', 'Onlayn'], ['stats', '📊', 'Statistika'], ['profile', '👤', 'Profil']];
+  const chxSet = () => { try { return { mode: 'ai', time: 10, color: 'w', ...JSON.parse(localStorage.getItem('chx-set') || '{}') }; } catch { return { mode: 'ai', time: 10, color: 'w' }; } };
+  const chxSave = (v) => localStorage.setItem('chx-set', JSON.stringify(v));
+  const chxStars = () => { try { return JSON.parse(localStorage.getItem('chx-stars') || '{}'); } catch { return {}; } };
+  const sqIdx = (n) => (8 - Number(n[1])) * 8 + 'abcdefgh'.indexOf(n[0]);
+
+  function chxShell(root, tab, ...body) {
+    const nav = h('nav.chx-nav', CHX_TABS.map(([k, e, t]) => h(`a.chx-nav__i${k === tab ? '.is-on' : ''}`, { href: k === 'home' ? '#mini/chess' : `#mini/chess/${k}` }, h('span', e), h('small', t))));
+    const head = h('div.chx-head', h('a.chx-icon', { href: '#mini', title: 'Mini-o\'yinlar' }, icon('arrow-left')),
+      h('div.chx-logo', '♞'), h('div.chx-title', h('h2', 'Shaxmat'), h('small', "O'yla. Yur. Yut.")));
+    const wrap = h('div.chx', head, ...body, nav);
+    root.replaceChildren(wrap);
+    return { wrap, head };
+  }
+
+  async function chessHub(root, tab, arg) {
+    if (tab === 'game' && arg) { chessGame(root, { online: Number(arg) }); return; }
+    if (tab === 'learn') { chxLearn(root, arg); return; }
+    if (tab === 'home') {
+      const set = chxSet();
+      if (set.mode === 'local') { chessGame(root, { level: null, time: set.time }); return; }
+      const info = await aiInfo('chess');
+      chessGame(root, { level: info.level, time: set.time, color: set.color });
+      return;
+    }
+    chxShell(root, tab, h('div.chx-load', 'Yuklanmoqda…'));
+    let d;
+    try { d = await api('/api/chess/hub'); } catch (err) { fail(err); return; }
+    if (tab === 'online') chxOnline(root, d);
+    else if (tab === 'stats') chxStats(root, d);
+    else chxProfile(root, d);
+  }
+
+  // ---------------- Doska (umumiy) ----------------
+  function chxBoard({ st, flip, sel, last, legal, kingSq, onSq, stars, collected }) {
+    const el2 = h('div.chx-board');
+    for (let k = 0; k < 64; k += 1) {
+      const i = flip ? 63 - k : k;
+      const r = i >> 3;
+      const c = i & 7;
+      const dr = k >> 3;
+      const dc = k & 7;
+      const dark = (r + c) % 2 === 1;
+      const tgt = sel != null && legal.find((m) => m.from === sel && m.to === i);
+      const p = st.b[i];
+      const cell = h(`div.chx-sq${dark ? '.is-dark' : ''}${sel === i ? '.is-sel' : ''}${tgt ? (p ? '.is-hit' : '.is-target') : ''}${last.includes(i) ? '.is-last' : ''}${i === kingSq ? '.is-check' : ''}`);
+      if (dc === 0) cell.append(h('span.chx-rank', String(8 - r)));
+      if (dr === 7) cell.append(h('span.chx-file', 'abcdefgh'[c]));
+      if (stars && stars.includes(i) && !collected.includes(i)) cell.append(h('span.chx-star', '⭐'));
+      if (p) cell.append(h(`span.chx-pc.chx-pc--${p[0]}${legal.some((m) => m.from === i) ? '.can' : ''}`, CS_GLYPH[p[1]]));
+      cell.addEventListener('click', () => onSq(i, tgt));
+      el2.append(cell);
+    }
+    return el2;
+  }
+
+  // ---------------- O'yin: AI, 2 kishi yoki onlayn ----------------
+  function chessGame(root, opts) {
+    const online = opts.online || null;
+    const ai = !online && opts.level != null;
+    const level = opts.level;
+    let mySide = ai ? (opts.color === 'b' ? 'b' : opts.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : 'w') : 'w';
     let st = csNew();
     let sel = null;
     let last = [];
     let over = null; // 'w' | 'b' | 'draw'
+    let overWhy = '';
     let thinking = false;
-    const status = h('p.mg-status');
-    const boardEl = h('div.ck-board.cs-board');
-    const finish = (res) => {
+    let og = null; // onlayn o'yin ma'lumoti
+    let sending = false;
+    const START = (opts.time || 10) * 60;
+    const clock = { w: START, b: START };
+    const taken = { w: [], b: [] };
+    const VAL = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 0 };
+    const me = window.APP || {};
+    const rating = ai ? 600 + level * 120 : null;
+    const fmt = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
+
+    const boardBox = h('div.chx-frame');
+    const status = h('div.chx-status');
+    const mkCard = () => {
+      const ava = h('div.chx-ava');
+      const nm = h('span');
+      const sub = h('small.chx-sub');
+      const time = h('b.chx-time');
+      const caps = h('div.chx-caps');
+      const card = h('div.chx-card', ava, h('div.chx-who', h('strong', h('i.chx-dot'), nm), sub, caps), h('div.chx-clock', icon('clock'), time));
+      return { card, ava, nm, sub, time, caps, side: 'w' };
+    };
+    const top = mkCard();
+    const bot = mkCard();
+    const setCards = () => {
+      bot.side = online ? (og?.seat || 'w') : (ai ? mySide : 'w');
+      top.side = opp(bot.side);
+      const who = (side) => {
+        if (online) {
+          const nm = side === 'w' ? og?.wname : og?.bname;
+          return { name: nm || '…', sub: `${(side === 'w' ? og?.wr : og?.br) ?? 1200} ELO`, ava: (nm || '?')[0].toUpperCase(), mine: side === og?.seat };
+        }
+        if (ai) {
+          return side === mySide ? { name: me.name || 'Siz', sub: side === 'w' ? 'Oq donalar' : 'Qora donalar', ava: (me.name || 'S')[0].toUpperCase(), img: me.avatar, mine: true }
+            : { name: 'Kompyuter', sub: `${rating} ELO · ${level}-daraja`, ava: '🤖' };
+        }
+        return { name: side === 'w' ? 'Oq' : 'Qora', sub: side === 'w' ? 'Oq donalar' : 'Qora donalar', ava: side === 'w' ? '♔' : '♚' };
+      };
+      [top, bot].forEach((c) => {
+        const w = who(c.side);
+        c.nm.textContent = w.name;
+        c.sub.textContent = w.sub;
+        c.ava.replaceChildren(w.img ? h('img', { src: w.img, alt: '' }) : w.ava);
+        c.card.classList.toggle('chx-card--me', Boolean(w.mine));
+      });
+    };
+
+    const finish = (res, why = '') => {
+      if (over) return;
       over = res;
-      if (ai) aiFinish('chess', res === 'w' ? 'win' : res === 'b' ? 'loss' : 'draw');
+      overWhy = why;
+      if (ai) aiFinish('chess', res === mySide ? 'win' : res === 'draw' ? 'draw' : 'loss');
+    };
+    const endOf = (s) => {
+      const legal = csLegal(s);
+      if (!legal.length) return csInCheck(s, s.turn) ? 'mat' : 'pat';
+      if (s.ply >= 300 || csOnlyKings(s.b)) return 'durang';
+      return null;
     };
     const after = () => {
-      const legal = csLegal(st);
-      if (!legal.length) finish(csInCheck(st, st.turn) ? opp(st.turn) : 'draw');
-      else if (st.ply >= 300 || csOnlyKings(st.b)) finish('draw');
+      const e = endOf(st);
+      if (e === 'mat') finish(opp(st.turn), 'mat');
+      else if (e) finish('draw', e);
     };
-    const play = (m) => {
+    const move = (m) => {
+      const victim = st.b[m.to] || (m.ep ? `${opp(st.turn)}P` : null);
+      if (victim) taken[st.turn].push(victim[1]);
       st = csMake(st, m);
       last = [m.from, m.to];
       sel = null;
+    };
+    const aiTurn = () => {
+      if (!ai || over || st.turn === mySide) return;
+      thinking = true;
+      paint();
+      setTimeout(() => {
+        if (over || !boardBox.isConnected) return;
+        const mv = csBestMove(st, level);
+        thinking = false;
+        if (mv) { move(mv); after(); }
+        paint();
+      }, 350);
+    };
+    const play = async (m) => {
+      if (online) {
+        if (sending) return;
+        const prev = { st, last, taken: { w: [...taken.w], b: [...taken.b] } };
+        move(m);
+        const end = endOf(st);
+        sending = true;
+        paint();
+        try {
+          og = (await api(`/api/chess/${online}/move`, { method: 'POST', body: { state: st, last, end } })).game;
+          applyOnline();
+        } catch (err) { ({ st, last } = prev); taken.w = prev.taken.w; taken.b = prev.taken.b; toast(err.message); }
+        sending = false;
+        paint();
+        return;
+      }
+      move(m);
       after();
       paint();
-      if (ai && !over && st.turn === 'b') {
-        thinking = true;
-        paint();
-        setTimeout(() => {
-          const mv = csBestMove(st, level);
-          thinking = false;
-          if (mv) { st = csMake(st, mv); last = [mv.from, mv.to]; after(); }
-          paint();
-        }, 250);
+      aiTurn();
+    };
+    // Onlayn: serverdagi holatni olish
+    const recount = () => {
+      const start = { P: 8, N: 2, B: 2, R: 2, Q: 1 };
+      ['w', 'b'].forEach((col) => {
+        const have = {};
+        st.b.forEach((p) => { if (p && p[0] === col) have[p[1]] = (have[p[1]] || 0) + 1; });
+        taken[opp(col)] = Object.entries(start).flatMap(([k, n]) => Array(Math.max(0, n - (have[k] || 0))).fill(k));
+      });
+    };
+    const applyOnline = () => {
+      if (!og) return;
+      if (og.state) st = og.state;
+      last = og.last || [];
+      clock.w = og.clock_w;
+      clock.b = og.clock_b;
+      recount();
+      if (og.status === 'done' && !over) {
+        over = og.result === 'd' ? 'draw' : og.result;
+        overWhy = og.reason || '';
       }
+      setCards();
+    };
+    const poll = async () => {
+      if (!boardBox.isConnected) { stopTimer('chx'); return; }
+      try {
+        const g = (await api(`/api/chess/${online}`)).game;
+        const changed = !og || g.moves !== og.moves || g.status !== og.status;
+        og = g;
+        if (changed && !sending) { applyOnline(); paint(); }
+      } catch { /* keyingi safar */ }
+    };
+    let tick = 0;
+    timers.chx = setInterval(() => {
+      if (!boardBox.isConnected) { stopTimer('chx'); return; }
+      tick += 1;
+      if (online) { if (tick % 2 === 0) poll(); if (!og || og.status !== 'play' || og.moves < 1) return; }
+      if (over || st.ply === 0) return;
+      clock[st.turn] -= 0.5;
+      if (!online && clock[st.turn] <= 0) { finish(opp(st.turn), 'vaqt'); paint(); return; }
+      paintClocks();
+    }, 500);
+
+    const paintClocks = () => {
+      [top, bot].forEach((c) => {
+        c.time.textContent = fmt(clock[c.side]);
+        c.card.classList.toggle('is-turn', !over && st.turn === c.side);
+        c.card.classList.toggle('is-low', clock[c.side] < 60);
+      });
+    };
+    const WHY = { mat: ' — MAT!', vaqt: ' — vaqt tugadi', taslim: ' — taslim bo\'ldi' };
+    const paint = () => {
+      const check = !over && csInCheck(st, st.turn);
+      const nameOf = (side) => (online ? (side === 'w' ? og?.wname : og?.bname) : ai ? (side === mySide ? 'Siz' : 'Kompyuter') : side === 'w' ? 'Oq' : 'Qora');
+      let text;
+      if (online && og?.status === 'open') text = '⏳ Raqib kutilmoqda…';
+      else if (over) {
+        const delta = online && og ? (og.seat === 'w' ? og.dw : og.db) : null;
+        text = over === 'draw' ? `🤝 Durang${overWhy === 'pat' ? ' (pat)' : ''}!` : `🏆 ${nameOf(over)} yutdi${WHY[overWhy] || ''}`;
+        if (delta != null) text += ` · reyting ${delta >= 0 ? '+' : ''}${delta}`;
+      } else if (thinking) text = '🤖 Kompyuter o\'ylayapti…';
+      else if (online) text = `${st.turn === og?.seat ? 'Sizning navbatingiz' : 'Raqib o\'ylayapti…'}${check ? ' — SHAX! ♚' : ''}`;
+      else text = `${ai ? (st.turn === mySide ? 'Sizning navbatingiz' : '') : `Navbat: ${nameOf(st.turn)}`}${check ? ' — SHAX! ♚' : ''}`;
+      status.textContent = text;
+      status.className = `chx-status${over ? ' is-over' : ''}${check ? ' is-check' : ''}`;
+      const score = (col) => taken[col].reduce((a, k) => a + VAL[k], 0);
+      [top, bot].forEach((c) => {
+        const diff = score(c.side) - score(opp(c.side));
+        c.caps.replaceChildren(...[...taken[c.side]].sort((a, b) => VAL[b] - VAL[a]).map((k) => h(`span.chx-cap.chx-cap--${opp(c.side)}`, CS_GLYPH[k])),
+          diff > 0 ? h('em', `+${diff}`) : '');
+      });
+      paintClocks();
+      const myTurn = online ? (og?.status === 'play' && st.turn === og.seat && !sending) : ai ? st.turn === mySide : true;
+      const legal = over || thinking || !myTurn ? [] : csLegal(st);
+      const kingSq = check ? csKing(st.b, st.turn) : -1;
+      boardBox.replaceChildren(chxBoard({
+        st, flip: bot.side === 'b', sel, last, legal, kingSq,
+        onSq: (i, tgt) => {
+          if (tgt) { play(tgt); return; }
+          if (legal.some((m) => m.from === i)) { sel = sel === i ? null : i; paint(); }
+        },
+      }));
+      acts.replaceChildren(...actButtons());
+    };
+    const acts = h('div.chx-acts');
+    const actButtons = () => {
+      if (online) {
+        if (!og) return [];
+        if (og.status === 'open') return [btn('btn btn--ghost', '✖ Taklifni bekor qilish', async () => { await api(`/api/chess/${online}/cancel`, { method: 'POST' }).catch(() => {}); location.hash = 'mini/chess/online'; })];
+        if (og.status === 'play' && og.seat) return [btn('btn btn--ghost', "🏳️ Taslim bo'lish", async () => {
+          if (!window.confirm("Taslim bo'lasizmi?")) return;
+          try { og = (await api(`/api/chess/${online}/resign`, { method: 'POST' })).game; applyOnline(); paint(); } catch (err) { fail(err); }
+        })];
+        return [h('a.btn.btn--primary', { href: '#mini/chess/online' }, '🏆 Onlayn bo\'limiga')];
+      }
+      return [btn('btn btn--ghost', '🔄 Yangi o\'yin', () => { stopTimer('chx'); chessHub(root, 'home'); }),
+        ai && !over ? btn('btn btn--ghost', "🏳️ Taslim bo'lish", () => { if (window.confirm("Taslim bo'lasizmi?")) { finish(opp(mySide), 'taslim'); paint(); } }) : ''];
+    };
+
+    // Sozlamalar (⚙️): rejim, vaqt, rang
+    const setBox = h('div.chx-set', { hidden: true });
+    const paintSet = () => {
+      const s = chxSet();
+      const chip = (key, val, label) => h(`button.chx-chip${s[key] === val ? '.is-on' : ''}`, { type: 'button', onclick: () => { chxSave({ ...s, [key]: val }); paintSet(); } }, label);
+      setBox.replaceChildren(
+        h('div.chx-set__row', h('b', 'Rejim'), chip('mode', 'ai', '🤖 Kompyuterga qarshi'), chip('mode', 'local', '👥 Bir telefonda 2 kishi')),
+        h('div.chx-set__row', h('b', 'Vaqt'), [3, 5, 10, 15].map((t) => chip('time', t, `${t} daq`))),
+        s.mode === 'ai' ? h('div.chx-set__row', h('b', 'Rangingiz'), chip('color', 'w', '♔ Oq'), chip('color', 'r', '🎲 Tasodifiy'), chip('color', 'b', '♚ Qora')) : '',
+        btn('btn btn--primary btn--block', '▶️ Shu sozlamalar bilan boshlash', () => { stopTimer('chx'); chessHub(root, 'home'); }));
+    };
+    const { head } = chxShell(root, online ? 'online' : 'home', top.card, boardBox, bot.card, status, acts,
+      online ? '' : h('p.chx-rules', `Har tomonga ${opts.time || 10} daqiqa. ${ai ? `Kompyuter ${level}-darajada — yutsangiz u kuchayadi (eng yuqori 10).` : 'Navbatma-navbat bitta telefonda o\'ynang.'}`));
+    if (!online) {
+      head.append(h('button.chx-icon', { type: 'button', title: 'Sozlamalar', onclick: () => { setBox.hidden = !setBox.hidden; if (!setBox.hidden) paintSet(); } }, '⚙️'));
+      head.after(setBox);
+      head.append(h('span.chx-tag', ai ? `🤖 ${level}-daraja` : '👥 2 kishi'));
+    } else head.append(h('span.chx-tag', '🌐 Onlayn'));
+    setCards();
+    if (ai) aiStart('chess');
+    if (online) poll();
+    paint();
+    aiTurn();
+  }
+
+  // ---------------- O'rganish: darslar va yulduzlar ----------------
+  const chxList = (s) => s.split(' ').filter(Boolean);
+  const CHX_LESSONS = [
+    { group: '1. Donalar qanday yuradi', sub: "Yulduzlarni yig'ib, har bir donani o'rganing", items: [
+      { id: 'rook', name: 'Ruh', glyph: '♜', piece: 'wR', at: 'a1', stars: chxList('a5 e5 e8'), par: 3, tip: "Ruh to'g'ri chiziq bo'ylab yuradi: yuqoriga, pastga, chapga, o'ngga — istagancha katak." },
+      { id: 'bishop', name: 'Fil', glyph: '♝', piece: 'wB', at: 'c1', stars: chxList('e3 g5 d8'), par: 3, tip: "Fil faqat qiya (diagonal) yuradi va doim bir xil rangdagi kataklarda qoladi." },
+      { id: 'queen', name: 'Farzin', glyph: '♛', piece: 'wQ', at: 'd1', stars: chxList('d5 h1 a8'), par: 3, tip: "Farzin eng kuchli dona: ruh va fil yurishlarini birga qiladi." },
+      { id: 'knight', name: 'Ot', glyph: '♞', piece: 'wN', at: 'b1', stars: chxList('c3 e4 f6'), par: 3, tip: "Ot «G» harfi shaklida yuradi: 2 katak bir tomonga, 1 katak yonga. Boshqa donalar ustidan sakraydi." },
+      { id: 'king', name: 'Shoh', glyph: '♚', piece: 'wK', at: 'e1', stars: chxList('e2 f3 g4'), par: 3, tip: "Shoh istalgan tomonga faqat 1 katak yuradi." },
+      { id: 'pawn', name: 'Piyoda', glyph: '♟', piece: 'wP', at: 'e2', stars: chxList('e4 e5 e6'), par: 3, tip: "Piyoda oldinga 1 katak yuradi, birinchi yurishda 2 katak ham mumkin. Qiya tomonga uradi." },
+    ] },
+    { group: '2. Maxsus yurishlar', sub: 'Rokirovka, aylanish va boshqalar', items: [
+      { id: 'castle', name: 'Rokirovka', glyph: '♚', pos: { wK: 'e1', wR: 'h1 a1', bK: 'e8' }, goal: 'castle', tip: "Shohni ruh tomonga 2 katak suring — ruh shohning ustidan sakrab o'tadi. Shoh va ruh hali yurmagan bo'lishi kerak." },
+      { id: 'promo', name: 'Piyodaning aylanishi', glyph: '♟', pos: { wK: 'e1', wP: 'b7', bK: 'h8' }, goal: 'promo', tip: "Piyoda oxirgi qatorga yetsa — farzinga aylanadi! b7 piyodani oldinga suring." },
+      { id: 'ep', name: "O'tib ketayotgan piyodani olish", glyph: '♟', pos: { wK: 'e1', wP: 'e5', bK: 'e8', bP: 'd5' }, ep: 'd6', goal: 'ep', tip: "Qora piyoda hozirgina d7 dan d5 ga 2 katak yurdi. Uni e5 piyoda bilan «o'tib ketayotganda» olib qo'ying: e5 → d6." },
+    ] },
+    { group: "3. Hiyla yo'llari", sub: "Mat, vilka, bog'lash", items: [
+      { id: 'backrank', name: 'Oxirgi qatorda mat', glyph: '♜', pos: { wK: 'g1', wR: 'a1', bK: 'g8', bP: 'f7 g7 h7' }, goal: 'mate', tip: "Qora shoh o'z piyodalari orqasida qamalgan. Bitta yurishda mat qiling!" },
+      { id: 'qmate', name: 'Farzin bilan mat', glyph: '♛', pos: { wK: 'g6', wQ: 'a7', bK: 'h8' }, goal: 'mate', tip: "Shoh farzinni himoya qiladi. Farzinni qora shoh yoniga qo'yib mat qiling." },
+      { id: 'scholar', name: 'Bolalar mati', glyph: '♛', pos: { wK: 'e1', wQ: 'h5', wB: 'c4', wP: 'a2 b2 c2 d2 e4 f2 g2 h2', wR: 'a1 h1', wN: 'b1 g1', bK: 'e8', bQ: 'd8', bR: 'a8 h8', bB: 'c8 f8', bN: 'c6 f6', bP: 'a7 b7 c7 d7 e5 f7 g7 h7' }, goal: 'mate', tip: "f7 katagi faqat shoh himoyasida. Farzin va fil birga hujum qilmoqda — mat qiling!" },
+      { id: 'fork', name: 'Vilka (ikki tomonlama hujum)', glyph: '♞', pos: { wK: 'h1', wN: 'd5', bK: 'e8', bQ: 'a8' }, goal: 'to:c7', tip: "Ot bilan bir vaqtda shohga ham, farzinga ham hujum qiling." },
+      { id: 'pin', name: "Bog'lash", glyph: '♝', pos: { wK: 'g1', wB: 'f1', bK: 'e8', bN: 'c6', bP: 'a7 b7' }, goal: 'to:b5', tip: "Filni shunday qo'yingki, qora ot yura olmay qolsin (orqasida shoh turibdi)." },
+    ] },
+  ];
+  const chxAllLessons = () => CHX_LESSONS.flatMap((g) => g.items);
+
+  function chxLearn(root, id) {
+    const stars = chxStars();
+    const total = chxAllLessons().length * 3;
+    const got = Object.values(stars).reduce((a, b) => a + b, 0);
+    if (id) { chxLesson(root, chxAllLessons().find((l) => l.id === id)); return; }
+    const bar = h('span.chx-prog', h('i', { style: `width:${(got / total) * 100}%` }));
+    chxShell(root, 'learn',
+      h('div.chx-box.chx-school', h('span.chx-badge', '⭐'), h('div.sx-grow', h('b', 'Shaxmat maktabi'), bar), h('b.chx-gold', `${got}/${total} ⭐`)),
+      ...CHX_LESSONS.map((g) => h('div.chx-box', h('h3', g.group), h('small.chx-sub', g.sub),
+        h('div.chx-lessons', g.items.map((l) => h('a.chx-lesson', { href: `#mini/chess/learn/${l.id}` }, h('span.chx-lesson__ic', l.glyph),
+          h('span', h('b', l.name), h('small.chx-lesson__st', [1, 2, 3].map((n) => h(`i${(stars[l.id] || 0) >= n ? '.on' : ''}`, '★'))))))))));
+  }
+
+  function chxLesson(root, L) {
+    if (!L) { location.hash = 'mini/chess/learn'; return; }
+    const b = Array(64).fill('');
+    if (L.piece) b[sqIdx(L.at)] = L.piece;
+    Object.entries(L.pos || {}).forEach(([p, list]) => chxList(list).forEach((n) => { b[sqIdx(n)] = p; }));
+    const castle = { wK: L.goal === 'castle', wQ: L.goal === 'castle', bK: false, bQ: false };
+    let st = { b, turn: 'w', castle, ep: L.ep ? sqIdx(L.ep) : -1, ply: 0 };
+    const stars = (L.stars || []).map(sqIdx);
+    const collected = [];
+    let moves = 0;
+    let tries = 0;
+    let sel = null;
+    let last = [];
+    let done = false;
+    const info = h('div.chx-lesson-foot');
+    const boardBox = h('div.chx-frame');
+    const save = (n) => { const s = chxStars(); s[L.id] = Math.max(s[L.id] || 0, n); localStorage.setItem('chx-stars', JSON.stringify(s)); };
+    const legalNow = () => {
+      if (done) return [];
+      if (L.piece) return csPseudo(st).filter((m) => !st.b[m.to]);
+      return csLegal(st);
+    };
+    const reset = () => { chxLesson(root, L); };
+    const win = (n) => {
+      done = true;
+      save(n);
+      toast(`🎉 Dars tugadi: ${'⭐'.repeat(n)}`);
+    };
+    const paintFoot = () => {
+      const nextL = chxAllLessons()[chxAllLessons().indexOf(L) + 1];
+      if (L.piece) {
+        info.replaceChildren(h('span.sx-grow', `Yurishlar: ${moves} / ${L.par} ta ⭐⭐⭐ uchun`), h('b.chx-gold', `${collected.length}/${stars.length} ⭐`));
+      } else info.replaceChildren(h('span.sx-grow', done ? '✅ To\'g\'ri!' : tries ? `❌ Xato yurish — yana urinib ko'ring (${tries})` : 'Bitta to\'g\'ri yurishni toping'), h('b.chx-gold', done ? `${'⭐'.repeat(Math.max(1, 3 - tries))}` : ''));
+      if (done) info.append(btn('btn btn--ghost btn--sm', '🔄 Qayta', reset), nextL ? h('a.btn.btn--primary.btn--sm', { href: `#mini/chess/learn/${nextL.id}` }, 'Keyingi ▶') : '');
     };
     const paint = () => {
-      const names = { w: 'Oq', b: 'Qora' };
-      const check = !over && csInCheck(st, st.turn);
-      status.textContent = over ? (over === 'draw' ? '🤝 Durang!' : ai ? (over === 'w' ? `🏆 Siz AI ni yutdingiz!` : '😔 AI yutdi. Yana urinib ko\'ring!') : `🏆 ${names[over]} yutdi! (mat)`)
-        : thinking ? '🤖 AI o\'ylayapti...' : `${ai ? (st.turn === 'w' ? '👉 Sizning navbatingiz' : '') : `Navbat: ${names[st.turn]}`}${check ? ' — SHAX!' : ''}`;
-      const legal = over || thinking || (ai && st.turn === 'b') ? [] : csLegal(st);
-      const kingSq = check ? csKing(st.b, st.turn) : -1;
-      boardEl.replaceChildren();
-      for (let i = 0; i < 64; i += 1) {
-        const dark = ((i >> 3) + (i & 7)) % 2 === 1;
-        const target = sel != null && legal.some((m) => m.from === sel && m.to === i);
-        const p = st.b[i];
-        const cell = h(`div.ck-cell${dark ? '.is-dark' : ''}${sel === i ? '.is-sel' : ''}${target ? '.is-target' : ''}${last.includes(i) ? '.is-last' : ''}${i === kingSq ? '.is-check' : ''}`);
-        if (p) cell.append(h(`span.cs-piece.cs-piece--${p[0]}`, CS_GLYPH[p[1]]));
-        cell.addEventListener('click', () => {
-          if (target) { play(legal.find((m) => m.from === sel && m.to === i)); return; }
-          if (legal.some((m) => m.from === i)) { sel = i; paint(); }
-        });
-        boardEl.append(cell);
-      }
+      const legal = legalNow();
+      boardBox.replaceChildren(chxBoard({
+        st, flip: false, sel, last, legal, kingSq: -1, stars, collected,
+        onSq: (i, tgt) => {
+          if (tgt) {
+            const prev = st;
+            st = csMake(st, tgt);
+            last = [tgt.from, tgt.to];
+            sel = null;
+            if (L.piece) {
+              st.turn = 'w';
+              st.b[tgt.to] = L.piece; // piyoda oxirgi qatorda ham piyoda bo'lib qoladi
+              moves += 1;
+              if (stars.includes(tgt.to) && !collected.includes(tgt.to)) collected.push(tgt.to);
+              if (collected.length === stars.length) win(moves <= L.par ? 3 : moves <= L.par + 2 ? 2 : 1);
+            } else {
+              let ok = false;
+              if (L.goal === 'castle') ok = Boolean(tgt.castle);
+              else if (L.goal === 'promo') ok = Boolean(tgt.promo);
+              else if (L.goal === 'ep') ok = Boolean(tgt.ep);
+              else if (L.goal === 'mate') ok = !csLegal(st).length && csInCheck(st, st.turn);
+              else if (L.goal.startsWith('to:')) ok = tgt.to === sqIdx(L.goal.slice(3));
+              if (ok) win(Math.max(1, 3 - tries));
+              else { tries += 1; setTimeout(() => { st = prev; last = []; paint(); }, 700); }
+            }
+            paint();
+            return;
+          }
+          if (legal.some((m) => m.from === i)) { sel = sel === i ? null : i; paint(); }
+        },
+      }));
+      paintFoot();
     };
-    if (ai) aiStart('chess');
+    chxShell(root, 'learn',
+      h('div.chx-box.chx-ltop', h('a.chx-icon', { href: '#mini/chess/learn', title: 'Darslar' }, icon('arrow-left')),
+        h('div', h('b', `${L.glyph} ${L.name}`), h('p.chx-sub', L.tip))),
+      boardBox, h('div.chx-box', info));
     paint();
-    const acts = h('div.sx-row', btn('btn btn--ghost', 'Qaytadan', () => chessGame(root, level)),
-      ai ? btn('btn btn--ghost', "Taslim bo'lish", () => { if (!over && window.confirm("Taslim bo'lasizmi?")) { finish('b'); paint(); } }) : '');
-    root.replaceChildren(h('div.hb-bar', h('a.btn.btn--ghost', { href: '#mini/chess' }, icon('arrow-left'), ' Orqaga'),
-      h('h2.sx-grow', ai ? `♛ Shaxmat — AI ${level}-daraja` : '♛ Shaxmat'), ai ? h('span.sx-tag', 'Siz: oq') : ''), status, boardEl, acts,
-    h('p.sx-muted', "Qoidalar: oddiy shaxmat. Rokirovka va «o'tib ketayotganni urish» bor, piyoda oxirgi qatorga yetsa — farzin bo'ladi."));
+  }
+
+  // ---------------- Onlayn ----------------
+  function chxOnline(root, d) {
+    const s = chxSet();
+    let tc = s.tc || '5+0';
+    let color = 'r';
+    const TC = { '1+0': ['1 daq', 'BULLET'], '3+0': ['3 daq', 'BLITZ'], '3+2': ['3 | 2', 'BLITZ'], '5+0': ['5 daq', 'BLITZ'], '10+0': ['10 daq', 'RAPID'], '15+10': ['15 | 10', 'RAPID'] };
+    const tcBox = h('div.chx-tc');
+    const colBox = h('div.chx-colors');
+    const paintPick = () => {
+      tcBox.replaceChildren(...d.tcs.map((k) => h(`button.chx-tc__i${k === tc ? '.is-on' : ''}`, { type: 'button', onclick: () => { tc = k; chxSave({ ...chxSet(), tc: k }); paintPick(); } }, h('b', TC[k][0]), h('small', TC[k][1]))));
+      colBox.replaceChildren(...[['w', '♔', 'Oq'], ['r', '🎲', 'Tasodifiy'], ['b', '♚', 'Qora']].map(([k, g, t]) => h(`button.chx-col${k === color ? '.is-on' : ''}`, { type: 'button', onclick: () => { color = k; paintPick(); } }, h('span', g), h('small', t))));
+    };
+    paintPick();
+    const who = h('select.input', h('option', { value: '' }, '🌐 Hamma uchun ochiq taklif'), d.people.map((p) => h('option', { value: p.key }, p.name)));
+    const create = btn('btn btn--primary btn--block', '⚔️ Taklif yuborish', async () => {
+      try { const r = await api('/api/chess/new', { method: 'POST', body: { tc, color, invite: who.value || null } }); location.hash = `mini/chess/game/${r.id}`; } catch (err) { fail(err); }
+    });
+    const join = (g) => btn('btn btn--primary btn--sm', '✓ Qabul', async () => {
+      try { await api(`/api/chess/${g.id}/join`, { method: 'POST' }); location.hash = `mini/chess/game/${g.id}`; } catch (err) { fail(err); }
+    });
+    const gameRow = (g, actions) => h('div.chx-row', h('div.chx-ava.chx-ava--sm', (g.host_name || '?')[0].toUpperCase()),
+      h('div.sx-grow', h('b', g.host_name), h('small.chx-sub', ` ⏱ ${g.tc}`)), ...actions);
+    const m = d.me;
+    const boxes = [];
+    if (d.invites.length) {
+      boxes.push(h('div.chx-box.chx-box--gold', h('h3', '📩 Sizga takliflar ', h('span.chx-count', String(d.invites.length))),
+        ...d.invites.map((g) => gameRow(g, [btn('btn btn--ghost btn--sm', '✕', async () => { await api(`/api/chess/${g.id}/cancel`, { method: 'POST' }).catch(() => {}); chessHub(root, 'online'); }), join(g)]))));
+    }
+    if (d.mine.length) {
+      boxes.push(h('div.chx-box', h('h3', '♟ Mening o\'yinlarim'), ...d.mine.map((g) => h('div.chx-row', h('span.sx-grow',
+        g.status === 'open' ? `⏳ Taklifingiz (${g.tc}) — raqib kutilmoqda` : `▶️ ${g.wname} vs ${g.bname} · ${g.tc}`),
+      h('a.btn.btn--primary.btn--sm', { href: `#mini/chess/game/${g.id}` }, 'Ochish')))));
+    }
+    boxes.push(h('div.chx-box.chx-me', h('div.chx-ava', (m.name || '?')[0].toUpperCase()), h('div.sx-grow', h('b', m.name), h('small.chx-sub', `Reyting ${m.rating} · ${m.place}-o'rin`),
+      h('div.chx-lvl', h('span.chx-lvl__n', String(m.level)), h('span.sx-grow', h('small', `${m.level}-daraja`), h('span.chx-prog', h('i', { style: `width:${m.xp_in}%` }))), h('small.chx-sub', `${m.xp_in}/100 XP`)))));
+    boxes.push(h('div.chx-box', h('h3', '⚔️ Yangi o\'yin'), h('p.chx-sub', 'Vaqt va rangni tanlang, keyin do\'stingizni taklif qiling.'),
+      h('small.chx-label', 'VAQT NAZORATI'), tcBox, h('small.chx-label', 'RANGINGIZ'), colBox, h('small.chx-label', 'KIMGA'), who, create));
+    boxes.push(h('div.chx-box', h('h3', 'Ochiq takliflar ', h('span.chx-count', String(d.open.filter((g) => !g.mine).length))),
+      ...(d.open.filter((g) => !g.mine).length ? d.open.filter((g) => !g.mine).map((g) => gameRow(g, [join(g)])) : [h('p.chx-sub', "Hozircha taklif yo'q. Birinchi bo'lib yarating!")])));
+    boxes.push(h('div.chx-box', h('h3', '🏆 Reyting'), ...(d.top.length ? d.top.map((t) => h(`div.chx-row${t.me ? '.is-me' : ''}`, h('b.chx-place', ['🥇', '🥈', '🥉'][t.place - 1] || String(t.place)),
+      h('div.sx-grow', h('b', t.name), h('small.chx-sub', ` ${t.level}-dr · ${t.xp} XP · ${t.w}G ${t.l}M ${t.d}D`)), h('b.chx-gold', String(t.rating)))) : [h('p.chx-sub', 'Hali onlayn o\'yin bo\'lmagan.')])));
+    if (d.recent.length) {
+      const RES = { mat: 'mat', vaqt: 'vaqt', pat: 'pat', taslim: 'taslim', durang: 'durang' };
+      boxes.push(h('div.chx-box', h('h3', "So'nggi natijalar"), ...d.recent.map((r) => h('div.chx-row.chx-res',
+        h('span', `${r.wname} `, h('em', `${r.dw >= 0 ? '+' : ''}${r.dw}`)), h('b', r.result === 'd' ? '½–½' : r.result === 'w' ? '1–0' : '0–1'),
+        h('span', `${r.bname} `, h('em', `${r.db >= 0 ? '+' : ''}${r.db}`)), h('small.chx-sub', RES[r.reason] || '')))));
+    }
+    chxShell(root, 'online', ...boxes);
+    timers.chx = setInterval(async () => {
+      if (!document.querySelector('.chx-tc')) { stopTimer('chx'); return; }
+      try {
+        const n = await api('/api/chess/hub');
+        const started = n.mine.find((g) => g.status === 'play' && !d.mine.some((x) => x.id === g.id && x.status === 'play'));
+        if (started) { toast('♞ O\'yin boshlandi!'); location.hash = `mini/chess/game/${started.id}`; return; }
+        if (n.invites.length !== d.invites.length || n.open.length !== d.open.length) chxOnline(root, n);
+      } catch { /* */ }
+    }, 4000);
+  }
+
+  // ---------------- Statistika ----------------
+  function chxStats(root, d) {
+    const m = d.me;
+    const games = m.wins + m.losses + m.draws;
+    const pct = games ? Math.round((m.wins / games) * 100) : 0;
+    const aiGames = d.ai.wins + d.ai.losses;
+    const tile = (t, v, cls = '') => h('div.chx-box.chx-tile', h('small', t), h(`b${cls}`, String(v)));
+    const RES = { win: ['G\'alaba', 'is-win'], loss: ['Mag\'lubiyat', 'is-loss'], draw: ['Durang', 'is-draw'] };
+    chxShell(root, 'stats',
+      h('div.chx-grid', tile('Onlayn reyting', m.rating, '.chx-gold'), tile("G'alaba", m.wins), tile("Mag'lubiyat", m.losses), tile('Durang', m.draws)),
+      h('div.chx-box', h('div.chx-row', h('b.sx-grow', "G'alaba foizi"), h('small.chx-sub', `${games} o'yin`)), h('span.chx-prog.chx-prog--big', h('i', { style: `width:${pct}%` })), h('b.chx-big', `${pct}%`)),
+      h('div.chx-box', h('h3', '🤖 Kompyuterga qarshi'), h('div.chx-grid', tile('AI darajasi', `${d.ai.level}/10`, '.chx-gold'), tile('Yutgan', d.ai.wins), tile('Yutqazgan', d.ai.losses),
+        tile("G'alaba foizi", `${aiGames ? Math.round((d.ai.wins / aiGames) * 100) : 0}%`))),
+      h('div.chx-box', h('h3', "So'nggi onlayn o'yinlar"), ...(d.my_games.length ? d.my_games.map((g) => h('div.chx-row', h(`span.chx-pill.${RES[g.res][1]}`, RES[g.res][0]),
+        h('span.sx-grow', ` vs ${g.rival}`, h('small.chx-sub', ` · ${g.reason || ''}`)), h('b', `${g.delta >= 0 ? '+' : ''}${g.delta ?? 0}`)))
+        : [h('p.chx-sub', 'Onlayn o\'ynang — natijalar shu yerda chiqadi.')])));
+  }
+
+  // ---------------- Profil ----------------
+  function chxProfile(root, d) {
+    const m = d.me;
+    const s = chxSet();
+    const games = m.wins + m.losses + m.draws;
+    const ava = window.APP?.avatar ? h('div.chx-ava', h('img', { src: window.APP.avatar, alt: '' })) : h('div.chx-ava', (m.name || '?')[0].toUpperCase());
+    const row = (k, v) => h('div.chx-row', h('span.sx-grow.chx-sub', k), h('b', v));
+    chxShell(root, 'profile',
+      h('div.chx-box.chx-me', ava, h('div.sx-grow', h('b', m.name), h('div.chx-lvl', h('span.chx-lvl__n', String(m.level)), h('span.sx-grow', h('small', `${m.level}-daraja`), h('span.chx-prog', h('i', { style: `width:${m.xp_in}%` }))), h('small.chx-sub', `${m.xp_in}/100 XP`))),
+        h('div.chx-rt', h('small', 'Reyting'), h('b.chx-gold', String(m.rating)))),
+      h('div.chx-grid.chx-grid--3', h('div.chx-box.chx-tile', h('b.chx-gold', String(m.rating)), h('small', 'Onlayn reyting')),
+        h('div.chx-box.chx-tile', h('b', `${m.place}-o'rin`), h('small', 'Markazda')),
+        h('div.chx-box.chx-tile', h('b', `${d.ai.level}/10`), h('small', 'AI darajasi'))),
+      h('div.chx-box', h('div.chx-row', h('b.sx-grow', 'Onlayn natijalar'), h('small.chx-sub', `${games} o'yin · ${games ? Math.round((m.wins / games) * 100) : 0}% g'alaba`)),
+        h('div.chx-wld', h('div', h('b.is-win', String(m.wins)), h('small', "G'alaba")), h('div', h('b', String(m.draws)), h('small', 'Durang')), h('div', h('b.is-loss', String(m.losses)), h('small', "Mag'lubiyat")))),
+      h('small.chx-label', "O'YIN SOZLAMALARI"),
+      h('div.chx-box', row('Rejim', s.mode === 'local' ? 'Bir telefonda 2 kishi' : 'Kompyuterga qarshi'), row('Daraja', `${d.ai.level}-daraja`),
+        row('Rang', { w: 'Oq', b: 'Qora', r: 'Tasodifiy' }[s.color] || 'Oq'), row('Vaqt', `${s.time} daqiqa`),
+        h('a.btn.btn--ghost.btn--block', { href: '#mini/chess', onclick: () => setTimeout(() => document.querySelector('.chx-head button.chx-icon')?.click(), 400) }, '⚙️ Sozlamalarni o\'zgartirish')));
   }
 
   // =====================================================================

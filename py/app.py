@@ -47,6 +47,7 @@ import growth
 import ai_builder
 import game_kubok
 import voice_rooms
+import chess_online
 import people
 import game_biz
 import game_world2
@@ -122,6 +123,7 @@ app.register_blueprint(growth.bp)
 app.register_blueprint(ai_builder.bp)
 app.register_blueprint(game_kubok.bp)
 app.register_blueprint(voice_rooms.bp)
+app.register_blueprint(chess_online.bp)
 app.register_blueprint(people.bp)
 app.register_blueprint(game_biz.bp)
 app.register_blueprint(game_world2.bp)
