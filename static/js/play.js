@@ -220,7 +220,7 @@
     if (param && /^\d{6}$/.test(param)) { joinGame(param); return; }
     let d;
     try { d = await api('/api/kahoot'); } catch (err) { fail(err); return; }
-    const pin = input('kh-pin', 'PIN yoki kod');
+    const pin = input('kh-pin', 'Kirish kodi');
     pin.maxLength = 12;
     pin.autocapitalize = 'characters';
     pin.autocomplete = 'off';
@@ -229,12 +229,14 @@
       e.preventDefault();
       const v = pin.value.trim().replace(/\s+/g, '');
       if (/^\d{6}$/.test(v) || /^[A-Za-z]{3,10}\d{0,2}$/.test(v)) window.location.hash = `kahoot/play/${v.toUpperCase()}`;
-      else toast("6 xonali PIN yoki harfli kod yozing (masalan: KITOB)");
+      else toast("Telegram bot bergan harfli kodni yozing (masalan: KITOB)");
     } },
-      h('h2', '🎯 Jonli viktorina'), h('p.sx-muted', "O'qituvchi bergan PIN kodni yoki Telegram botdagi harfli kodni yozing — tezroq javob ko'proq ball!"),
+      h('h2', '🎯 Jonli viktorina'), h('p.sx-muted', "Ustoz ko'rsatgan PIN'ni Telegram botga yuboring (/viktorinapin 123456) — bot bergan harfli kodni shu yerga yozing. Tezroq javob — ko'proq ball!"),
+      d.bot ? h('a.kh-botlink', { href: `https://t.me/${d.bot}`, target: '_blank', rel: 'noopener' }, `✈️ Telegram botni ochish: @${d.bot}`) : '',
       h('div.sx-row', pin, h('button.btn.btn--primary', { type: 'submit' }, 'Kirish')));
-    const live = d.live.length ? h('div.sx-card', h('h3', '🔴 Hozir boshlanayotganlar'), d.live.map((g) => h('a.kh-live', { href: `#kahoot/play/${g.pin}` },
-      h('b', g.title), h('span.sx-muted', `${g.host} · ${g.players} o'yinchi`), h('span.sx-tag', `PIN ${g.pin}${g.code ? ` · ${g.code}` : ''}`)))) : '';
+    const live = d.live.length ? h('div.sx-card', h('h3', '🔴 Hozir boshlanayotganlar'), h('p.sx-muted', "Kirish kodini olish uchun PIN'ni Telegram botga yuboring"),
+      d.live.map((g) => h('a.kh-live', d.bot ? { href: `https://t.me/${d.bot}`, target: '_blank', rel: 'noopener' } : {},
+        h('b', g.title), h('span.sx-muted', `${g.host} · ${g.players} o'yinchi`), h('span.sx-tag', `PIN ${g.pin}`)))) : '';
     const list = h('div.kh-list');
     d.quizzes.forEach((q) => {
       const acts = h('div.sx-row', btn('btn btn--primary', '▶ Boshlash', async () => {
@@ -350,8 +352,8 @@
     });
     const wrap = h('div.kh-stage');
     if (g.state === 'lobby') {
-      wrap.append(h('div.kh-pinbox', h('small', 'Saytga kiring → Viktorina → PIN:'), h('b.kh-bigpin', pin),
-        g.code ? h('div.kh-code', 'yoki harfli kod: ', h('b', g.code), h('small', "Telegram botga «viktorina» deb yozsa ham shu kod chiqadi")) : '', h('p', g.title)),
+      wrap.append(h('div.kh-pinbox', h('small', 'PIN — Telegram botga yuboriladi:'), h('b.kh-bigpin', pin),
+        h('div.kh-code', h('small', `O'quvchilar Telegram botga yozadi: /viktorinapin ${pin} — bot ularga kirish kodini beradi`)), h('p', g.title)),
         h('h3', `👥 ${g.players} o'yinchi kirdi`), h('div.kh-lobby', (g.board || []).map((b) => h('span.kh-chip', b.name))),
         h('div.sx-row', next('▶ Boshlash'), end));
     } else if (g.state === 'q') {

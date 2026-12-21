@@ -1,4 +1,4 @@
-"""Telegram bot: viktorina kodi, ustozga xabar (javobi ham bot orqali), ota-onaga hisobot
+"""Telegram bot: viktorina kirish kodi (/viktorinapin PIN), ustozga xabar (javobi ham bot orqali), ota-onaga hisobot
 va owner'ga AI xabarlari, shikoyatlar hamda himoya ogohlantirishlari.
 
 Bot bitta — Sozlamalar → «Telegram bot» da ulanadi (token faqat bazada, hech qayerda ko'rsatilmaydi).
@@ -23,7 +23,8 @@ LINK_TTL = 15 * 60        # owner ulash havolasi
 WAIT_TTL = 10 * 60        # «Ustozga xabar» bosilgandan keyin matn kutiladi
 MSG_DAY = 3               # bir odam kuniga ustozga nechta xabar yubora oladi
 ALERT_BURST = 30          # 10 daqiqada owner'ga ko'pi bilan
-CMDS_VER = "3"
+CMDS_VER = "4"
+PIN_TRIES = 8             # 10 daqiqada noto'g'ri PIN ko'pi bilan (PIN taxmin qilib kod olmasin)
 
 BTN_QUIZ = "🎯 Viktorina"
 BTN_MSG = "✍️ Ustozga xabar"
@@ -35,7 +36,7 @@ BUTTONS = {BTN_QUIZ.lower(): "viktorina", BTN_MSG.lower(): "xabar", BTN_REPORT.l
 WORDS = {"viktorina": "viktorina", "викторина": "viktorina", "quiz": "viktorina", "kahoot": "viktorina", "kod": "viktorina",
          "pin": "viktorina", "hisobot": "hisobot", "yordam": "yordam", "help": "yordam", "menu": "yordam", "salom": "start",
          "assalomu alaykum": "start", "bekor": "bekor", "stop": "stop"}
-COMMANDS = [("viktorina", "🎯 Jonli viktorina kodi"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
+COMMANDS = [("viktorinapin", "🎯 Viktorina: PIN yozing → kirish kodini olasiz"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
             ("hisobot", "📊 Ota-ona: haftalik hisobot"), ("obuna", "🔔 Viktorina boshlansa xabar berish"),
             ("stop", "🔕 Xabarlarni to'xtatish"), ("yordam", "ℹ️ Yordam")]
 
@@ -48,6 +49,7 @@ CREATE TABLE IF NOT EXISTS tg_relay (owner_msg INTEGER PRIMARY KEY, chat_id INTE
 """
 
 _burst = {"t": 0.0, "n": 0}
+_pin_bad: dict = {}       # chat_id → noto'g'ri PIN vaqtlari
 
 
 def upgrade(db) -> None:
@@ -153,20 +155,18 @@ def owner_alert(text: str, link: str = "", kind: str | None = None) -> None:
         pass
 
 
-def quiz_started(title: str, code: str) -> int:
-    """Owner viktorinani «hammaga e'lon» bilan boshlasa — /obuna bo'lganlarga ham boradi."""
+def quiz_started(title: str, pin: str) -> int:
+    """Owner viktorinani «hammaga e'lon» bilan boshlasa — /obuna bo'lganlarga ham boradi (PIN bilan; kodni bot PIN'dan beradi)."""
     token = get_setting("tg_token")
     if not token:
         return 0
     chats = [r["chat_id"] for r in get_db().execute("SELECT chat_id FROM tg_chats WHERE quiz = 1 LIMIT 500")]
-    url = _url(f"/panel#kahoot/play/{code}")
-    text = (f"🎯 Jonli viktorina boshlanyapti: «{title}»\n\n🔑 Kod: {code}\n\n"
-            f"Saytda Viktorina → «PIN kod» joyiga {code} deb yozing va «Kirish»ni bosing.")
-    buttons = [[{"text": "▶️ Viktorinaga kirish", "url": url}]] if url else None
+    text = (f"🎯 Jonli viktorina boshlanyapti: «{title}»\n\n🔢 PIN: {pin}\n\n"
+            f"Kirish kodini olish uchun shu yerga yozing:\n/viktorinapin {pin}")
 
     def run():
         for c in chats:
-            _post(token, "sendMessage", _msg(c, text, buttons), timeout=6)
+            _post(token, "sendMessage", _msg(c, text), timeout=6)
             time.sleep(0.05)   # Telegram limiti: soniyasiga ~30 xabar
 
     if chats:
@@ -199,7 +199,7 @@ def _is_owner(chat_id: int) -> bool:
 
 def _help(owner: bool) -> str:
     lines = ["Nima qila olaman:", "",
-             f"{BTN_QUIZ} — hozir boshlangan jonli viktorina kodi (saytda «PIN kod» joyiga yozasiz)",
+             "/viktorinapin 123456 — ustoz ko'rsatgan PIN'ni yozing, men viktorinaga kirish kodini (harflar) beraman",
              f"{BTN_MSG} — ustozga savol, taklif yoki shikoyat yozish (javobi shu yerga keladi)",
              f"{BTN_REPORT} — ota-onalar uchun farzandining haftalik hisoboti",
              "/obuna — viktorina boshlanganda xabar beraman", "/stop — xabarlarni to'xtatish"]
@@ -209,26 +209,29 @@ def _help(owner: bool) -> str:
     return "\n".join(lines)
 
 
-def _quiz_reply(chat_id: int) -> None:
+QUIZ_HOW = ("🎯 Viktorinaga kirish:\n\n1) Ustoz ekranda 6 xonali PIN ko'rsatadi\n"
+            "2) Shu yerga yozing: /viktorinapin 123456\n3) Men sizga kirish kodini (harflar) beraman\n"
+            "4) Saytda Viktorina → kod joyiga o'sha harflarni yozib «Kirish»ni bosing")
+
+
+def _quiz_pin(chat_id: int, pin: str) -> None:
+    """PIN → kirish kodi. PIN taxmin qilib bo'lmasin: 10 daqiqada 8 ta noto'g'ri urinish."""
     import play
-    games = play.live_games()
-    if not games:
-        _send(chat_id, "Hozir jonli viktorina yo'q.\n\n🔔 Boshlanganda xabar olish uchun: /obuna", keyboard=True)
+    now = time.time()
+    bad = [t for t in _pin_bad.get(chat_id, []) if now - t < 600]
+    _pin_bad[chat_id] = bad
+    if len(bad) >= PIN_TRIES:
+        _send(chat_id, "⏳ Juda ko'p noto'g'ri PIN yozildi. 10 daqiqadan keyin qayta urinib ko'ring.", keyboard=True)
         return
-    lines, buttons = ["🎯 Hozir boshlangan viktorinalar:", ""], []
-    for g in games[:5]:
-        state = "kutilmoqda" if g["state"] == "lobby" else "ketyapti"
-        lines.append(f"«{g['title']}» — 🔑 kod: {g['code']}  ({g['players']} o'yinchi, {state})")
-        url = _url(f"/panel#kahoot/play/{g['code']}")
-        if url:
-            buttons.append([{"text": f"▶️ {g['title'][:28]} — kirish", "url": url}])
-    lines += ["", "Saytda Viktorina → «PIN kod» joyiga kodni yozing va «Kirish»ni bosing (yoki pastdagi tugma)."]
-    _send(chat_id, "\n".join(lines), buttons or None, keyboard=not buttons)
-
-
-def _is_code(text: str) -> bool:
-    import play
-    return play.find_game(text)[0] is not None
+    g = play.code_for_pin(pin) if re.fullmatch(r"\d{6}", pin) else None
+    if g is None:
+        bad.append(now)
+        _send(chat_id, f"❌ {pin[:12]} — bunday PIN topilmadi yoki viktorina tugagan.\nUstoz ekranidagi 6 xonali sonni tekshirib, qayta yozing:\n/viktorinapin 123456", keyboard=True)
+        return
+    url = _url(f"/panel#kahoot/play/{g['code']}")
+    _send(chat_id, f"✅ «{g['title']}»\n\n🔑 Kirish kodi: {g['code']}\n\n"
+                   f"Saytda Viktorina → kod joyiga {g['code']} deb yozing va «Kirish»ni bosing.",
+          [[{"text": "▶️ Viktorinaga kirish", "url": url}]] if url else None, keyboard=not url)
 
 
 def _status() -> str:
@@ -349,8 +352,12 @@ def on_message(db, msg: dict) -> None:
             _send(chat_id, _link_parent(db, chat_id, name, arg), keyboard=True)
         else:
             _send(chat_id, f"Assalomu alaykum, {name}! 👋\n\n" + _help(owner), keyboard=True)
-    elif cmd == "viktorina":
-        _quiz_reply(chat_id)
+    elif cmd and cmd.startswith("viktorina"):
+        pin = re.sub(r"\D", "", cmd + arg)   # /viktorinapin 123456, /viktorinaPIN123456, /viktorina 123456
+        if pin:
+            _quiz_pin(chat_id, pin)
+        else:
+            _send(chat_id, QUIZ_HOW, keyboard=True)
     elif cmd == "xabar":
         if arg:
             _send(chat_id, _deliver(db, chat_id, row, name, uname, arg), keyboard=True)
@@ -369,7 +376,7 @@ def on_message(db, msg: dict) -> None:
     elif cmd == "obuna":
         db.execute("UPDATE tg_chats SET quiz = 1 WHERE chat_id = ?", (chat_id,))
         db.commit()
-        _send(chat_id, "🔔 Yaxshi! Jonli viktorina boshlanganda kodini shu yerga yuboraman.\nTo'xtatish: /stop", keyboard=True)
+        _send(chat_id, "🔔 Yaxshi! Jonli viktorina boshlanganda PIN'ini shu yerga yuboraman.\nTo'xtatish: /stop", keyboard=True)
     elif cmd == "stop":
         db.execute("UPDATE tg_chats SET quiz = 0, wait = NULL WHERE chat_id = ?", (chat_id,))
         had = db.execute("DELETE FROM tg_parents WHERE chat_id = ?", (chat_id,)).rowcount
@@ -379,8 +386,8 @@ def on_message(db, msg: dict) -> None:
         _send(chat_id, _status(), keyboard=True)
     elif cmd is None and waiting:
         _send(chat_id, _deliver(db, chat_id, row, name, uname, text), keyboard=True)
-    elif cmd is None and _is_code(text):
-        _quiz_reply(chat_id)   # viktorina kodi yoki PIN'ni botga yozib yubordi — qayerga yozishni ko'rsatamiz
+    elif cmd is None and re.fullmatch(r"\d{6}", text.replace(" ", "")):
+        _quiz_pin(chat_id, text.replace(" ", ""))   # PIN'ni o'zini yozib yubordi
     else:
         _send(chat_id, _help(owner), keyboard=True)
 

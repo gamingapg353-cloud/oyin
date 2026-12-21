@@ -498,10 +498,10 @@ def api_kh_list():
                for r in db.execute("SELECT * FROM kh_quiz ORDER BY created DESC")]
     with _kh_lock:
         _kh_cleanup()
-        live = [{"pin": pin, "code": g.get("code", ""), "title": g["title"], "host": g["host_name"], "players": len(g["players"])}
+        live = [{"pin": pin, "title": g["title"], "host": g["host_name"], "players": len(g["players"])}
                 for pin, g in GAMES.items() if g["state"] == "lobby"]
         mine = next((pin for pin, g in GAMES.items() if g["host"] == me and g["state"] != "end"), None)
-    return jsonify(quizzes=quizzes, live=live, hosting=mine)
+    return jsonify(quizzes=quizzes, live=live, hosting=mine, bot=core.get_setting("tg_username") or "")
 
 
 @bp.get("/api/kahoot/<int:qid>")
@@ -574,19 +574,22 @@ def _kh_find(raw) -> tuple:
     return None, None
 
 
-def find_game(raw) -> tuple:
-    with _kh_lock:
-        pin, g = _kh_find(raw)
-        return (pin, g) if g is not None and g["state"] != "end" else (None, None)
-
-
 def live_games() -> list:
     """Telegram bot uchun: tugamagan jonli viktorinalar."""
     with _kh_lock:
         _kh_cleanup()
         games = sorted(((p, g) for p, g in GAMES.items() if g["state"] != "end"), key=lambda x: -x[1]["touched"])
-        return [{"pin": p, "code": g.get("code", ""), "title": g["title"], "players": len(g["players"]), "state": g["state"]}
-                for p, g in games]
+        return [{"pin": p, "title": g["title"], "players": len(g["players"]), "state": g["state"]} for p, g in games]
+
+
+def code_for_pin(pin: str):
+    """Telegram bot: ustoz ko'rsatgan PIN → kirish kodi (harflar). Topilmasa None."""
+    with _kh_lock:
+        g = GAMES.get(str(pin).strip())
+        if g is None or g["state"] == "end":
+            return None
+        g["touched"] = time.time()
+        return {"code": g.get("code", ""), "title": g["title"], "state": g["state"], "players": len(g["players"])}
 
 
 def _kh_cleanup() -> None:
@@ -620,10 +623,11 @@ def api_kh_host(qid: int):
     db.execute("UPDATE kh_quiz SET plays = plays + 1 WHERE id = ?", (qid,))
     db.commit()
     if _staff(user) and (request.get_json(silent=True) or {}).get("announce"):
-        classroom.notify_all_users(f"🎯 Jonli viktorina «{r['title']}» boshlanyapti! PIN: {pin} (kod: {code})", f"/panel#kahoot/play/{pin}")
+        classroom.notify_all_users(f"🎯 Jonli viktorina «{r['title']}» boshlanyapti! PIN: {pin} — uni Telegram botga yuboring "
+                                   f"(/viktorinapin {pin}), bot kirish kodini beradi", "/panel#kahoot")
         import tg_bot
-        tg_bot.quiz_started(r["title"], code)
-    return jsonify(pin=pin, code=code)
+        tg_bot.quiz_started(r["title"], pin)
+    return jsonify(pin=pin)
 
 
 def _kh_tick(g) -> None:
@@ -666,9 +670,14 @@ def api_kh_join():
     with _kh_lock:
         pin, g = _kh_find((request.get_json(silent=True) or {}).get("pin"))
         if g is None or g["state"] == "end":
-            return _err("Bunday PIN yoki kod topilmadi yoki o'yin tugagan", 404)
+            return _err("Bunday kod topilmadi yoki viktorina tugagan", 404)
         if g["host"] == me:
             return jsonify(pin=pin, host=True)
+        by_pin = re.fullmatch(r"\d{6}", str((request.get_json(silent=True) or {}).get("pin") or "").strip())
+        if by_pin and me not in g["players"]:
+            bot = core.get_setting("tg_username")
+            return _err(f"Bu — PIN. Uni Telegram botga yuboring{f' (@{bot})' if bot else ''}: /viktorinapin {pin} — "
+                        "bot sizga kirish kodini (harflar) beradi, o'shani shu yerga yozing.", 403)
         if me not in g["players"]:
             if len(g["players"]) >= 200:
                 return _err("O'yin to'lgan")
@@ -688,8 +697,8 @@ def api_kh_state(pin: str):
         _kh_tick(g)
         host = g["host"] == me
         if not host and me not in g["players"]:
-            return _err("Avval PIN bilan kiring", 403)
-        out = {"pin": pin, "code": g.get("code", ""), "title": g["title"], "state": g["state"], "i": g["i"], "total": len(g["qs"]), "host": host,
+            return _err("Avval kirish kodi bilan kiring (PIN'ni Telegram botga yuborsangiz, kod beradi)", 403)
+        out = {"pin": pin, "title": g["title"], "state": g["state"], "i": g["i"], "total": len(g["qs"]), "host": host,
                "players": len(g["players"]), "host_name": g["host_name"]}
         if g["state"] in ("q", "reveal"):
             q = g["qs"][g["i"]]
