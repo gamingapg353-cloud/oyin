@@ -415,7 +415,7 @@
     let d;
     let rooms;
     try { [d, rooms] = await Promise.all([api('/api/mini/top'), api('/api/mini/rooms')]); } catch (err) { fail(err); return; }
-    const tiles = h('div.mg-tiles', GAMES.map(([k, e, t, s]) => h('a.mg-tile', { href: `#mini/${k}` }, h('span.mg-tile__e', e), h('b', t), h('small', s),
+    const tiles = h('div.mg-tiles', GAMES.map(([k, e, t, s]) => h('a.mg-tile', { href: `#mini/${k}` }, h('span.mg-tile__e', k === 'chess' ? chxPieceImg('wN', 'mg-tile__img') : e), h('b', t), h('small', s),
       d.mine[k] ? h('span.sx-tag', k === 'reaction' ? `Rekordingiz: ${1000 - d.mine[k]} ms` : `Rekordingiz: ${num(d.mine[k])}`) : '')));
     const open = rooms.open.filter((r) => r.seat == null);
     const roomsBox = h('div.sx-card', h('h3', '🎮 Sizni kutayotgan o\'yinlar'),
@@ -1041,6 +1041,93 @@
   }
   function csOnlyKings(b) { return b.every((p) => !p || p[1] === 'K' || p[1] === 'N' || p[1] === 'B') && b.filter((p) => p && p[1] !== 'K').length <= 1; }
 
+  // ---------------- Shaxmat donalari: o'zimiz chizgan rasmli figuralar (SVG) ----------------
+  // Oq jamoa — kumush zirh, ko'k libos, oltin bezak, oq ot; qora jamoa — to'q zirh, qizil libos, qora ot.
+  // Ot — chavandozli to'liq ot, ruh — tosh minora (jamoa bayrog'i bilan).
+  const CHX_TEAM = {
+    w: { l: '#8db4ff', m: '#2f63e0', d: '#16348c', trim: '#f7cf4a', trimD: '#a8770a', s1: '#ffffff', s2: '#8f9cb3', t1: '#f6f3ea', t2: '#9ea4ae', h1: '#eef3ff', h2: '#8ea6d8', hair: '#f2c14e', beard: '#e5e7eb', mane: '#f7cf4a' },
+    b: { l: '#f2687c', m: '#b0142f', d: '#4a0612', trim: '#e0ac4a', trimD: '#6e4c10', s1: '#8a93a3', s2: '#1d222c', t1: '#9aa0ab', t2: '#383d48', h1: '#7a5246', h2: '#1c1214', hair: '#2e1a10', beard: '#4b2e1a', mane: '#120a0b' },
+  };
+  const CHX_PIECE_CACHE = {};
+  function chxPieceSrc(code) {
+    if (CHX_PIECE_CACHE[code]) return CHX_PIECE_CACHE[code];
+    const c = CHX_TEAM[code[0]];
+    const k = 'stroke="#1b1020" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"';
+    const defs = `<defs>
+      <linearGradient id="m" x1="0" x2="1"><stop offset="0" stop-color="${c.l}"/><stop offset=".55" stop-color="${c.m}"/><stop offset="1" stop-color="${c.d}"/></linearGradient>
+      <linearGradient id="s" x1="0" x2="1"><stop offset="0" stop-color="${c.s1}"/><stop offset="1" stop-color="${c.s2}"/></linearGradient>
+      <linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="${c.trim}"/><stop offset="1" stop-color="${c.trimD}"/></linearGradient>
+      <linearGradient id="t" x1="0" x2="1"><stop offset="0" stop-color="${c.t1}"/><stop offset="1" stop-color="${c.t2}"/></linearGradient>
+      <linearGradient id="hz" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="${c.h1}"/><stop offset="1" stop-color="${c.h2}"/></linearGradient>
+      <radialGradient id="k" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffe2c4"/><stop offset="1" stop-color="#e0a878"/></radialGradient></defs>`;
+    const base = `<ellipse cx="50" cy="93" rx="31" ry="5" fill="rgba(0,0,0,.28)"/>
+      <path d="M21 80 h58 v7 q-29 8 -58 0z" fill="url(#g)" ${k}/><ellipse cx="50" cy="80" rx="29" ry="6.5" fill="url(#m)" ${k}/>`;
+    const eyes = (y, x1 = 46, x2 = 54) => `<circle cx="${x1}" cy="${y}" r="1.4" fill="#1b1020"/><circle cx="${x2}" cy="${y}" r="1.4" fill="#1b1020"/>`;
+    const body = {
+      // Piyoda: zirhli askar — dubulg'a (patli), nayza, jamoa rangidagi qalqon
+      P: `<line x1="70" y1="82" x2="70" y2="22" stroke="#6b3f1d" stroke-width="3" stroke-linecap="round"/><path d="M70 9 l-4.5 13 h9z" fill="url(#s)" ${k}/>
+        <path d="M34 80 Q35 55 50 51 Q65 55 66 80z" fill="url(#s)" ${k}/><path d="M43 53 Q50 56 57 53 L60 80 H40z" fill="url(#m)" ${k}/>
+        <rect x="38" y="66" width="24" height="4" rx="1.5" fill="url(#g)" ${k}/><circle cx="70" cy="60" r="3.6" fill="url(#k)" ${k}/>
+        <circle cx="50" cy="42" r="9.5" fill="url(#k)" ${k}/>${eyes(44)}
+        <path d="M39 42.5 Q38 26 50 25 Q62 26 61 42.5 L57 42.5 Q57 34 50 34 Q43 34 43 42.5z" fill="url(#s)" ${k}/>
+        <rect x="48.7" y="33" width="2.6" height="9" rx="1" fill="url(#s)" ${k}/>
+        <path d="M50 25.5 Q54 13 63 15 Q57 19 53 26z" fill="url(#m)" ${k}/>
+        <path d="M26 58 Q36.5 53.5 47 58 Q47 72 36.5 80 Q26 72 26 58z" fill="url(#m)" ${k}/>
+        <path d="M30 60.5 Q36.5 58 43 60.5 Q43 70 36.5 75.5 Q30 70 30 60.5z" fill="none" stroke="url(#g)" stroke-width="1.7"/><circle cx="36.5" cy="66" r="2.6" fill="url(#g)"/>`,
+      // Ruh: tosh minora — g'ishtlar, darvoza, derazacha, jamoa bayrog'i
+      R: `<path d="M31 80 L34 41 H66 L69 80z" fill="url(#t)" ${k}/>
+        <path d="M28 43 V23 h9 v6 h8.5 v-6 h9 v6 h8.5 v-6 h9 V43z" fill="url(#t)" ${k}/>
+        <path d="M33 36 h9 M47 36 h8 M60 36 h7 M36 54 h10 M53 54 h11 M34 63 h7 M47 63 h10 M62 63 h4 M35 72 h6 M59 72 h8" stroke="rgba(0,0,0,.28)" stroke-width="1.3"/>
+        <rect x="31.5" y="43" width="37" height="5" fill="url(#m)" ${k}/>
+        <path d="M43 80 V69 Q50 60 57 69 V80z" fill="#2a1a10" ${k}/><path d="M50 63.5 V80" stroke="#5a3a20" stroke-width="1"/>
+        <path d="M47 59 V54 Q50 50.5 53 54 V59z" fill="#1b1020"/>
+        <line x1="50" y1="23" x2="50" y2="4" stroke="#3b2a1a" stroke-width="2"/><path d="M50 4 Q57 3 65 7.5 Q57 10 50 13.5z" fill="url(#m)" ${k}/>`,
+      // Ot: chavandozli ot — oyoqlari, dumi, yoli, jamoa yopinchig'i; chavandoz bayroqli nayza bilan
+      N: `<path d="M74 51 Q87 54 84 75 Q79 66 72 59z" fill="${c.mane}" ${k}/>
+        <rect x="36" y="61" width="5" height="18" rx="2" fill="url(#hz)" ${k}/><rect x="43.5" y="61" width="5" height="18" rx="2" fill="url(#hz)" ${k}/>
+        <rect x="61" y="61" width="5" height="18" rx="2" fill="url(#hz)" ${k}/><rect x="68.5" y="61" width="5" height="18" rx="2" fill="url(#hz)" ${k}/>
+        <path d="M35.5 76.5 h6 v3 h-6z M43 76.5 h6 v3 h-6z M60.5 76.5 h6 v3 h-6z M68 76.5 h6 v3 h-6z" fill="#2a1a10"/>
+        <path d="M33 59 Q31 47 42 46 H66 Q77 47 77 56 Q77 65 67 65 H42 Q34 65 33 59z" fill="url(#hz)" ${k}/>
+        <path d="M34 55 Q27 43 29 31 L40 27 Q41 40 47 48z" fill="url(#hz)" ${k}/>
+        <path d="M40 27.5 Q35 20 28 22 L16 33 Q13 37 15.5 40.5 Q19 42 24 39 L31 35 Q36 33 40 27.5z" fill="url(#hz)" ${k}/>
+        <path d="M32 22.5 L34 14 L37.5 23z" fill="url(#hz)" ${k}/>
+        <path d="M38 23.5 Q47 31 49 47 L44.5 47.5 Q43 35 36 26z" fill="${c.mane}" ${k}/>
+        <circle cx="27" cy="28" r="1.6" fill="#1b1020"/><circle cx="17.6" cy="37" r="1" fill="#1b1020"/>
+        <path d="M21 36 L30 27.5 M30 27.5 L33 33" fill="none" stroke="url(#g)" stroke-width="1.6"/>
+        <path d="M45 46 H68 V59 Q56.5 64 45 59z" fill="url(#m)" ${k}/><path d="M45 57.5 Q56.5 62.5 68 57.5" fill="none" stroke="url(#g)" stroke-width="2"/>
+        <path d="M52 49 L50 63 h5 l1.5 -13z" fill="url(#s)" ${k}/>
+        <path d="M48.5 48 Q47.5 33 56 31 Q64.5 33 63.5 48z" fill="url(#s)" ${k}/><path d="M52.5 33 H59.5 L62 48 H50z" fill="url(#m)" ${k}/>
+        <line x1="66" y1="54" x2="66" y2="9" stroke="#6b3f1d" stroke-width="2.6" stroke-linecap="round"/><path d="M66 1 l-3.5 9 h7z" fill="url(#s)" ${k}/>
+        <path d="M66 10 L78 13 L66 17z" fill="url(#m)" ${k}/>
+        <path d="M60 35 L65.5 40" stroke="url(#s)" stroke-width="4" stroke-linecap="round"/><circle cx="66" cy="40.5" r="3" fill="url(#k)" ${k}/>
+        <circle cx="56" cy="24" r="7" fill="url(#k)" ${k}/><circle cx="53.5" cy="25" r="1.1" fill="#1b1020"/>
+        <path d="M48.5 25 Q48 15 56 14 Q64 15 63.5 25 L60.5 25 Q60 20 56 20 Q52 20 51.5 25z" fill="url(#s)" ${k}/><circle cx="56" cy="13.5" r="2.2" fill="url(#g)" ${k}/>`,
+      B: `<line x1="72" y1="81" x2="72" y2="26" stroke="#7a4a22" stroke-width="3" stroke-linecap="round"/><circle cx="72" cy="22" r="5" fill="url(#g)" ${k}/>
+        <path d="M30 80 Q33 52 50 47 Q67 52 70 80z" fill="url(#m)" ${k}/><path d="M48 50 V80" stroke="url(#g)" stroke-width="3"/>
+        <circle cx="50" cy="40" r="9" fill="url(#k)" ${k}/>${eyes(39)}
+        <path d="M42 42 Q50 62 58 42 Q50 47 42 42z" fill="${c.beard}" ${k}/>
+        <path d="M36 35 Q48 -2 62 6 Q55 13 64 35z" fill="url(#m)" ${k}/><ellipse cx="50" cy="35" rx="16" ry="4" fill="${c.d}" ${k}/>
+        <path d="M52 16 l1.6 3.4 3.7.4 -2.8 2.5 .8 3.7 -3.3-1.9 -3.3 1.9 .8-3.7 -2.8-2.5 3.7-.4z" fill="url(#g)"/>`,
+      Q: `<path d="M27 80 Q31 57 42 52 H58 Q69 57 73 80z" fill="url(#m)" ${k}/><path d="M42 52 L44 43 H56 L58 52z" fill="url(#m)" ${k}/>
+        <path d="M33 70 Q50 76 67 70" fill="none" stroke="url(#g)" stroke-width="2.4"/>
+        <path d="M40.5 46 Q37 30 50 23 Q63 30 59.5 46 Q56 38 50 36 Q44 38 40.5 46z" fill="${c.hair}" ${k}/>
+        <circle cx="50" cy="35" r="8.5" fill="url(#k)" ${k}/>${eyes(35, 46.5, 53.5)}<path d="M47.5 39 Q50 40.5 52.5 39" fill="none" stroke="#a0442a" stroke-width="1.1"/>
+        <path d="M41 27 L43 15 L46.5 21 L50 12 L53.5 21 L57 15 L59 27z" fill="url(#g)" ${k}/><circle cx="50" cy="22" r="1.8" fill="${c.m}"/>
+        <path d="M45 45 Q50 48 55 45" fill="none" stroke="url(#g)" stroke-width="1.8"/>`,
+      K: `<path d="M29 80 Q31 52 50 48 Q69 52 71 80z" fill="url(#m)" ${k}/>
+        <path d="M37 54 Q50 62 63 54 Q61 47 50 46 Q39 47 37 54z" fill="#f8fafc" ${k}/><circle cx="44" cy="53" r=".9" fill="#1b1020"/><circle cx="50" cy="56" r=".9" fill="#1b1020"/><circle cx="56" cy="53" r=".9" fill="#1b1020"/>
+        <path d="M50 58 V80" stroke="url(#g)" stroke-width="3"/>
+        <circle cx="50" cy="38" r="9" fill="url(#k)" ${k}/>${eyes(37)}
+        <path d="M41 39 Q50 58 59 39 Q50 45 41 39z" fill="${c.beard}" ${k}/>
+        <path d="M38.5 31 L39.5 17 L45 24 L50 13 L55 24 L60.5 17 L61.5 31z" fill="url(#g)" ${k}/><circle cx="50" cy="26" r="2.2" fill="${c.m}" ${k}/>
+        <path d="M50 13 V4 M45.5 7.5 H54.5" stroke="url(#g)" stroke-width="3" stroke-linecap="round"/>`,
+    }[code[1]];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${defs}${base}${body}</svg>`;
+    CHX_PIECE_CACHE[code] = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    return CHX_PIECE_CACHE[code];
+  }
+  const chxPieceImg = (code, cls = 'chx-pc-img') => h(`img.${cls}`, { src: chxPieceSrc(code), alt: code, draggable: 'false' });
+
   // =====================================================================
   //  Shaxmat markazi: Asosiy (AI / 2 kishi) · O'rganish · Onlayn · Statistika · Profil
   // =====================================================================
@@ -1053,7 +1140,7 @@
   function chxShell(root, tab, ...body) {
     const nav = h('nav.chx-nav', CHX_TABS.map(([k, e, t]) => h(`a.chx-nav__i${k === tab ? '.is-on' : ''}`, { href: k === 'home' ? '#mini/chess' : `#mini/chess/${k}` }, h('span', e), h('small', t))));
     const head = h('div.chx-head', h('a.chx-icon', { href: '#mini', title: 'Mini-o\'yinlar' }, icon('arrow-left')),
-      h('div.chx-logo', '♞'), h('div.chx-title', h('h2', 'Shaxmat'), h('small', "O'yla. Yur. Yut.")));
+      h('div.chx-logo', chxPieceImg('wN', 'chx-logo-img'), h('span.chx-logo__crown', '👑')), h('div.chx-title', h('h2', 'Shaxmat'), h('small', "O'yla. Yur. Yut.")));
     const wrap = h('div.chx', head, ...body, nav);
     root.replaceChildren(wrap);
     return { wrap, head };
@@ -1093,7 +1180,7 @@
       if (dc === 0) cell.append(h('span.chx-rank', String(8 - r)));
       if (dr === 7) cell.append(h('span.chx-file', 'abcdefgh'[c]));
       if (stars && stars.includes(i) && !collected.includes(i)) cell.append(h('span.chx-star', '⭐'));
-      if (p) cell.append(h(`span.chx-pc.chx-pc--${p[0]}${legal.some((m) => m.from === i) ? '.can' : ''}`, CS_GLYPH[p[1]]));
+      if (p) cell.append(h(`span.chx-pc.chx-pc--${p[0]}${legal.some((m) => m.from === i) ? '.can' : ''}`, chxPieceImg(p)));
       cell.addEventListener('click', () => onSq(i, tgt));
       el2.append(cell);
     }
@@ -1147,7 +1234,7 @@
           return side === mySide ? { name: me.name || 'Siz', sub: side === 'w' ? 'Oq donalar' : 'Qora donalar', ava: (me.name || 'S')[0].toUpperCase(), img: me.avatar, mine: true }
             : { name: 'Kompyuter', sub: `${rating} ELO · ${level}-daraja`, ava: '🤖' };
         }
-        return { name: side === 'w' ? 'Oq' : 'Qora', sub: side === 'w' ? 'Oq donalar' : 'Qora donalar', ava: side === 'w' ? '♔' : '♚' };
+        return { name: side === 'w' ? 'Oq' : 'Qora', sub: side === 'w' ? 'Oq donalar' : 'Qora donalar', ava: chxPieceImg(`${side}K`, 'chx-ava-img') };
       };
       [top, bot].forEach((c) => {
         const w = who(c.side);
@@ -1282,7 +1369,7 @@
       const score = (col) => taken[col].reduce((a, k) => a + VAL[k], 0);
       [top, bot].forEach((c) => {
         const diff = score(c.side) - score(opp(c.side));
-        c.caps.replaceChildren(...[...taken[c.side]].sort((a, b) => VAL[b] - VAL[a]).map((k) => h(`span.chx-cap.chx-cap--${opp(c.side)}`, CS_GLYPH[k])),
+        c.caps.replaceChildren(...[...taken[c.side]].sort((a, b) => VAL[b] - VAL[a]).map((k) => chxPieceImg(`${opp(c.side)}${k}`, 'chx-cap')),
           diff > 0 ? h('em', `+${diff}`) : '');
       });
       paintClocks();
@@ -1362,6 +1449,7 @@
       { id: 'pin', name: "Bog'lash", glyph: '♝', pos: { wK: 'g1', wB: 'f1', bK: 'e8', bN: 'c6', bP: 'a7 b7' }, goal: 'to:b5', tip: "Filni shunday qo'yingki, qora ot yura olmay qolsin (orqasida shoh turibdi)." },
     ] },
   ];
+  const CHX_GL = { '♜': 'R', '♝': 'B', '♛': 'Q', '♞': 'N', '♚': 'K', '♟': 'P' };
   const chxAllLessons = () => CHX_LESSONS.flatMap((g) => g.items);
 
   function chxLearn(root, id) {
@@ -1373,7 +1461,7 @@
     chxShell(root, 'learn',
       h('div.chx-box.chx-school', h('span.chx-badge', '⭐'), h('div.sx-grow', h('b', 'Shaxmat maktabi'), bar), h('b.chx-gold', `${got}/${total} ⭐`)),
       ...CHX_LESSONS.map((g) => h('div.chx-box', h('h3', g.group), h('small.chx-sub', g.sub),
-        h('div.chx-lessons', g.items.map((l) => h('a.chx-lesson', { href: `#mini/chess/learn/${l.id}` }, h('span.chx-lesson__ic', l.glyph),
+        h('div.chx-lessons', g.items.map((l) => h('a.chx-lesson', { href: `#mini/chess/learn/${l.id}` }, h('span.chx-lesson__ic', chxPieceImg(`w${CHX_GL[l.glyph]}`)),
           h('span', h('b', l.name), h('small.chx-lesson__st', [1, 2, 3].map((n) => h(`i${(stars[l.id] || 0) >= n ? '.on' : ''}`, '★'))))))))));
   }
 
@@ -1448,7 +1536,7 @@
     };
     chxShell(root, 'learn',
       h('div.chx-box.chx-ltop', h('a.chx-icon', { href: '#mini/chess/learn', title: 'Darslar' }, icon('arrow-left')),
-        h('div', h('b', `${L.glyph} ${L.name}`), h('p.chx-sub', L.tip))),
+        h('div', h('b.chx-ltitle', chxPieceImg(`w${CHX_GL[L.glyph]}`, 'chx-inl'), L.name), h('p.chx-sub', L.tip))),
       boardBox, h('div.chx-box', info));
     paint();
   }
@@ -1463,7 +1551,7 @@
     const colBox = h('div.chx-colors');
     const paintPick = () => {
       tcBox.replaceChildren(...d.tcs.map((k) => h(`button.chx-tc__i${k === tc ? '.is-on' : ''}`, { type: 'button', onclick: () => { tc = k; chxSave({ ...chxSet(), tc: k }); paintPick(); } }, h('b', TC[k][0]), h('small', TC[k][1]))));
-      colBox.replaceChildren(...[['w', '♔', 'Oq'], ['r', '🎲', 'Tasodifiy'], ['b', '♚', 'Qora']].map(([k, g, t]) => h(`button.chx-col${k === color ? '.is-on' : ''}`, { type: 'button', onclick: () => { color = k; paintPick(); } }, h('span', g), h('small', t))));
+      colBox.replaceChildren(...[['w', 'wK', 'Oq'], ['r', '', 'Tasodifiy'], ['b', 'bK', 'Qora']].map(([k, g, t]) => h(`button.chx-col${k === color ? '.is-on' : ''}`, { type: 'button', onclick: () => { color = k; paintPick(); } }, g ? chxPieceImg(g, 'chx-col-img') : h('span', '🎲'), h('small', t))));
     };
     paintPick();
     const who = h('select.input', h('option', { value: '' }, '🌐 Hamma uchun ochiq taklif'), d.people.map((p) => h('option', { value: p.key }, p.name)));
