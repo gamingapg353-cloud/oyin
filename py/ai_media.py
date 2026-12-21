@@ -1,6 +1,6 @@
 """AI chat uchun media: rasm chizish, ovozli xabarni matnga aylantirish (zaxira AI uchun) va javobni ovoz chiqarib o'qish.
 
-Rasm: Gemini rasm modellari → (zaxira) OpenAI gpt-image.  Ovoz chiqarib o'qish: ElevenLabs → OpenAI TTS → brauzer ovozi.
+Rasm: Gemini rasm modellari → OpenAI gpt-image → bepul Pollinations (brauzer o'zi yuklaydi).  Ovoz chiqarib o'qish: ElevenLabs → OpenAI TTS → brauzer ovozi.
 Yaratilgan fayllar data/uploads/ai_media/ da saqlanadi va faqat saytga kirganlar ko'radi.
 """
 
@@ -10,6 +10,7 @@ import json
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -100,10 +101,15 @@ def _gemini_image(prompt: str):
     raise MediaError(f"Gemini: {why or 'ishlamadi'}")
 
 
+_img_rest = {"openai": 0.0}
+
+
 def _openai_image(prompt: str):
     c = ai_backup._conf("openai")
     if not c["key"]:
         raise MediaError("ChatGPT kaliti yo'q")
+    if _img_rest["openai"] > time.time():
+        raise MediaError("ChatGPT: hisobda kredit yo'q")
     why = ""
     for model in OPENAI_IMAGE_MODELS:
         code, data = ai_backup._post(c["base"] + "/images/generations", c["key"],
@@ -118,8 +124,21 @@ def _openai_image(prompt: str):
         if code == 404:
             continue
         why = "hisobda kredit yo'q" if code == 429 or "credit" in msg.lower() or "billing" in msg.lower() else f"{code} {msg[:80]}"
+        if code in (401, 402, 429):
+            _img_rest["openai"] = time.time() + 1800  # 30 daqiqa qayta urinmaymiz
         break
     raise MediaError(f"ChatGPT: {why or 'ishlamadi'}")
+
+
+POLL_URL = "https://image.pollinations.ai/prompt/"
+POLL_SIZE = 640   # band bo'lsa xizmat 768x768 «Busy» rasmini qaytaradi — brauzer o'lchamidan tanib, qayta urinadi
+
+
+def _poll_url(prompt: str) -> str:
+    """Pollinations: bepul, kalitsiz rasm xizmati (oxirgi zaxira) manzili."""
+    seed = int(hashlib.sha256(prompt.encode()).hexdigest()[:8], 16) % 1_000_000
+    return (POLL_URL + urllib.parse.quote(prompt[:700], safe="") +
+            f"?width={POLL_SIZE}&height={POLL_SIZE}&nologo=true&safe=true&seed={seed}")
 
 
 def generate_image(prompt: str) -> str:
@@ -136,7 +155,9 @@ def generate_image(prompt: str) -> str:
             return _save(data, ext)
         except MediaError as err:
             errors.append(str(err))
-    raise MediaError("; ".join(errors))
+    # Oxirgi zaxira — bepul Pollinations. Uning limiti "har tarmoqqa 45 soniyada 1 rasm", shuning uchun rasmni
+    # server emas, o'quvchining brauzeri o'zi yuklaydi (har kimning limiti alohida). Faqat rasm tavsifi ketadi.
+    return _poll_url(safe)
 
 
 # ---------------- Ovozli xabar → matn (zaxira AI uchun; Gemini o'zi eshitadi) ----------------

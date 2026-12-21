@@ -659,14 +659,43 @@ ${a.ask || a.label}`)) return;
         (m.images || []).forEach((src) => {
           const fig = el('figure', 'ai__art');
           const im = el('img');
-          im.src = src;
           im.alt = 'AI chizgan rasm';
-          im.loading = 'lazy';
-          im.addEventListener('click', () => window.open(src, '_blank', 'noopener'));
+          im.addEventListener('click', () => window.open(im.src, '_blank', 'noopener'));
           const dl = el('a', 'btn btn--ghost btn--sm', '⬇ Yuklab olish');
           dl.href = src;
           dl.download = 'ai-rasm.png';
-          fig.append(im, dl);
+          dl.target = '_blank';
+          dl.rel = 'noopener';
+          const wait = el('div', 'ai__art-wait', '🎨 Chizilmoqda… (10–30 soniya)');
+          fig.classList.add('is-loading');
+          // Bepul xizmat band bo'lsa (har 45 soniyada 1 rasm) — o'zi kutib, qayta urinadi
+          let tries = 0;
+          const outside = /^https:/.test(src);
+          im.addEventListener('load', () => {
+            // Bepul xizmat band bo'lsa «Busy» rasmini qaytaradi (768x768) — haqiqiy rasm biz so'ragan 640x640 bo'ladi
+            const want = Number((src.match(/[?&]width=(\d+)/) || [])[1]) || 0;
+            if (outside && want && (im.naturalWidth !== want || im.naturalHeight !== want)) { im.dispatchEvent(new Event('error')); return; }
+            fig.classList.remove('is-loading');
+            wait.remove();
+          });
+          im.addEventListener('error', () => {
+            fig.classList.add('is-loading');
+            if (!wait.isConnected) fig.prepend(wait);
+            if (!outside || tries >= 5) { wait.textContent = "😕 Rasm xizmati hozir band — birozdan keyin qayta so'rang"; return; }
+            tries += 1;
+            let left = 45; // bepul limit: bir tarmoqdan 45 soniyada 1 rasm
+            wait.textContent = `⏳ Rasm xizmati band — ${left} soniyadan keyin o'zi qayta urinadi`;
+            const tick = setInterval(() => {
+              left -= 1;
+              if (!wait.isConnected) { clearInterval(tick); return; }
+              if (left > 0) { wait.textContent = `⏳ Rasm xizmati band — ${left} soniyadan keyin o'zi qayta urinadi`; return; }
+              clearInterval(tick);
+              wait.textContent = '🎨 Chizilmoqda…';
+              im.src = `${src}&try=${tries}`;
+            }, 1000);
+          });
+          im.src = src;
+          fig.append(wait, im, dl);
           body.append(fig);
         });
         if (m.actions?.length) body.append(aiActions(m.actions));

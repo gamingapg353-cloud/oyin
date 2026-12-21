@@ -19974,3 +19974,33 @@ html.is-leaving body {
     height: 18px;
   }
 }
+
+.ai__art-wait {
+  display: grid;
+  place-items: center;
+  width: 360px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: linear-gradient(110deg, var(--surface-2) 30%, color-mix(in srgb, var(--primary) 12%, var(--surface-2)) 50%, var(--surface-2) 70%);
+  background-size: 200% 100%;
+  animation: ai-shimmer 1.6s linear infinite;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  padding: 12px;
+}
+
+.ai__art.is-loading img {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+@keyframes ai-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
