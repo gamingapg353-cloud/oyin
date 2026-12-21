@@ -16,6 +16,8 @@
   <meta name="apple-mobile-web-app-title" content="O'yin">
 </head>
 <body class="page-panel">
+  <!-- Yuklanish ekrani: sahifa tayyor bo'lgach o'zi yo'qoladi (site_plus.js) -->
+  <div class="splash" id="splash" aria-hidden="true"><div class="splash__box"><span class="splash__logo">{{ icon('gamepad', 38) }}</span><strong>O'yin</strong><span class="splash__dots"><i></i><i></i><i></i></span></div></div>
   <div class="layout">
     <!-- Chap menyu -->
     <aside class="sidebar side" id="sidebar">
@@ -39,6 +41,7 @@
           <a class="nav__link side__link" href="#add-user" data-view="add-user">{{ icon('user-plus') }}<span>Odam qo'shish</span>{{ icon('crown', 14, 'lock') }}</a>
           <a class="nav__link side__link" href="#attendance" data-view="attendance">{{ icon('star') }}<span>Ball berish</span>{{ icon('crown', 14, 'lock') }}</a>
           <a class="nav__link side__link" href="#stats" data-view="stats">{{ icon('chart') }}<span>Statistika</span>{{ icon('crown', 14, 'lock') }}</a>
+          <a class="nav__link side__link" href="#boshqaruv" data-view="boshqaruv">{{ icon('crown') }}<span>Boshqaruv</span>{{ icon('crown', 14, 'lock') }}</a>
           <a class="nav__link side__link" href="#ustoz" data-view="ustoz">{{ icon('sparkles') }}<span>Ustoz yordamchisi</span>{{ icon('crown', 14, 'lock') }}</a>
           {% endif %}
           {% if is_admin and not is_owner %}
@@ -427,6 +430,7 @@
         <section class="view" data-view="calendar" data-title="Kalendar" hidden><div class="sx" id="sx-calendar"></div></section>
         <section class="view" data-view="reports" data-title="Shikoyatlar" hidden><div class="sx" id="sx-reports"></div></section>
         <section class="view" data-view="stats" data-title="Statistika" hidden><div class="sx" id="sx-stats"></div></section>
+        <section class="view" data-view="boshqaruv" data-title="Boshqaruv" hidden><div class="sx" id="sx-boshqaruv"></div></section>
         <section class="view" data-view="voice" data-title="Ovozli xonalar" hidden><div class="sx" id="sx-voice"></div></section>
         <section class="view" data-view="apage" data-title="Bo'lim" hidden><div class="sx" id="sx-apage"></div></section>
         <section class="view" data-view="ustoz" data-title="Ustoz yordamchisi" hidden><div class="sx" id="sx-ustoz"></div></section>
@@ -545,6 +549,7 @@
 
   <script>window.APP = {{ {"role": user.role, "admin": is_admin, "id": user.get('id'), "name": user.name, "avatar": user.avatar, "deco": deco, "tts": tts_on, "aiEnabled": ai_enabled, "maxScore": max_score, "minScore": min_score, "accept": accept}|tojson }};</script>
   <script src="{{ asset('js/common.js') }}"></script>
+  <script src="{{ asset('js/site_plus.js') }}"></script>
   <script src="{{ asset('js/codehelp.js') }}"></script>
   <script src="{{ asset('js/homework.js') }}"></script>
   <script src="{{ asset('js/profile.js') }}"></script>

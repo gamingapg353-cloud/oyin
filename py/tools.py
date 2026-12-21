@@ -514,7 +514,8 @@ def api_backup(kind: str):
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(db_file, "data/oyin.db")
         for p in core.DATA_DIR.rglob("*"):
-            if p.is_file() and p.resolve() != core.DB_PATH.resolve() and not p.name.startswith("oyin.db"):
+            if (p.is_file() and p.resolve() != core.DB_PATH.resolve() and not p.name.startswith("oyin.db")
+                    and "backups" not in p.relative_to(core.DATA_DIR).parts):  # kunlik avtomatik nusxalar zipga kirmaydi
                 z.write(p, f"data/{p.relative_to(core.DATA_DIR).as_posix()}")
     db_file.unlink(missing_ok=True)
     return send_file(zpath, mimetype="application/zip", as_attachment=True, download_name=f"oyin_hammasi_{stamp}.zip")

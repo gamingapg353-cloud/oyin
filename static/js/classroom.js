@@ -726,7 +726,8 @@
   }
 
   // ---------------- Test (o'quvchi — Ball berishdan yuborilgan test) ----------------
-  const lesson = { quiz: null, last: null, busy: false };
+  const lesson = { quiz: null, last: null, busy: false, timer: null };
+  const stopQuizTimer = () => { if (lesson.timer) { clearInterval(lesson.timer); lesson.timer = null; } };
   async function loadLesson() {
     try {
       lesson.quiz = (await api('/api/lesson-quiz')).quiz;
@@ -756,7 +757,7 @@
         const li = el('li', ok ? 'is-right' : 'is-wrong');
         li.append(
           el('strong', '', r.question),
-          el('span', '', ok ? `✓ ${r.options[r.correct]}` : `✗ Siz: ${r.chosen === null ? '—' : r.options[r.chosen]} · To'g'ri: ${r.options[r.correct]}`),
+          el('span', '', ok ? `✓ ${r.options[r.correct]}` : `✗ Siz: ${r.chosen == null ? '—' : r.chosen < 0 ? '⏰ vaqt tugadi' : r.options[r.chosen]} · To'g'ri: ${r.options[r.correct]}`),
         );
         if (r.explain) li.append(el('small', '', r.explain));
         list.append(li);
@@ -769,6 +770,7 @@
   function renderLesson() {
     const root = $('lesson-root');
     if (!root) return;
+    stopQuizTimer();
     root.replaceChildren();
     const q = lesson.quiz;
     if (!q) {
@@ -792,6 +794,7 @@
         "Har bir to'g'ri javob — 1 ball",
         "Har to'g'ri javob darhol +1 ball beradi (ko'k), xato — 0 ball (qizil)",
         "Javobni tanlagach o'zgartirib bo'lmaydi",
+        `Har savolga ${q.seconds || 30} soniya ⏰ — vaqt tugasa, javob 0 ball bo'ladi`,
       ].forEach((t) => {
         const li = el('li');
         li.append(icon('check'), el('span', '', t));
@@ -830,43 +833,73 @@
       topicBadge(cur.topic),
       el('p', 'exam-q', cur.question),
     );
+    // Taymer: har savolga vaqt (server ham tekshiradi)
+    const total = q.seconds || 30;
+    const timeBox = el('div', 'quiz-timer');
+    const timeFill = el('i', 'quiz-timer__fill');
+    const timeNum = el('b', 'quiz-timer__num');
+    timeBox.append(el('span', 'quiz-timer__icon', '⏰'), el('span', 'quiz-timer__bar'), timeNum);
+    timeBox.children[1].append(timeFill);
+    card.append(timeBox);
     const opts = el('div', 'quiz__options');
     const buttons = [];
+    async function answer(i, b) {
+      if (lesson.busy) return;
+      lesson.busy = true;
+      stopQuizTimer();
+      buttons.forEach((x) => { x.disabled = true; });
+      b?.classList.add('is-chosen');
+      try {
+        const r = await api(`/api/lesson-quiz/${q.id}/answer`, { method: 'POST', body: i < 0 ? { timeout: true } : { choice: i } });
+        if (r.timeout) {
+          b?.classList.remove('is-chosen');
+          timeBox.classList.add('is-over');
+          timeNum.textContent = '0';
+          card.append(el('p', 'quiz-timer__over', "⏰ Vaqt tugadi — 0 ball"));
+        } else {
+          b.classList.remove('is-chosen');
+          b.classList.add(r.correct ? 'is-right' : 'is-wrong');
+          b.append(el('span', `quiz__gain ${r.correct ? 'is-plus' : 'is-zero'}`, r.correct ? '+1 ball' : '0 ball'));
+        }
+        if (!r.correct && buttons[r.right]) buttons[r.right].classList.add('is-right');
+        if (progress.children[q.index]) progress.children[q.index].className = r.correct ? 'is-right' : 'is-wrong';
+        Oyin.sfx?.(r.correct ? 'ok' : 'bad');
+        await new Promise((res) => setTimeout(res, r.correct ? 650 : 1200));
+        lesson.last = r;
+        lesson.quiz = r.quiz;
+        lesson.busy = false;
+        renderLesson();
+      } catch (err) {
+        lesson.busy = false;
+        buttons.forEach((x) => { x.disabled = false; });
+        b?.classList.remove('is-chosen');
+        if (!handleAuthError(err)) window.alert(err.message);
+      }
+    }
     cur.options.forEach((o, i) => {
       const b = el('button', 'quiz__opt');
       b.type = 'button';
       b.append(el('span', 'quiz__letter', 'ABCD'[i]), el('code', '', o));
-      b.addEventListener('click', async () => {
-        if (lesson.busy) return;
-        lesson.busy = true;
-        buttons.forEach((x) => { x.disabled = true; });
-        b.classList.add('is-chosen');
-        try {
-          const r = await api(`/api/lesson-quiz/${q.id}/answer`, { method: 'POST', body: { choice: i } });
-          b.classList.remove('is-chosen');
-          b.classList.add(r.correct ? 'is-right' : 'is-wrong');
-          b.append(el('span', `quiz__gain ${r.correct ? 'is-plus' : 'is-zero'}`, r.correct ? '+1 ball' : '0 ball'));
-          if (!r.correct && buttons[r.right]) buttons[r.right].classList.add('is-right');
-          if (progress.children[q.index]) progress.children[q.index].className = r.correct ? 'is-right' : 'is-wrong';
-          await new Promise((res) => setTimeout(res, r.correct ? 650 : 1200));
-          lesson.last = r;
-          lesson.quiz = r.quiz;
-          lesson.busy = false;
-          renderLesson();
-        } catch (err) {
-          lesson.busy = false;
-          buttons.forEach((x) => { x.disabled = false; });
-          b.classList.remove('is-chosen');
-          if (!handleAuthError(err)) window.alert(err.message);
-        }
-      });
+      b.addEventListener('click', () => answer(i, b));
       buttons.push(b);
       opts.append(b);
     });
+    const ends = Date.now() + (q.left ?? total) * 1000;
+    const tick = () => {
+      const left = Math.max(0, (ends - Date.now()) / 1000);
+      timeNum.textContent = String(Math.ceil(left));
+      timeFill.style.width = `${(left / total) * 100}%`;
+      timeBox.classList.toggle('is-low', left <= 10);
+      if (left <= 0 && !lesson.busy) answer(-1, null);
+    };
+    tick();
+    lesson.timer = setInterval(tick, 250);
     card.append(opts, el('p', 'exam-muted', q.index === q.count - 1
       ? 'Oxirgi savol — javob bersangiz test topshiriladi.'
       : "Javobni bosing — keyingi savolga o'tasiz."));
     root.append(card);
   }
   if (!isOwner) viewLoaders.lesson = () => { lesson.last = null; lesson.busy = false; loadLesson(); };
+  // Boshqa bo'limga o'tsa — taymer to'xtaydi (server vaqtni baribir hisoblaydi)
+  window.addEventListener('hashchange', () => { if (!window.location.hash.startsWith('#lesson')) stopQuizTimer(); });
 })();

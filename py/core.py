@@ -465,6 +465,10 @@ def init_db() -> None:
         game_uy.upgrade(db)
         import game_hodisa  # tasodifiy hodisalar, zombilar, yarmarka
         game_hodisa.upgrade(db)
+        import game_yol  # shikast, parkovka, 20 ta sandiq
+        game_yol.upgrade(db)
+        import site_plus  # e'lon banneri, promo-kod, avtomatik zaxira
+        site_plus.upgrade(db)
         # Eski bazada yangi ustunlar bo'lmasa — qo'shamiz
         columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
         if "score" not in columns:

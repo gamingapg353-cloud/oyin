@@ -49,6 +49,8 @@ def _ensure_schema(db) -> None:
     cols_lq = {r[1] for r in db.execute("PRAGMA table_info(lesson_quiz)").fetchall()}
     if "title" not in cols_lq:
         db.execute("ALTER TABLE lesson_quiz ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+    if "q_at" not in cols_lq:  # joriy savol ko'rsatilgan vaqt (taymer uchun)
+        db.execute("ALTER TABLE lesson_quiz ADD COLUMN q_at REAL NOT NULL DEFAULT 0")
     cols_ls = {r[1] for r in db.execute("PRAGMA table_info(lesson_session)").fetchall()}
     if "group_id" not in cols_ls:
         db.execute("ALTER TABLE lesson_session ADD COLUMN group_id INTEGER")
@@ -898,6 +900,20 @@ def _my_quiz(db, user_id: int):
     ).fetchone()
 
 
+QUIZ_SECONDS = 30   # har savolga vaqt
+QUIZ_GRACE = 4      # internet sekin bo'lsa — qo'shimcha soniyalar
+
+
+def _quiz_left(q) -> int:
+    try:
+        at = q["q_at"]
+    except (IndexError, KeyError):
+        at = 0
+    if not at:
+        return QUIZ_SECONDS
+    return max(0, round(QUIZ_SECONDS - (time.time() - at)))
+
+
 def _quiz_review(questions: list, answers: list) -> list:
     return [
         {"topic": q["topic"], "question": q["question"], "options": q["options"],
@@ -924,6 +940,8 @@ def _quiz_public(db, q) -> dict:
         "marks": marks,
         "score": correct,
         "saved": saved,
+        "seconds": QUIZ_SECONDS,
+        "left": _quiz_left(q),
         "question": (
             {"topic": questions[len(answers)]["topic"], "question": questions[len(answers)]["question"],
              "options": questions[len(answers)]["options"]}
@@ -957,7 +975,8 @@ def api_lesson_quiz_begin(qid: int):
     q = db.execute("SELECT * FROM lesson_quiz WHERE id = ? AND user_id = ?", (qid, user.get("id"))).fetchone()
     if q is None or q["status"] == "done":
         return jsonify(error="Savollar topilmadi"), 404
-    db.execute("UPDATE lesson_quiz SET status = 'running' WHERE id = ?", (qid,))
+    if q["status"] != "running":
+        db.execute("UPDATE lesson_quiz SET status = 'running', q_at = ? WHERE id = ?", (time.time(), qid))
     db.commit()
     return jsonify(quiz=_quiz_public(db, db.execute("SELECT * FROM lesson_quiz WHERE id = ?", (qid,)).fetchone()))
 
@@ -966,13 +985,17 @@ def api_lesson_quiz_begin(qid: int):
 @login_required
 def api_lesson_quiz_answer(qid: int):
     user = current_user()
-    choice = (request.get_json(silent=True) or {}).get("choice")
+    body = request.get_json(silent=True) or {}
+    choice = body.get("choice")
     db = get_db()
     _ensure_schema(db)
     q = db.execute("SELECT * FROM lesson_quiz WHERE id = ? AND user_id = ?", (qid, user.get("id"))).fetchone()
     if q is None or q["status"] != "running":
         return jsonify(error="Avval «Boshlash» ni bosing"), 400
-    if isinstance(choice, bool) or not isinstance(choice, int) or not 0 <= choice < 4:
+    late = bool(q["q_at"]) and time.time() - q["q_at"] > QUIZ_SECONDS + QUIZ_GRACE
+    if body.get("timeout") is True or late:
+        choice = -1  # vaqt tugadi — javob berilmagan (0 ball)
+    elif isinstance(choice, bool) or not isinstance(choice, int) or not 0 <= choice < 4:
         return jsonify(error="Javobni tanlang"), 400
     questions = json.loads(q["questions"])
     answers = json.loads(q["answers"])
@@ -986,8 +1009,8 @@ def api_lesson_quiz_answer(qid: int):
     done = len(answers) >= len(questions)
     correct_count = sum(1 for k, a in enumerate(answers) if a == questions[k]["correct"])
     # Ball darhol beriladi: har to'g'ri javob = +1 ball (xato — ball yo'q)
-    db.execute("UPDATE lesson_quiz SET answers = ?, status = ? WHERE id = ?",
-               (json.dumps(answers), "done" if done else "running", qid))
+    db.execute("UPDATE lesson_quiz SET answers = ?, status = ?, q_at = ? WHERE id = ?",
+               (json.dumps(answers), "done" if done else "running", time.time(), qid))
     db.execute("UPDATE attendance SET points = ?, updated_at = ? WHERE day = ? AND user_id = ? AND status != 'kelmadi'",
                (correct_count, time.time(), q["day"], user["id"]))
     db.commit()
@@ -997,6 +1020,7 @@ def api_lesson_quiz_answer(qid: int):
     fresh = db.execute("SELECT * FROM lesson_quiz WHERE id = ?", (qid,)).fetchone()
     return jsonify(
         correct=choice == cur["correct"],
+        timeout=choice == -1,
         right=cur["correct"],
         explain=cur["explain"],
         done=done,

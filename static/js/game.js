@@ -8,6 +8,7 @@ import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zind
 import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
 import { initTransport } from 'game_transport';
 import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from 'game-uy'; // uy, hovli, ijara, kod maktabi
+import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK } from 'game-yol'; // radio, shikast, parkovka, sandiqlar, piyodalar
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -3119,7 +3120,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
       dx /= len;
       dz /= len;
       const speed = walkSpeed * (car ? car.speed * tuneSpeed(me.car) : 1) * (car && drifting() ? 1.08 : 1)
-        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1) * tr.speedK(car) * gearK();
+        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1) * tr.speedK(car) * gearK() * yolSpeedK();
       if (car && gearOn() && !gearbox.n && performance.now() - gearbox.hintAt > 4000) {
         gearbox.hintAt = performance.now();
         toast("⚙️ Mashina neytralda — 1-uzatmani yoqing (1 tugmasi), keyin 2, 3 ... 6");
@@ -3149,10 +3150,12 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
       const nx = me.x + me.vx * dt;
       const ny = me.y + me.vz * dt;
       // Binoga tiqilib qolgan bo'lsa — chiqib ketishiga ruxsat (lekin xarita chegarasidan emas)
+      let hitKmh = 0; // devorga tik urilish tezligi (yonidan sirg'anish hisoblanmaydi)
       if ((stuck && inAreas(nx, me.y, r)) || !blocked(nx, me.y, r, me.h)) me.x = nx;
-      else me.vx *= -0.2;
+      else { hitKmh = Math.abs(me.vx) * 0.15; me.vx *= -0.2; }
       if ((stuck && inAreas(me.x, ny, r)) || !blocked(me.x, ny, r, me.h)) me.y = ny;
-      else me.vz *= -0.2;
+      else { hitKmh = Math.max(hitKmh, Math.abs(me.vz) * 0.15); me.vz *= -0.2; }
+      if (hitKmh && car && !stuck) yolHit(hitKmh); // game_yol.js: urilsa — shikast
       me.moving = true;
     }
     driftFx(dt, car);
@@ -4663,6 +4666,8 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
       openNearPlot();
     } else if (e.code === 'KeyH' || ch === 'h' || ch === 'р') {
       honk();
+    } else if (e.code === 'KeyB' || ch === 'b' || ch === 'и') {
+      yolKey('KeyB'); // radio kanali
     } else if (e.code === 'KeyM' || ch === 'm' || ch === 'ь') {
       toggleMap();
     } else if (e.code === 'KeyG' || ch === 'g' || ch === 'п') {
@@ -5307,6 +5312,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     if (guide) mark(guide.x, guide.y, '#2563eb');
     if (ride) mark(ride.tx, ride.ty, '#16a34a');
     uyMap(mark, mctx, u); // game_hodisa.js: hodisa, yarmarka, zombilar
+    yolMap(mark); // parkovka joyi
     mctx.fillStyle = '#f472b6';
     others.forEach((p, key) => {
       if (mgHiddenKey(key)) return; // yashirinmachoqda qidiruvchi xaritada ko'rmaydi
@@ -7459,6 +7465,8 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     if (townF) return townF;
     const uyF = uySpot(car);
     if (uyF) return uyF;
+    const yolF = yolSpot(car); // yashirin sandiqlar
+    if (yolF) return yolF;
     const cityF = citySpot(car);
     if (cityF) return cityF;
     if (!car && nearRocket()) return { kind: 'fun', d: 1, text: `Oyga uchish 🚀 — ${formatNumber(world.rocket.price)} so'm`, act: flyToMoon };
@@ -13242,6 +13250,11 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     THREE, scene, api, el, icon, toast, said, sound, formatNumber, box, cyl, mesh, mat, placeSign, disposeTree, money, setEconomy, openTw, twRe, row2, sm, actionBtn, priceButton, setHead, closeSheet, setGuide, enterRoom, buildSolids, TW_VIEWS, TW_LOAD,
     get world() { return world; }, get me() { return me; }, sheetState: () => sheetState, flat, glow, setCar, bump: () => { localVersion += 1; },
   });
+  yolInit({ // game_yol.js: radio, shikast va ta'mir, parkovka, 20 ta sandiq, piyodalar
+    THREE, scene, api, el, toast, sound, formatNumber, box, cyl, mesh, mat, glow, placeSign, makeHuman, carInfo,
+    setEconomy: (e) => { localVersion += 1; setEconomy(e); }, setGuide, closeSheet, openTw, twRe, row2, sm, setHead, priceButton, TW_VIEWS,
+    get world() { return world; }, get me() { return me; },
+  });
 
   function finishArcade(st, score) {
     if (sheetState !== st) return;
@@ -14158,6 +14171,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     tile('rotate', "Omad g'ildiragi", 'Kuniga 1 marta bepul', openSpin);
     tile('hammer', 'Garaj', "Bo'yash, tezlik, neon", openGarage);
     tr.tiles(tile);
+    yolTiles(tile);
     tile('users', 'Avtobus ishi', "Bekatlarda yo'lovchi tashish", () => {
       if (carInfo() && carInfo().style === 'bus') {
         closeSheet();
@@ -15317,6 +15331,7 @@ import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from
     stepDrone(dt);
     tr.frame(dt, now);
     uyFrame(dt); // game_uy.js / game_olam.js: yangi olamlar
+    yolFrame(dt); // game_yol.js: radio, parkovka, sandiqlar, piyodalar
     stepCity(performance.now());
     stepTown(dt);
     updateStageUi();

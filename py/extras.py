@@ -133,7 +133,46 @@ BADGES = [
     ("ontime", "⏰", "Vaqtida", "5 ta vazifani muddatidan oldin topshirdi"),
     ("active", "💻", "Faol", "Saytda 10 soatdan ko'p vaqt o'tkazdi"),
     ("portfolio", "🖼️", "Ijodkor", "Portfoliosida 3 ta ish bor"),
+    ("tests10", "📝", "Testchi", "10 ta testni oxirigacha yechdi"),
+    ("smart50", "💡", "Bilimdon", "Testlarda 50 ta to'g'ri javob berdi"),
+    ("chess5", "♟️", "Shaxmatchi", "Shaxmatda 5 marta yutdi"),
+    ("rich", "💰", "Boy", "O'yinda 1 000 000 so'm yig'di"),
+    ("cars5", "🚗", "Mashinasevar", "O'yinda 5 ta mashina oldi"),
+    ("parker", "🅿️", "Usta haydovchi", "Parkovka chellenjini 10 marta bajardi"),
+    ("treasure", "🗝️", "Xazina ovchisi", "Shahardagi 20 ta yashirin sandiqni topdi"),
 ]
+
+
+def _more_badges(db, user_id: int) -> set:
+    """Test, shaxmat va o'yin yutuqlari (jadval bo'lmasa — o'tkazib yuboriladi)."""
+    import game
+    import game_social as gs
+    import game_yol
+    import site_plus
+    got = set()
+    key = f"u{user_id}"
+    done, correct, _ = site_plus.quiz_totals(db, user_id)
+    if done >= 10:
+        got.add("tests10")
+    if correct >= 50:
+        got.add("smart50")
+    if (site_plus._one(db, "SELECT wins FROM chess_rating WHERE player_key = ?", (key,))
+            + site_plus._one(db, "SELECT wins FROM mg_ai WHERE game = 'chess' AND player_key = ?", (key,))) >= 5:
+        got.add("chess5")
+    try:
+        row = gs._row(db, key)
+        if row is not None:
+            if game.money_now(row, game.player_rate(db, row), time.time()) >= 1_000_000:
+                got.add("rich")
+            if len(json.loads(row["cars"] or "[]")) >= 5:
+                got.add("cars5")
+    except Exception:  # noqa: BLE001  (o'yin jadvali hali yo'q)
+        pass
+    if game_yol.park_total(db, key) >= 10:
+        got.add("parker")
+    if game_yol.chest_count(db, key) >= game_yol.CHEST_N:
+        got.add("treasure")
+    return got
 
 
 def badges_of(db, user_id: int) -> list:
@@ -159,6 +198,7 @@ def badges_of(db, user_id: int) -> list:
         got.add("active")
     if db.execute("SELECT COUNT(*) FROM portfolio WHERE user_id = ?", (user_id,)).fetchone()[0] >= 3:
         got.add("portfolio")
+    got |= _more_badges(db, user_id)
     return [{"id": b, "icon": i, "name": n, "about": a, "got": b in got} for b, i, n, a in BADGES]
 
 

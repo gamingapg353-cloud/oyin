@@ -60,6 +60,8 @@ import game_birga
 import game_uy
 import game_olam
 import game_hodisa
+import game_yol
+import site_plus
 import learn
 import portal
 import tts
@@ -134,6 +136,9 @@ app.register_blueprint(game_birga.bp)
 app.register_blueprint(game_uy.bp)
 app.register_blueprint(game_olam.bp)
 app.register_blueprint(game_hodisa.bp)
+app.register_blueprint(game_yol.bp)
+app.register_blueprint(site_plus.bp)
+app.before_request(site_plus.before_request)
 app.register_blueprint(game_social.bp)
 app.register_blueprint(game_fun.bp)
 app.register_blueprint(classroom.bp)
