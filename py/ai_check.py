@@ -103,8 +103,17 @@ def api_key() -> str:
             or os.environ.get("GOOGLE_API_KEY", "")).strip()
 
 
+def _backup_ready() -> bool:
+    try:
+        import ai_backup
+        return ai_backup.available()
+    except Exception:
+        return False
+
+
 def ai_enabled() -> bool:
-    return genai is not None and bool(api_key())
+    """AI bormi: Gemini kaliti yoki zaxira AI (ChatGPT/Qwen) kaliti qo'yilgan."""
+    return genai is not None and (bool(api_key()) or _backup_ready())
 
 
 def _mb(n: int) -> str:
@@ -399,7 +408,7 @@ def check(title: str, description: str, files: list[tuple[str, bytes]],
     if genai is None:
         raise AICheckError("google-genai kutubxonasi o'rnatilmagan (pip install google-genai)")
     key = api_key()
-    if not key:
+    if not key and not _backup_ready():
         raise AICheckError("AI kaliti qo'yilmagan (.env faylida GEMINI_API_KEY=...)")
 
     max_score = config.HOMEWORK_MAX_SCORE
@@ -464,6 +473,35 @@ def _model_order(models: list[str], max_models: int) -> list[str]:
 
 def _generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, attempts: int = 2,
               max_models: int = 99, models: list | None = None):
+    """AI so'rovi: avval Gemini (bir necha model), u band/limiti tugagan bo'lsa — zaxira AI (ChatGPT, keyin Qwen)."""
+    try:
+        import ai_backup
+        backup = ai_backup.available()
+    except Exception:  # Flask konteksti yo'q va h.k. — faqat Gemini
+        ai_backup, backup = None, False
+    every = list(models or []) + [config.AI_MODEL] + list(getattr(config, "AI_FALLBACK_MODELS", []))
+    gemini_resting = all(_model_rest_until.get(m, 0) > time.time() for m in every)
+    if backup and (not key or genai is None or gemini_resting):
+        # Gemini hozir ishlamayotgani aniq (hamma modeli yaqinda band/limit) — kutib o'tirmay zaxiraga
+        return _backup_generate(ai_backup, parts, options, timeout_ms, None)
+    try:
+        return _gemini_generate(key, parts, options, timeout_ms, attempts, max_models, models)
+    except AICheckError as err:
+        if not backup or not (err.transient or getattr(err, "key_error", False)):
+            raise
+        return _backup_generate(ai_backup, parts, options, timeout_ms, err)
+
+
+def _backup_generate(ai_backup, parts, options, timeout_ms, gemini_err):
+    try:
+        return ai_backup.generate(parts, options, timeout_s=max(30, min(90, timeout_ms / 1000)))
+    except AICheckError as err:
+        head = str(gemini_err) if gemini_err else "Gemini hozir band."
+        raise AICheckError(f"{head} Zaxira AI ham javob bermadi: {err}", transient=True) from None
+
+
+def _gemini_generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, attempts: int = 2,
+                     max_models: int = 99, models: list | None = None):
     """Gemini'ga so'rov: asosiy model band bo'lsa — zaxira modellarga o'tadi."""
     # Server band bo'lsa (429/500/503/504) har model 2 marta urinadi; baribir band bo'lsa — zaxira modelga o'tamiz
     client = genai.Client(api_key=key, http_options=types.HttpOptions(
@@ -505,7 +543,9 @@ def _generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, a
         except genai_errors.ClientError as err:
             message = (err.message or "").lower()
             if err.code in (401, 403) or "api key" in message or "api_key" in message:
-                raise AICheckError("API kalit noto'g'ri. .env faylidagi GEMINI_API_KEY ni tekshiring.") from None
+                bad = AICheckError("API kalit noto'g'ri. .env faylidagi GEMINI_API_KEY ni tekshiring.")
+                bad.key_error = True  # zaxira AI bo'lsa — o'shanga o'tamiz
+                raise bad from None
             if err.code in (404, 429):
                 last_busy = err  # model yo'q yoki limiti tugagan — keyingisini sinaymiz
                 _rest_model(model, err.code)
@@ -574,7 +614,7 @@ def hint(code: str, question: str) -> str:
     if genai is None:
         raise AICheckError("AI ulanmagan (google-genai kutubxonasi yo'q)")
     key = api_key()
-    if not key:
+    if not key and not _backup_ready():
         raise AICheckError("AI ulanmagan — owner .env fayliga GEMINI_API_KEY qo'yishi kerak")
     options = {"system_instruction": HINT_PROMPT}
     if config.AI_THINKING:
@@ -594,7 +634,7 @@ def check_code(task: str, code: str) -> CodeResult:
     if genai is None:
         raise AICheckError("AI ulanmagan (google-genai kutubxonasi yo'q)")
     key = api_key()
-    if not key:
+    if not key and not _backup_ready():
         raise AICheckError("AI ulanmagan — owner .env fayliga GEMINI_API_KEY qo'yishi kerak")
     options = {
         "system_instruction": CODE_PROMPT,

@@ -482,6 +482,54 @@
     };
     root.append(v);
     api('/api/tts').then(drawV).catch(handleAuthError);
+    // Zaxira AI: Gemini band bo'lsa yoki limiti tugasa — ChatGPT, u ham bo'lmasa — Qwen
+    const zx = card("Zaxira AI: Gemini ishlamasa — ChatGPT, keyin Qwen", 'sparkles');
+    zx.classList.add('ai-backup');
+    const drawZ = (d) => {
+      [...zx.children].slice(1).forEach((x) => x.remove());
+      zx.append(el('p', 'muted', "Navbat: 1) Gemini → 2) ChatGPT → 3) Qwen. Oldingisi band bo'lsa yoki limiti tugasa, keyingisi o'zi javob beradi. Kalitlar faqat serverda saqlanadi — bu yerda faqat oxirgi 4 belgisi ko'rinadi."));
+      zx.append(el('p', '', d.gemini ? '1) Gemini — ✅ ulangan' : "1) Gemini — ❌ kalit yo'q (.env faylida GEMINI_API_KEY)"));
+      if (d.last) zx.append(el('p', 'muted', `Oxirgi marta zaxiradan javob berdi: ${d.last.provider} (${d.last.model}), ${d.last.ago < 60 ? `${d.last.ago} s` : `${Math.round(d.last.ago / 60)} daq`} oldin`));
+      d.providers.forEach((p, i) => {
+        const box = el('div', 'ai-backup__row');
+        box.append(el('h3', 'deco-h', `${i + 2}) ${p.title} — ${p.connected ? `✅ ulangan (…${p.tail})${p.env ? ' · .env' : ''}${p.resting ? ' · ⏳ limit, 2 daqiqa dam' : ''}` : "kalit yo'q"}`));
+        const key = el('input', 'input-plain');
+        key.type = 'password';
+        key.autocomplete = 'off';
+        key.placeholder = p.connected ? 'Yangi kalit (almashtirish uchun)' : `${p.title} API kaliti`;
+        const model = el('input', 'input-plain');
+        model.value = p.model;
+        model.placeholder = `Model (odatda ${p.default_model})`;
+        const base = el('input', 'input-plain');
+        base.value = p.base;
+        base.placeholder = p.default_base;
+        const link = el('a', 'muted', 'Kalitni shu yerdan olasiz ↗');
+        link.href = p.keys_url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        if (!p.env) box.append(key);
+        box.append(el('small', 'muted', 'Model'), model);
+        if (p.id === 'qwen') box.append(el('small', 'muted', "Manzil (Xitoy hisobi: https://dashscope.aliyuncs.com/compatible-mode/v1)"), base);
+        const line = el('div', 'btn-line');
+        line.append(btn('Saqlash va sinash', 'btn--primary', (e) => {
+          const b = e.target;
+          b.disabled = true;
+          const old = b.textContent;
+          b.textContent = "Sinab ko'rilyapti…";
+          api('/api/ai/backup', { method: 'POST', body: { provider: p.id, key: key.value, model: model.value, base: p.id === 'qwen' ? base.value : '' } })
+            .then((r) => { drawZ(r); (Oyin.sx?.toast || window.alert)(r.tested); })
+            .catch((err) => { b.disabled = false; b.textContent = old; fail(err); });
+        }));
+        if (p.connected && !p.env) {
+          line.append(btn("Kalitni o'chirish", 'btn--ghost', () => window.confirm(`${p.title} kaliti o'chirilsinmi?`)
+            && api('/api/ai/backup/remove', { method: 'POST', body: { provider: p.id } }).then(drawZ).catch(fail)));
+        }
+        box.append(line, link);
+        zx.append(box);
+      });
+    };
+    root.append(zx);
+    api('/api/ai/backup').then(drawZ).catch(handleAuthError);
     const p = card('Baho berish', 'star');
     const l = el('label', 'pick');
     const cb = el('input', '');

@@ -365,7 +365,7 @@ except ImportError:
 
 
 def _ai_ready() -> bool:
-    return ai_check is not None and ai_check.genai is not None and bool(ai_check.api_key())
+    return ai_check is not None and ai_check.ai_enabled()
 
 
 def _fast_models():

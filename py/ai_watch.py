@@ -124,7 +124,7 @@ def _summary(lines: list) -> str:
     plain = "\n".join(f"• {x}" for x in lines)
     try:
         import ai_check
-        if ai_check.genai is None or not ai_check.api_key():
+        if not ai_check.ai_enabled():
             return plain
         import study
         res = ai_check._generate(ai_check.api_key(), [ai_check.types.Content(role="user", parts=[

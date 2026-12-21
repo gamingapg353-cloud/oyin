@@ -19797,3 +19797,24 @@ html.is-leaving body {
     width: 44px;
   }
 }
+
+.ai-backup__row {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.ai-backup__row h3 {
+  margin: 0;
+}
+
+.ai-backup__row small {
+  margin-bottom: -4px;
+}
+
+.ai-backup__row a {
+  font-size: 13px;
+}

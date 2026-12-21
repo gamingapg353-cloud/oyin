@@ -72,7 +72,7 @@ def _row(r, full=False) -> dict:
 
 
 def generate(text: str, current: str | None = None) -> dict | None:
-    if ai_check is None or ai_check.genai is None or not ai_check.api_key():
+    if ai_check is None or not ai_check.ai_enabled():
         return None
     body = f"<request>\n{text[:2000]}\n</request>"
     if current:

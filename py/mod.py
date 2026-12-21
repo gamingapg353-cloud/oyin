@@ -216,7 +216,7 @@ except ImportError:  # AI kutubxonasi yo'q
 
 def ai_review(text: str, image: bytes | None = None, mime: str = "image/jpeg"):
     """AI: (yomonmi, og'irligi 0..3, sabab). AI ishlamasa — None."""
-    if ai_check is None or ai_check.genai is None or not ai_check.api_key():
+    if ai_check is None or not ai_check.ai_enabled():
         return None
     types = ai_check.types
     parts = [types.Part.from_text(text=f"<content>\n{(text or '')[:4000]}\n</content>")]

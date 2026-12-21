@@ -65,6 +65,7 @@ import site_plus
 import learn
 import portal
 import tts
+import ai_backup
 import classroom
 import school
 import homework
@@ -154,6 +155,7 @@ app.register_blueprint(game_town.bp)
 app.register_blueprint(learn.bp)
 app.register_blueprint(portal.bp)
 app.register_blueprint(tts.bp)
+app.register_blueprint(ai_backup.bp)
 app.register_blueprint(game_trade.bp)
 app.register_blueprint(game_plus.bp)
 app.register_blueprint(game_shahar.bp)

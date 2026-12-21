@@ -420,3 +420,17 @@ html.is-leaving body {
   .yol-chip kbd { display: none; }
   .yol-dmg__bar { width: 44px; }
 }
+
+// ---- Sozlamalar: zaxira AI (ChatGPT, Qwen) ----
+.ai-backup__row {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+
+  h3 { margin: 0; }
+  small { margin-bottom: -4px; }
+  a { font-size: 13px; }
+}

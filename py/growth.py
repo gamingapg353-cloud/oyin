@@ -184,7 +184,7 @@ def _ai(prompt: str, text: str, limit: int = 4000) -> str | None:
     try:
         import ai_check
         import study
-        if ai_check.genai is None or not ai_check.api_key():
+        if not ai_check.ai_enabled():
             return None
         res = ai_check._generate(ai_check.api_key(), [ai_check.types.Content(role="user", parts=[
             ai_check.types.Part.from_text(text=text)])], {"system_instruction": prompt},

@@ -96,7 +96,7 @@ def evidence(db, key: str, since: float) -> list:
 
 
 def judge(complaint: str, items: list):
-    if ai_check is None or ai_check.genai is None or not ai_check.api_key():
+    if ai_check is None or not ai_check.ai_enabled():
         return None
     act = "\n".join(f"[{_fmt(t)}] ({p}) {txt}" for t, p, txt in items) or "(hech narsa yozmagan)"
     parts = [ai_check.types.Part.from_text(text=f"<complaint>\n{complaint[:1000]}\n</complaint>\n<activity>\n{act[:12000]}\n</activity>")]
@@ -201,7 +201,7 @@ def login_lines(db, since: float) -> list:
 
 def login_summary(lines: list) -> str:
     plain = "\n".join(f"• {x}" for x in lines) or "Bu vaqtda hech kim kirmagan."
-    if not lines or ai_check is None or ai_check.genai is None or not ai_check.api_key():
+    if not lines or ai_check is None or not ai_check.ai_enabled():
         return plain
     try:
         import study
