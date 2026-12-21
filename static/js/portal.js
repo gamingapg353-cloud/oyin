@@ -492,7 +492,7 @@
       if (d.last) zx.append(el('p', 'muted', `Oxirgi marta zaxiradan javob berdi: ${d.last.provider} (${d.last.model}), ${d.last.ago < 60 ? `${d.last.ago} s` : `${Math.round(d.last.ago / 60)} daq`} oldin`));
       d.providers.forEach((p, i) => {
         const box = el('div', 'ai-backup__row');
-        box.append(el('h3', 'deco-h', `${i + 2}) ${p.title} — ${p.connected ? `✅ ulangan (…${p.tail})${p.env ? ' · .env' : ''}${p.resting ? ' · ⏳ limit, 2 daqiqa dam' : ''}` : "kalit yo'q"}`));
+        box.append(el('h3', 'deco-h', `${i + 2}) ${p.title} — ${p.connected ? `✅ ulangan (…${p.tail})${p.env ? ' · .env' : ''}${p.resting ? ' · ⏳ hozir limitda (kredit yoki daqiqalik limit)' : ''}` : "kalit yo'q"}`));
         const key = el('input', 'input-plain');
         key.type = 'password';
         key.autocomplete = 'off';

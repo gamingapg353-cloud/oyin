@@ -30,8 +30,9 @@ PROVIDERS = {
         "model_env": "OPENAI_MODEL",
         "base_env": "OPENAI_BASE_URL",
         "base": "https://api.openai.com/v1",
-        "model": "gpt-5-mini",
-        "vision_model": None,          # gpt-5-mini rasmni ham o'qiydi
+        "model": "gpt-5.4-mini",
+        "fallbacks": ["gpt-4.1-mini", "gpt-4o-mini"],  # model topilmasa (404) — shular
+        "vision_model": None,          # gpt-5.4-mini rasmni ham o'qiydi
         "pdf": True,
         "keys_url": "https://platform.openai.com/api-keys",
     },
@@ -42,6 +43,7 @@ PROVIDERS = {
         "base_env": "QWEN_BASE_URL",
         "base": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
         "model": "qwen-plus",
+        "fallbacks": ["qwen-flash", "qwen-turbo"],
         "vision_model": "qwen-vl-plus",  # qwen-plus rasm o'qimaydi — rasm bo'lsa shu model
         "pdf": False,
         "keys_url": "https://modelstudio.console.alibabacloud.com/?tab=playground#/api-key",
@@ -171,6 +173,21 @@ def _parse_json(text: str, schema):
 
 
 def _call(c: dict, parts, options: dict, timeout: float) -> Response:
+    """Model topilmasa (404) — shu AI'ning boshqa modellarini sinaydi."""
+    tried = []
+    for model in [c["model"]] + [m for m in PROVIDERS[c["id"]].get("fallbacks", []) if m != c["model"]]:
+        try:
+            return _call_model(dict(c, model=model), parts, options, timeout)
+        except _NoModel:
+            tried.append(model)
+    raise AICheckError(f"{PROVIDERS[c['id']]['title']}: modellar topilmadi ({', '.join(tried)}) — Sozlamalarda boshqa model yozing")
+
+
+class _NoModel(Exception):
+    pass
+
+
+def _call_model(c: dict, parts, options: dict, timeout: float) -> Response:
     pid = c["id"]
     msgs, flags = _messages(parts, options, pid)
     model = c["model"]
@@ -199,11 +216,16 @@ def _call(c: dict, parts, options: dict, timeout: float) -> Response:
         break
     if code in (401, 403):
         raise AICheckError(f"{PROVIDERS[pid]['title']}: kalit noto'g'ri yoki ruxsat yo'q ({code})")
-    if code == 404:
-        raise AICheckError(f"{PROVIDERS[pid]['title']}: «{model}» modeli topilmadi — Sozlamalarda boshqa model yozing")
+    if code == 404 or (code == 400 and "model" in msg.lower() and ("not exist" in msg.lower() or "not found" in msg.lower())):
+        raise _NoModel(model)
     if code == 429:
+        err = data.get("error") if isinstance(data, dict) and isinstance(data.get("error"), dict) else {}
+        if "quota" in f"{err.get('type')} {err.get('code')}" or "credit" in f"{err.get('code')} {msg}".lower() \
+                or "arrearage" in msg.lower() or "balance" in msg.lower():
+            _rest_until[pid] = time.time() + 1800  # pul yo'q — tez orada tuzalmaydi
+            raise AICheckError(f"{PROVIDERS[pid]['title']}: hisobda kredit (pul) qolmagan — to'ldirish kerak", transient=True)
         _rest_until[pid] = time.time() + 120
-        raise AICheckError(f"{PROVIDERS[pid]['title']}: limit tugagan yoki hisobda pul yo'q (429)", transient=True)
+        raise AICheckError(f"{PROVIDERS[pid]['title']}: daqiqalik limit tugadi (429)", transient=True)
     if code >= 500:
         raise AICheckError(f"{PROVIDERS[pid]['title']} serveri band ({code})", transient=True)
     if code != 200:
