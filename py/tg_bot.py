@@ -11,7 +11,7 @@ import secrets
 import threading
 import time
 
-from flask import Blueprint, has_request_context, jsonify, request
+from flask import Blueprint, current_app, has_request_context, jsonify, request
 
 from core import get_db, get_setting, owner_required, set_setting
 
@@ -120,15 +120,21 @@ _setup_try = {"t": 0.0}
 def setup(token: str) -> dict:
     """Bot menyusi (/ bosilganda chiqadigan buyruqlar) va «Menu» tugmasi — hamma tillar uchun."""
     cmds = [{"command": c, "description": d} for c, d in COMMANDS]
-    first = {}
+    errors, main_ok = [], False
     for scope, lang in MENU_SCOPES:
-        res = _post(token, "setMyCommands", {"commands": cmds, "scope": {"type": scope}, **({"language_code": lang} if lang else {})})
-        first = first or res
-        if not res.get("ok"):
-            return res
-    _post(token, "setChatMenuButton", {"menu_button": {"type": "commands"}})
-    set_setting("tg_cmds", CMDS_VER)
-    return first
+        data = {"commands": cmds, "scope": {"type": scope}, **({"language_code": lang} if lang else {})}
+        res = _post(token, "setMyCommands", data, timeout=15)
+        if not res.get("ok") and not res.get("error_code"):   # tarmoq sekin bo'lsa — yana bir marta
+            time.sleep(1)
+            res = _post(token, "setMyCommands", data, timeout=20)
+        if res.get("ok"):
+            main_ok = main_ok or (scope == "all_private_chats" and not lang)
+        else:
+            errors.append(str(res.get("description") or res.get("error_code") or "?"))
+    _post(token, "setChatMenuButton", {"menu_button": {"type": "commands"}}, timeout=15)
+    if main_ok:
+        set_setting("tg_cmds", CMDS_VER)
+    return {"ok": main_ok, "description": errors[0] if errors else "", "failed": len(errors)}
 
 
 def tick(db) -> None:
@@ -137,7 +143,16 @@ def tick(db) -> None:
     if not token or get_setting("tg_cmds") == CMDS_VER or time.time() - _setup_try["t"] < 600:
         return
     _setup_try["t"] = time.time()
-    setup(token)
+    app = current_app._get_current_object()
+
+    def run():   # Telegram sekin bo'lsa ham sahifa kutib qolmasin
+        try:
+            with app.app_context():
+                setup(token)
+        except Exception:  # noqa: BLE001
+            pass
+
+    _later(run)
 
 
 # --------------------------------------------------------------------------- #
@@ -472,14 +487,21 @@ def api_refresh():
         return jsonify(error="Avval botni ulang"), 400
     out = []
     menu = setup(token)
-    out.append("✅ Menyu yangilandi: /viktorinapin, /xabar, /hisobot, /obuna, /stop" if menu.get("ok")
-               else f"⚠️ Menyu yangilanmadi: {str(menu.get('description') or 'Telegram bilan aloqa yo‘q')[:120]}")
+    now = _post(token, "getMyCommands", {"scope": {"type": "all_private_chats"}}, timeout=15)
+    names = [c.get("command") for c in (now.get("result") or []) if isinstance(c, dict)]
+    if "viktorinapin" in names:
+        out.append("✅ Menyu yangilandi: " + ", ".join("/" + n for n in names))
+    else:
+        out.append(f"⚠️ Menyu yangilanmadi: {str(menu.get('description') or now.get('description') or 'noma’lum sabab')[:150]}")
     want = f"https://{request.host}/tg/hook"
-    info = _post(token, "getWebhookInfo", {}).get("result") or {}
+    info = _post(token, "getWebhookInfo", {}, timeout=15).get("result") or {}
     if info.get("url") != want and secret:
-        hook = _post(token, "setWebhook", {"url": want, "secret_token": secret, "allowed_updates": ["message"]})
+        before = re.sub(r"^https?://([^/]+).*$", r"\1", str(info.get("url") or ""))
+        out.append(f"ℹ️ Bot avval boshqa joyga ulangan edi: {before}" if before else
+                   "ℹ️ Bot avval hech qayerga ulanmagan edi — bu token boshqa dasturda (masalan, alohida bot serverida) ham ishlatilayotgan bo'lishi mumkin")
+        hook = _post(token, "setWebhook", {"url": want, "secret_token": secret, "allowed_updates": ["message"]}, timeout=15)
         out.append("🔧 Bot saytga qayta ulandi" if hook.get("ok") else f"⚠️ Bot saytga ulanmadi: {str(hook.get('description') or '')[:120]}")
-        info = _post(token, "getWebhookInfo", {}).get("result") or {}
+        info = _post(token, "getWebhookInfo", {}, timeout=15).get("result") or {}
     if info.get("url") == want:
         err = str(info.get("last_error_message") or "")
         when = info.get("last_error_date") or 0

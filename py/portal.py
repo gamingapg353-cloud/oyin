@@ -127,9 +127,10 @@ def _tg_call(token: str, method: str, data: dict, timeout: float = 8) -> dict:
         try:
             return json.load(err)
         except ValueError:
-            return {"ok": False, "error_code": err.code}
-    except (OSError, ValueError):
-        return {"ok": False, "error_code": 0}   # xatoda token chiqmasin
+            return {"ok": False, "error_code": err.code, "description": f"HTTP {err.code}"}
+    except (OSError, ValueError) as err:   # sababi ko'rinsin, lekin token hech qachon chiqmasin
+        why = str(getattr(err, "reason", "") or err).replace(token, "***")[:100]
+        return {"ok": False, "error_code": 0, "description": f"{type(err).__name__}: {why}" if why else type(err).__name__}
 
 
 def _tg_send(chat_id: int, text: str) -> dict:
