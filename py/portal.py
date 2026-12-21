@@ -1,4 +1,4 @@
-"""Ota-onaga Telegram hisobot, dars eslatmalari, ovozli izoh, profil bezagi va telefonga o'rnatish (PWA + push).
+"""Telegram bot (ota-onaga hisobot; qolgani — tg_bot.py), dars eslatmalari, ovozli izoh, profil bezagi va telefonga o'rnatish (PWA + push).
 
 Doimiy ishlaydigan jarayon yo'q (bepul server), shuning uchun vaqtli ishlar — tick() — odamlar saytga
 kirganda (har 10 soniyada ko'pi bilan bir marta) bajariladi.
@@ -23,6 +23,7 @@ import game_fun as gf
 import game_social as gs
 import homework
 import learn
+import tg_bot
 from core import RATING_SQL, ROOT_DIR, UPLOAD_DIR, admin_ids, current_user, get_db, get_setting, login_required, owner_required, set_setting
 
 bp = Blueprint("portal", __name__)
@@ -216,7 +217,8 @@ def _tg_state(db) -> dict:
     rows = db.execute("SELECT p.*, u.name AS student FROM tg_parents p JOIN users u ON u.id = p.user_id ORDER BY u.name, p.id").fetchall()
     return {"connected": bool(get_setting("tg_token")), "username": get_setting("tg_username"), "on": get_setting("tg_on") == "1",
             "parents": [{"id": r["id"], "student": r["student"], "name": r["name"]} for r in rows],
-            "students": [{"id": r["id"], "name": r["name"]} for r in db.execute("SELECT id, name FROM users ORDER BY name COLLATE NOCASE")]}
+            "students": [{"id": r["id"], "name": r["name"]} for r in db.execute("SELECT id, name FROM users ORDER BY name COLLATE NOCASE")],
+            "owner": tg_bot.owner_state()}
 
 
 @bp.get("/api/telegram")
@@ -244,6 +246,8 @@ def api_tg_connect():
     set_setting("tg_username", me["result"].get("username"))
     set_setting("tg_on", "1")
     set_setting("tg_since", _week_key())
+    set_setting("tg_site", request.host)
+    tg_bot.setup(token)
     return jsonify(_tg_state(get_db()))
 
 
@@ -255,6 +259,7 @@ def api_tg_remove():
         _tg_call(token, "deleteWebhook", {})
     for k in ("tg_token", "tg_secret", "tg_username", "tg_on", "tg_since"):
         set_setting(k, None)
+    tg_bot.forget_owner()
     return jsonify(_tg_state(get_db()))
 
 
@@ -312,34 +317,13 @@ def tg_hook():
     if not secret or not hmac.compare_digest(secret.encode(), given.encode()):
         return _err("?", 403)
     msg = _json().get("message")
-    msg = msg if isinstance(msg, dict) else {}
-    chat = msg.get("chat") if isinstance(msg.get("chat"), dict) else {}
-    chat_id, text = chat.get("id"), str(msg.get("text") or "").strip()
-    if chat.get("type") != "private" or not isinstance(chat_id, int):
+    if not isinstance(msg, dict):
         return jsonify(ok=True)
-    db = get_db()
-    reply = "Buyruqlar:\n/hisobot — haftalik hisobot\n/stop — hisobotni to'xtatish"
-    if text.startswith("/start "):
-        code = text.split(None, 1)[1].strip()
-        u = db.execute("SELECT id, name FROM users WHERE tg_code = ?", (code,)).fetchone() if len(code) >= 8 else None
-        if not u:
-            reply = "Havola eskirgan. Ustozdan yangi havola so'rang."
-        elif db.execute("SELECT COUNT(*) FROM tg_parents WHERE user_id = ? AND chat_id != ?", (u["id"], chat_id)).fetchone()[0] >= TG_MAX_PARENTS:
-            reply = "Bu o'quvchiga ulangan odamlar soni ko'p. Ustozga murojaat qiling."
-        else:
-            first = " ".join(str((msg.get("from") or {}).get("first_name") or "Ota-ona").split())[:40]
-            db.execute("INSERT OR IGNORE INTO tg_parents (chat_id, user_id, name, at, week) VALUES (?, ?, ?, ?, ?)", (chat_id, u["id"], first, time.time(), _week_key()))
-            db.commit()
-            classroom.notify("owner", f"👨‍👩‍👧 {u['name']}ning ota-onasi ({first}) Telegram hisobotga ulandi", "/panel#settings")
-            reply = f"Assalomu alaykum! {u['name']} bo'yicha haftalik hisobot har yakshanba shu yerga keladi.\n\n/hisobot — hozirgi hisobot\n/stop — to'xtatish"
-    elif text.startswith("/hisobot"):
-        rows = db.execute("SELECT user_id FROM tg_parents WHERE chat_id = ?", (chat_id,)).fetchall()
-        reply = "\n\n———\n\n".join(filter(None, (report_text(db, r["user_id"]) for r in rows))) or "Siz hali o'quvchiga ulanmagansiz. Ustoz bergan havolani oching."
-    elif text.startswith("/stop"):
-        db.execute("DELETE FROM tg_parents WHERE chat_id = ?", (chat_id,))
-        db.commit()
-        reply = "Hisobot to'xtatildi. Qayta ulash uchun ustoz bergan havolani oching."
-    _tg_send(chat_id, reply)
+    try:
+        tg_bot.on_message(get_db(), msg)
+    except Exception as err:  # noqa: BLE001  (xato bo'lsa ham 200 — aks holda Telegram shu xabarni qayta-qayta yuboradi)
+        get_db().rollback()
+        print("[tg]", type(err).__name__, err)
     return jsonify(ok=True)
 
 
@@ -799,4 +783,4 @@ CREATE TABLE IF NOT EXISTS deco (
 );
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_key TEXT NOT NULL, at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS push_queue (user_key TEXT PRIMARY KEY, t REAL NOT NULL);
-"""
+""" + tg_bot.SCHEMA

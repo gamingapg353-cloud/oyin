@@ -270,12 +270,15 @@ def before_request():
 # --------------------------------------------------------------------------- #
 #  Bildirishnomalar (qo'ng'iroq)
 # --------------------------------------------------------------------------- #
-def notify(user_key: str, text: str, link: str = "") -> None:
+def notify(user_key: str, text: str, link: str = "", tg: bool = True) -> None:
     db = get_db()
     db.execute("INSERT INTO notifications (user_key, text, link, t, seen) VALUES (?, ?, ?, ?, 0)",
                (user_key, text[:300], link, time.time()))
     _push(db, [user_key])
     db.commit()
+    if tg and user_key == "owner":   # owner Telegram'ni ulagan bo'lsa — nusxasi u yerga ham (AI, shikoyat, himoya)
+        import tg_bot
+        tg_bot.owner_alert(text, link)
 
 
 def _push(db, keys) -> None:

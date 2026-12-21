@@ -1,0 +1,442 @@
+"""Telegram bot: viktorina kodi, ustozga xabar (javobi ham bot orqali), ota-onaga hisobot
+va owner'ga AI xabarlari, shikoyatlar hamda himoya ogohlantirishlari.
+
+Bot bitta — Sozlamalar → «Telegram bot» da ulanadi (token faqat bazada, hech qayerda ko'rsatilmaydi).
+Telegram xabarlarni /tg/hook ga yuboradi (portal.py) → on_message().
+Owner'ga xabar saytda ham qoladi (classroom.notify), Telegram — qo'shimcha.
+"""
+import hmac
+import re
+import secrets
+import threading
+import time
+
+from flask import Blueprint, has_request_context, jsonify, request
+
+from core import get_db, get_setting, owner_required, set_setting
+
+bp = Blueprint("tg_bot", __name__)
+
+KINDS = {"ai": "🤖 AI xabarlari", "report": "🚩 Shikoyatlar", "security": "🛡 Himoya (begona kirish)", "other": "🔔 Boshqa bildirishnomalar"}
+DEFAULT_KINDS = "ai,report,security"
+LINK_TTL = 15 * 60        # owner ulash havolasi
+WAIT_TTL = 10 * 60        # «Ustozga xabar» bosilgandan keyin matn kutiladi
+MSG_DAY = 3               # bir odam kuniga ustozga nechta xabar yubora oladi
+ALERT_BURST = 30          # 10 daqiqada owner'ga ko'pi bilan
+CMDS_VER = "3"
+
+BTN_QUIZ = "🎯 Viktorina"
+BTN_MSG = "✍️ Ustozga xabar"
+BTN_REPORT = "📊 Hisobot"
+BTN_HELP = "ℹ️ Yordam"
+KEYBOARD = {"keyboard": [[{"text": BTN_QUIZ}, {"text": BTN_MSG}], [{"text": BTN_REPORT}, {"text": BTN_HELP}]],
+            "resize_keyboard": True, "is_persistent": True}
+BUTTONS = {BTN_QUIZ.lower(): "viktorina", BTN_MSG.lower(): "xabar", BTN_REPORT.lower(): "hisobot", BTN_HELP.lower(): "yordam"}
+WORDS = {"viktorina": "viktorina", "викторина": "viktorina", "quiz": "viktorina", "kahoot": "viktorina", "kod": "viktorina",
+         "pin": "viktorina", "hisobot": "hisobot", "yordam": "yordam", "help": "yordam", "menu": "yordam", "salom": "start",
+         "assalomu alaykum": "start", "bekor": "bekor", "stop": "stop"}
+COMMANDS = [("viktorina", "🎯 Jonli viktorina kodi"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
+            ("hisobot", "📊 Ota-ona: haftalik hisobot"), ("obuna", "🔔 Viktorina boshlansa xabar berish"),
+            ("stop", "🔕 Xabarlarni to'xtatish"), ("yordam", "ℹ️ Yordam")]
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tg_chats (
+    chat_id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '', at REAL NOT NULL, wait TEXT, wait_t REAL,
+    quiz INTEGER NOT NULL DEFAULT 0, day TEXT, sent INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS tg_relay (owner_msg INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, t REAL NOT NULL);
+"""
+
+_burst = {"t": 0.0, "n": 0}
+
+
+def upgrade(db) -> None:
+    db.executescript(SCHEMA)
+
+
+# --------------------------------------------------------------------------- #
+#  Telegram API
+# --------------------------------------------------------------------------- #
+def _post(token: str, method: str, data: dict, timeout: float = 8) -> dict:
+    import portal
+    return portal._tg_call(token, method, data, timeout)
+
+
+def _call(method: str, data: dict) -> dict:
+    token = get_setting("tg_token")
+    return _post(token, method, data) if token else {"ok": False}
+
+
+def _later(fn, *args) -> None:
+    """Sahifa kutib qolmasin — Telegram'ga orqa fonda yuboriladi."""
+    try:
+        threading.Thread(target=fn, args=args, daemon=True).start()
+    except RuntimeError:
+        fn(*args)
+
+
+def _site() -> str:
+    if has_request_context() and request.host:
+        return request.host
+    return get_setting("tg_site") or ""
+
+
+def _url(link: str) -> str | None:
+    """Saytdagi havola → to'liq https manzil (Telegram tugmasi uchun). Lokal sinovda — None."""
+    link = str(link or "")
+    if not link:
+        return None
+    if link.startswith("#"):
+        link = "/panel" + link
+    if link.startswith("https://"):
+        return link
+    site = _site()
+    if not link.startswith("/") or not site or re.match(r"(localhost|127\.|\[::1\]|0\.0\.0\.0)", site):
+        return None
+    return f"https://{site}{link}"
+
+
+def _msg(chat_id: int, text: str, buttons=None, keyboard: bool = False) -> dict:
+    data = {"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True}
+    if buttons:
+        data["reply_markup"] = {"inline_keyboard": buttons}
+    elif keyboard:
+        data["reply_markup"] = KEYBOARD
+    return data
+
+
+def _send(chat_id: int, text: str, buttons=None, keyboard: bool = False) -> dict:
+    return _call("sendMessage", _msg(chat_id, text, buttons, keyboard))
+
+
+def setup(token: str) -> None:
+    """Bot menyusi (/ bosilganda chiqadigan buyruqlar)."""
+    res = _post(token, "setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]})
+    if res.get("ok"):
+        set_setting("tg_cmds", CMDS_VER)
+
+
+# --------------------------------------------------------------------------- #
+#  Owner'ga xabar (AI, shikoyat, himoya)
+# --------------------------------------------------------------------------- #
+def kind_of(text: str, link: str = "") -> str:
+    low = text.lower()
+    if "shikoyat" in low or "🚩" in text:
+        return "report"
+    if re.search(r"\bAI\b", text):
+        return "ai"
+    if text.startswith(("🚨 Xavf", "🛡️ Himoya", "🛡 Himoya")):
+        return "security"
+    if str(link).endswith("#reports"):
+        return "report"
+    return "other"
+
+
+def owner_alert(text: str, link: str = "", kind: str | None = None) -> None:
+    """classroom.notify('owner', ...) chaqiradi: xabar saytda qoladi, Telegram'ga nusxasi ketadi."""
+    try:
+        token, chat = get_setting("tg_token"), get_setting("tg_owner_chat")
+        if not token or not chat:
+            return
+        kind = kind or kind_of(text, link)
+        if kind not in (get_setting("tg_owner_kinds") or DEFAULT_KINDS).split(","):
+            return
+        now = time.time()
+        if now - _burst["t"] > 600:
+            _burst.update(t=now, n=0)
+        if _burst["n"] >= ALERT_BURST:
+            return
+        _burst["n"] += 1
+        url = _url(link)
+        _later(_post, token, "sendMessage", _msg(int(chat), text, [[{"text": "🔗 Saytda ochish", "url": url}]] if url else None))
+    except Exception:  # noqa: BLE001  (bildirishnoma hech qachon sahifani yiqitmasin)
+        pass
+
+
+def quiz_started(title: str, code: str) -> int:
+    """Owner viktorinani «hammaga e'lon» bilan boshlasa — /obuna bo'lganlarga ham boradi."""
+    token = get_setting("tg_token")
+    if not token:
+        return 0
+    chats = [r["chat_id"] for r in get_db().execute("SELECT chat_id FROM tg_chats WHERE quiz = 1 LIMIT 500")]
+    url = _url(f"/panel#kahoot/play/{code}")
+    text = (f"🎯 Jonli viktorina boshlanyapti: «{title}»\n\n🔑 Kod: {code}\n\n"
+            f"Saytda Viktorina → «PIN kod» joyiga {code} deb yozing va «Kirish»ni bosing.")
+    buttons = [[{"text": "▶️ Viktorinaga kirish", "url": url}]] if url else None
+
+    def run():
+        for c in chats:
+            _post(token, "sendMessage", _msg(c, text, buttons), timeout=6)
+            time.sleep(0.05)   # Telegram limiti: soniyasiga ~30 xabar
+
+    if chats:
+        _later(run)
+    return len(chats)
+
+
+# --------------------------------------------------------------------------- #
+#  Bot xabarlari
+# --------------------------------------------------------------------------- #
+def _parse(text: str) -> tuple[str | None, str]:
+    if text.startswith("/"):
+        head, _, arg = text[1:].partition(" ")
+        return head.split("@", 1)[0].lower(), arg.strip()
+    low = " ".join(text.lower().split())
+    if low in BUTTONS:
+        return BUTTONS[low], ""
+    if low in WORDS:
+        return WORDS[low], ""
+    return None, text
+
+
+def _today() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 5 * 3600))
+
+
+def _is_owner(chat_id: int) -> bool:
+    return str(chat_id) == (get_setting("tg_owner_chat") or "-")
+
+
+def _help(owner: bool) -> str:
+    lines = ["Nima qila olaman:", "",
+             f"{BTN_QUIZ} — hozir boshlangan jonli viktorina kodi (saytda «PIN kod» joyiga yozasiz)",
+             f"{BTN_MSG} — ustozga savol, taklif yoki shikoyat yozish (javobi shu yerga keladi)",
+             f"{BTN_REPORT} — ota-onalar uchun farzandining haftalik hisoboti",
+             "/obuna — viktorina boshlanganda xabar beraman", "/stop — xabarlarni to'xtatish"]
+    if owner:
+        lines += ["", "👑 Siz — sayt egasisiz:", "/holat — saytning hozirgi holati",
+                  "Kimdir xabar yozsa — o'sha xabarga «Reply» qilib javob yozing, men unga yetkazaman."]
+    return "\n".join(lines)
+
+
+def _quiz_reply(chat_id: int) -> None:
+    import play
+    games = play.live_games()
+    if not games:
+        _send(chat_id, "Hozir jonli viktorina yo'q.\n\n🔔 Boshlanganda xabar olish uchun: /obuna", keyboard=True)
+        return
+    lines, buttons = ["🎯 Hozir boshlangan viktorinalar:", ""], []
+    for g in games[:5]:
+        state = "kutilmoqda" if g["state"] == "lobby" else "ketyapti"
+        lines.append(f"«{g['title']}» — 🔑 kod: {g['code']}  ({g['players']} o'yinchi, {state})")
+        url = _url(f"/panel#kahoot/play/{g['code']}")
+        if url:
+            buttons.append([{"text": f"▶️ {g['title'][:28]} — kirish", "url": url}])
+    lines += ["", "Saytda Viktorina → «PIN kod» joyiga kodni yozing va «Kirish»ni bosing (yoki pastdagi tugma)."]
+    _send(chat_id, "\n".join(lines), buttons or None, keyboard=not buttons)
+
+
+def _is_code(text: str) -> bool:
+    import play
+    return play.find_game(text)[0] is not None
+
+
+def _status() -> str:
+    import play
+    db = get_db()
+    one = lambda sql, *a: db.execute(sql, a).fetchone()[0]  # noqa: E731
+    lines = ["📈 Sayt holati", "",
+             f"👥 O'quvchilar: {one('SELECT COUNT(*) FROM users')}",
+             f"🚩 Ko'rilmagan shikoyatlar: {one('SELECT COUNT(*) FROM mod_report WHERE status = ?', 'new')}",
+             f"⛔ Hozir bandagilar: {one('SELECT COUNT(*) FROM mod_ban WHERE until > ?', time.time())}",
+             f"🎯 Jonli viktorina: {len(play.live_games())} ta",
+             f"📲 Bot foydalanuvchilari: {one('SELECT COUNT(*) FROM tg_chats')}"]
+    try:
+        r = db.execute("SELECT t, text FROM ai_watch ORDER BY id DESC LIMIT 1").fetchone()
+    except Exception:  # noqa: BLE001
+        r = None
+    if r:
+        lines += ["", f"🛡 Oxirgi AI nazorat ({time.strftime('%d.%m %H:%M', time.gmtime(r['t'] + 5 * 3600))}):", r["text"][:700]]
+    return "\n".join(lines)
+
+
+def _deliver(db, chat_id: int, row, name: str, uname: str | None, text: str) -> str:
+    """Odamning xabari → owner (saytda bildirishnoma + Telegram). Owner Reply qilsa — javob qaytadi."""
+    import classroom
+    text = text.strip()
+    if len(text) < 3:
+        return "Xabar juda qisqa — biroz batafsilroq yozing."
+    if len(text) > 1500:
+        return "Xabar juda uzun (1500 belgigacha)."
+    today = _today()
+    sent = row["sent"] if row["day"] == today else 0
+    if sent >= MSG_DAY:
+        return f"Bugun {MSG_DAY} ta xabar yubordingiz — ertaga yana yozishingiz mumkin."
+    db.execute("UPDATE tg_chats SET day = ?, sent = ?, wait = NULL WHERE chat_id = ?", (today, sent + 1, chat_id))
+    kids = [r["name"] for r in db.execute("SELECT u.name FROM tg_parents p JOIN users u ON u.id = p.user_id WHERE p.chat_id = ?", (chat_id,))]
+    who = name + (f" (@{uname})" if uname else "") + (f" — {', '.join(kids)}ning ota-onasi" if kids else "")
+    db.commit()
+    classroom.notify("owner", f"✉️ Telegram'dan xabar — {who}: {text[:220]}", "#settings", tg=False)
+    owner = get_setting("tg_owner_chat")
+    if owner and not _is_owner(chat_id):
+        res = _send(int(owner), f"✉️ Yangi xabar (Telegram bot)\n👤 {who}\n\n{text}\n\n↩️ Javob berish uchun shu xabarga «Reply» qilib yozing.")
+        mid = (res.get("result") or {}).get("message_id") if res.get("ok") else None
+        if isinstance(mid, int):
+            db.execute("INSERT OR REPLACE INTO tg_relay (owner_msg, chat_id, t) VALUES (?, ?, ?)", (mid, chat_id, time.time()))
+            db.execute("DELETE FROM tg_relay WHERE t < ?", (time.time() - 30 * 86400,))
+            db.commit()
+    return "✅ Xabaringiz ustozga yetkazildi. Javob shu yerga keladi."
+
+
+def _link_owner(chat_id: int, name: str, code: str) -> str:
+    want = get_setting("tg_owner_code") or ""
+    fresh = time.time() - float(get_setting("tg_owner_code_t") or 0) < LINK_TTL
+    if not want or not fresh or not hmac.compare_digest(code.encode(), want.encode()):
+        return "Havola eskirgan. Saytda Sozlamalar → Telegram bot → «Telegramni ulash»ni qayta bosing."
+    set_setting("tg_owner_chat", str(chat_id))
+    set_setting("tg_owner_name", name)
+    set_setting("tg_owner_code", None)
+    if not get_setting("tg_owner_kinds"):
+        set_setting("tg_owner_kinds", DEFAULT_KINDS)
+    return ("✅ Ulandi! Endi saytdagi AI xabarlari, shikoyatlar va himoya ogohlantirishlari shu yerga ham keladi "
+            "(saytda ham qoladi).\n\nKimdir botga xabar yozsa — o'sha xabarga «Reply» qilib javob bersangiz, unga yetkazaman.\n"
+            "/holat — sayt holati")
+
+
+def _link_parent(db, chat_id: int, name: str, code: str) -> str:
+    import classroom
+    import portal
+    u = db.execute("SELECT id, name FROM users WHERE tg_code = ?", (code,)).fetchone() if len(code) >= 8 else None
+    if not u:
+        return "Havola eskirgan. Ustozdan yangi havola so'rang."
+    if db.execute("SELECT COUNT(*) FROM tg_parents WHERE user_id = ? AND chat_id != ?", (u["id"], chat_id)).fetchone()[0] >= portal.TG_MAX_PARENTS:
+        return "Bu o'quvchiga ulangan odamlar soni ko'p. Ustozga murojaat qiling."
+    db.execute("INSERT OR IGNORE INTO tg_parents (chat_id, user_id, name, at, week) VALUES (?, ?, ?, ?, ?)",
+               (chat_id, u["id"], name, time.time(), portal._week_key()))
+    db.commit()
+    classroom.notify("owner", f"👨‍👩‍👧 {u['name']}ning ota-onasi ({name}) Telegram hisobotga ulandi", "/panel#settings")
+    return f"Assalomu alaykum! {u['name']} bo'yicha haftalik hisobot har yakshanba shu yerga keladi.\n\n/hisobot — hozirgi hisobot\n/stop — to'xtatish"
+
+
+def on_message(db, msg: dict) -> None:
+    import portal
+    chat = msg.get("chat") if isinstance(msg.get("chat"), dict) else {}
+    chat_id = chat.get("id")
+    if chat.get("type") != "private" or not isinstance(chat_id, int):
+        return
+    if has_request_context() and request.host and get_setting("tg_site") != request.host:
+        set_setting("tg_site", request.host)
+    if get_setting("tg_cmds") != CMDS_VER and get_setting("tg_token"):
+        setup(get_setting("tg_token"))
+    frm = msg.get("from") if isinstance(msg.get("from"), dict) else {}
+    name = " ".join(str(frm.get("first_name") or "").split())[:40] or "Foydalanuvchi"
+    uname = frm.get("username") if re.fullmatch(r"\w{3,40}", str(frm.get("username") or "")) else None
+    db.execute("INSERT OR IGNORE INTO tg_chats (chat_id, name, at) VALUES (?, ?, ?)", (chat_id, name, time.time()))
+    db.execute("UPDATE tg_chats SET name = ? WHERE chat_id = ?", (name, chat_id))
+    db.commit()
+    row = db.execute("SELECT * FROM tg_chats WHERE chat_id = ?", (chat_id,)).fetchone()
+    owner = _is_owner(chat_id)
+    text = str(msg.get("text") or "").strip()
+    cmd, arg = _parse(text)
+
+    # Owner kimningdir xabariga «Reply» qildi — javob o'sha odamga
+    rep = msg.get("reply_to_message")
+    if owner and isinstance(rep, dict) and text and cmd is None:
+        r = db.execute("SELECT chat_id FROM tg_relay WHERE owner_msg = ?", (rep.get("message_id"),)).fetchone()
+        if r:
+            res = _send(r["chat_id"], f"👨‍🏫 Ustozdan javob:\n\n{text}")
+            _send(chat_id, "✅ Javob yetkazildi." if res.get("ok") else "⚠️ Yetkazilmadi — u botni to'xtatgan bo'lishi mumkin.")
+            return
+
+    waiting = row["wait"] == "msg" and time.time() - float(row["wait_t"] or 0) < WAIT_TTL
+    if not text:
+        _send(chat_id, "Hozircha faqat matnli xabar qabul qilaman ✍️" if waiting else _help(owner), keyboard=True)
+        return
+    if cmd == "start":
+        if arg.startswith("own_"):
+            _send(chat_id, _link_owner(chat_id, name, arg[4:]), keyboard=True)
+        elif arg:
+            _send(chat_id, _link_parent(db, chat_id, name, arg), keyboard=True)
+        else:
+            _send(chat_id, f"Assalomu alaykum, {name}! 👋\n\n" + _help(owner), keyboard=True)
+    elif cmd == "viktorina":
+        _quiz_reply(chat_id)
+    elif cmd == "xabar":
+        if arg:
+            _send(chat_id, _deliver(db, chat_id, row, name, uname, arg), keyboard=True)
+        else:
+            db.execute("UPDATE tg_chats SET wait = 'msg', wait_t = ? WHERE chat_id = ?", (time.time(), chat_id))
+            db.commit()
+            _send(chat_id, "✍️ Xabaringizni yozing — savol, taklif yoki shikoyat. Ustozga yetkazaman.\n\nBekor qilish: /bekor")
+    elif cmd == "bekor":
+        db.execute("UPDATE tg_chats SET wait = NULL WHERE chat_id = ?", (chat_id,))
+        db.commit()
+        _send(chat_id, "Bekor qilindi.", keyboard=True)
+    elif cmd == "hisobot":
+        rows = db.execute("SELECT user_id FROM tg_parents WHERE chat_id = ?", (chat_id,)).fetchall()
+        _send(chat_id, "\n\n———\n\n".join(filter(None, (portal.report_text(db, r["user_id"]) for r in rows)))
+              or "Hisobot ota-onalar uchun. Ustoz bergan havolani oching — farzandingizga ulanasiz.", keyboard=True)
+    elif cmd == "obuna":
+        db.execute("UPDATE tg_chats SET quiz = 1 WHERE chat_id = ?", (chat_id,))
+        db.commit()
+        _send(chat_id, "🔔 Yaxshi! Jonli viktorina boshlanganda kodini shu yerga yuboraman.\nTo'xtatish: /stop", keyboard=True)
+    elif cmd == "stop":
+        db.execute("UPDATE tg_chats SET quiz = 0, wait = NULL WHERE chat_id = ?", (chat_id,))
+        had = db.execute("DELETE FROM tg_parents WHERE chat_id = ?", (chat_id,)).rowcount
+        db.commit()
+        _send(chat_id, "🔕 To'xtatildi: viktorina xabarlari" + (" va haftalik hisobot" if had else "") + " kelmaydi.\nQayta yoqish: /obuna", keyboard=True)
+    elif cmd == "holat" and owner:
+        _send(chat_id, _status(), keyboard=True)
+    elif cmd is None and waiting:
+        _send(chat_id, _deliver(db, chat_id, row, name, uname, text), keyboard=True)
+    elif cmd is None and _is_code(text):
+        _quiz_reply(chat_id)   # viktorina kodi yoki PIN'ni botga yozib yubordi — qayerga yozishni ko'rsatamiz
+    else:
+        _send(chat_id, _help(owner), keyboard=True)
+
+
+# --------------------------------------------------------------------------- #
+#  Owner sozlamalari
+# --------------------------------------------------------------------------- #
+def owner_state() -> dict:
+    kinds = (get_setting("tg_owner_kinds") or DEFAULT_KINDS).split(",")
+    users = get_db().execute("SELECT COUNT(*) FROM tg_chats").fetchone()[0]
+    return {"linked": bool(get_setting("tg_owner_chat")), "name": get_setting("tg_owner_name") or "",
+            "kinds": [{"id": k, "label": v, "on": k in kinds} for k, v in KINDS.items()], "users": users}
+
+
+def forget_owner() -> None:
+    for k in ("tg_owner_chat", "tg_owner_name", "tg_owner_code", "tg_owner_code_t", "tg_cmds"):
+        set_setting(k, None)
+
+
+@bp.post("/api/telegram/owner-link")
+@owner_required
+def api_owner_link():
+    bot = get_setting("tg_username")
+    if not bot or not get_setting("tg_token"):
+        return jsonify(error="Avval botni ulang"), 400
+    code = secrets.token_urlsafe(12)
+    set_setting("tg_owner_code", code)
+    set_setting("tg_owner_code_t", str(time.time()))
+    set_setting("tg_site", request.host)
+    return jsonify(url=f"https://t.me/{bot}?start=own_{code}")
+
+
+@bp.post("/api/telegram/owner")
+@owner_required
+def api_owner_kinds():
+    data = request.get_json(silent=True) or {}
+    kinds = [k for k in KINDS if k in (data.get("kinds") or [])]
+    set_setting("tg_owner_kinds", ",".join(kinds) or "none")
+    return jsonify(owner_state())
+
+
+@bp.post("/api/telegram/owner/test")
+@owner_required
+def api_owner_test():
+    chat = get_setting("tg_owner_chat")
+    if not chat:
+        return jsonify(error="Telegram hali ulanmagan"), 400
+    res = _send(int(chat), "✅ Sinov: saytdan xabar keldi. AI xabarlari va shikoyatlar shu yerga ham keladi.")
+    if not res.get("ok"):
+        return jsonify(error="Yuborilmadi — Telegram'da botni ochib «Start»ni bosganmisiz?"), 400
+    return jsonify(ok=True)
+
+
+@bp.delete("/api/telegram/owner")
+@owner_required
+def api_owner_forget():
+    for k in ("tg_owner_chat", "tg_owner_name", "tg_owner_code", "tg_owner_code_t"):
+        set_setting(k, None)
+    return jsonify(owner_state())

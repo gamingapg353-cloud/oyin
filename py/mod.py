@@ -268,7 +268,7 @@ def _review(db, rid: int) -> dict:
     if verdict is None:
         db.execute("UPDATE mod_report SET status = 'new', verdict = 'AI band — owner ko''rib chiqadi' WHERE id = ?", (rid,))
         db.commit()
-        classroom.notify("owner", "🚩 Yangi shikoyat (AI band edi) — ko'rib chiqing", "#reports")
+        classroom.notify("owner", "🚩 Yangi shikoyat (AI band edi) — ko'rib chiqing", "#reports", tg=False)
         return {"status": "new", "verdict": "AI hozir band — shikoyatni owner ko'rib chiqadi"}
     bad, sev, reason = verdict
     if bad and sev >= 2:
@@ -320,7 +320,17 @@ def api_report():
     except Exception:  # noqa: BLE001  (UNIQUE)
         return _err("Siz bunga allaqachon shikoyat qilgansiz")
     db.commit()
-    return jsonify(ok=True, **_review(db, cur.lastrowid))
+    out = _review(db, cur.lastrowid)
+    try:
+        import tg_bot
+        people = gs._people(db)
+        snap = " ".join((item["text"] or "").split())[:200]
+        tg_bot.owner_alert(f"🚩 Shikoyat: {people.get(me, {}).get('name', '?')} → {people.get(item['owner'], {}).get('name', '?')}\n"
+                           f"Sabab: {REASONS.get(reason, reason)}\n" + (f"«{snap}»\n" if snap else "") + f"\n🤖 {out['verdict']}",
+                           "#reports", kind="report")
+    except Exception:  # noqa: BLE001
+        pass
+    return jsonify(ok=True, **out)
 
 
 @bp.get("/api/reports")

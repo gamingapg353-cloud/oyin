@@ -393,7 +393,7 @@
     const root = $('settings-root');
     if (!root || !isOwner) return;
     root.replaceChildren();
-    const c = card('Ota-onalarga Telegram hisobot', 'send');
+    const c = card('Telegram bot: ota-onaga hisobot, viktorina kodi, sizga AI xabarlari', 'send');
     const draw = (d) => {
       [...c.children].slice(1).forEach((x) => x.remove());
       if (!d.connected) {
@@ -410,6 +410,41 @@
         return;
       }
       c.append(el('p', '', `✅ Ulangan: @${d.username}`));
+      // Owner'ning o'z Telegrami: AI xabarlari, shikoyatlar va «Ustozga xabar»lar keladi
+      const o = d.owner || { linked: false, kinds: [] };
+      c.append(el('h3', 'deco-h', '📲 Sizning Telegramingizga ham kelsin'));
+      if (!o.linked) {
+        c.append(el('p', 'muted', "AI xabarlari, shikoyatlar va botga yozilgan xabarlar saytda ham qoladi, Telegramingizga ham keladi. Tugmani bosing → Telegram ochiladi → «Start»ni bosing."));
+        const line0 = el('div', 'btn-line');
+        line0.append(btn('Telegramni ulash', 'btn--primary', (e) => {
+          const tab = window.open('', '_blank');
+          api('/api/telegram/owner-link', { method: 'POST' }).then((r) => {
+            if (tab) tab.location.href = r.url; else window.location.href = r.url;
+            e.target.textContent = 'Telegram ochildi — «Start»ni bosing';
+          }).catch((err) => { tab?.close(); fail(err); });
+        }), btn('Ulandimi? Tekshirish', 'btn--ghost', () => api('/api/telegram').then(draw).catch(fail)));
+        c.append(line0);
+      } else {
+        c.append(el('p', '', `✅ Ulangan Telegram: ${o.name || 'siz'} · botdan ${o.users} kishi foydalanmoqda`));
+        o.kinds.forEach((k) => {
+          const kl = el('label', 'pick');
+          const kc = el('input', '');
+          kc.type = 'checkbox';
+          kc.checked = k.on;
+          kc.addEventListener('change', () => {
+            const on = [...c.querySelectorAll('input[data-kind]')].filter((x) => x.checked).map((x) => x.dataset.kind);
+            api('/api/telegram/owner', { method: 'POST', body: { kinds: on } }).catch(fail);
+          });
+          kc.dataset.kind = k.id;
+          kl.append(kc, el('span', '', k.label));
+          c.append(kl);
+        });
+        const line1 = el('div', 'btn-line');
+        line1.append(btn('Sinov xabari', 'btn--ghost', (e) => api('/api/telegram/owner/test', { method: 'POST' }).then(() => { e.target.textContent = 'Yuborildi ✓'; }).catch(fail)),
+          btn('Uzish', 'btn--ghost', () => window.confirm("Telegramingizga xabar kelishi to'xtatilsinmi?") && api('/api/telegram/owner', { method: 'DELETE' }).then(() => api('/api/telegram')).then(draw).catch(fail)));
+        c.append(line1, el('p', 'muted', "Kimdir botga «✍️ Ustozga xabar» yozsa, Telegramingizga keladi — o'sha xabarga «Reply» qilib javob bersangiz, bot unga yetkazadi."));
+      }
+      c.append(el('h3', 'deco-h', '👨‍👩‍👧 Ota-onalarga haftalik hisobot'));
       const l = el('label', 'pick');
       const cb = el('input', '');
       cb.type = 'checkbox';

@@ -33,7 +33,7 @@ SECTIONS = {
     "live": ("Jonli efir", "O'qituvchi kamera yoki ekranini jonli ko'rsatadi, chatda yozish mumkin."),
     "telegram": ("Telegram", "Shaxsiy va guruh xabarlari, ovozli xabar, rasm yuborish."),
     "daily": ("Kunlik vazifa", "Har kuni 3 ta savol; 2 tasi to'g'ri bo'lsa olov 🔥 yonadi va o'yin puli beriladi. Ketma-ket kunlar — streak."),
-    "kahoot": ("Viktorina", "Kahoot uslubida jonli viktorina: PIN kod bilan kirish, tez javob — ko'p ball, top-3 ga mukofot."),
+    "kahoot": ("Viktorina", "Kahoot uslubida jonli viktorina: PIN kod yoki harfli kod (Telegram botga «viktorina» deb yozsa beradi) bilan kirish, tez javob — ko'p ball, top-3 ga mukofot."),
     "mini": ("Mini-o'yinlar", "2048, Ilon (rekordlar), X-O va Shashka — do'st bilan onlayn yoki kompyuterga qarshi."),
     "homework": ("Uy vazifa", "O'qituvchi bergan vazifalar; fayl yuklab topshirish, ball va AI tekshiruvi."),
     "learn": ("Mashqlar", "Kunlik savol, kod dueli, xatoni top, maket, guruh loyihasi, saytlar ko'chasi."),

@@ -220,14 +220,21 @@
     if (param && /^\d{6}$/.test(param)) { joinGame(param); return; }
     let d;
     try { d = await api('/api/kahoot'); } catch (err) { fail(err); return; }
-    const pin = input('kh-pin', 'PIN kod');
-    pin.inputMode = 'numeric';
-    pin.maxLength = 6;
-    const joinForm = h('form.kh-join', { onsubmit: (e) => { e.preventDefault(); if (/^\d{6}$/.test(pin.value.trim())) window.location.hash = `kahoot/play/${pin.value.trim()}`; else toast('6 xonali PIN yozing'); } },
-      h('h2', '🎯 Jonli viktorina'), h('p.sx-muted', "O'qituvchi bergan PIN kodni yozing va tez javob bering — tezroq javob ko'proq ball!"),
+    const pin = input('kh-pin', 'PIN yoki kod');
+    pin.maxLength = 12;
+    pin.autocapitalize = 'characters';
+    pin.autocomplete = 'off';
+    pin.spellcheck = false;
+    const joinForm = h('form.kh-join', { onsubmit: (e) => {
+      e.preventDefault();
+      const v = pin.value.trim().replace(/\s+/g, '');
+      if (/^\d{6}$/.test(v) || /^[A-Za-z]{3,10}\d{0,2}$/.test(v)) window.location.hash = `kahoot/play/${v.toUpperCase()}`;
+      else toast("6 xonali PIN yoki harfli kod yozing (masalan: KITOB)");
+    } },
+      h('h2', '🎯 Jonli viktorina'), h('p.sx-muted', "O'qituvchi bergan PIN kodni yoki Telegram botdagi harfli kodni yozing — tezroq javob ko'proq ball!"),
       h('div.sx-row', pin, h('button.btn.btn--primary', { type: 'submit' }, 'Kirish')));
     const live = d.live.length ? h('div.sx-card', h('h3', '🔴 Hozir boshlanayotganlar'), d.live.map((g) => h('a.kh-live', { href: `#kahoot/play/${g.pin}` },
-      h('b', g.title), h('span.sx-muted', `${g.host} · ${g.players} o'yinchi`), h('span.sx-tag', `PIN ${g.pin}`)))) : '';
+      h('b', g.title), h('span.sx-muted', `${g.host} · ${g.players} o'yinchi`), h('span.sx-tag', `PIN ${g.pin}${g.code ? ` · ${g.code}` : ''}`)))) : '';
     const list = h('div.kh-list');
     d.quizzes.forEach((q) => {
       const acts = h('div.sx-row', btn('btn btn--primary', '▶ Boshlash', async () => {
@@ -305,7 +312,10 @@
 
   async function joinGame(pin) {
     const root = $('sx-kahoot');
-    try { await api('/api/kahoot/join', { method: 'POST', body: { pin } }); } catch (err) { fail(err); window.location.hash = 'kahoot'; return; }
+    try {
+      const r = await api('/api/kahoot/join', { method: 'POST', body: { pin } });
+      if (r.pin && r.pin !== pin) { pin = r.pin; window.history.replaceState(null, '', `#kahoot/play/${pin}`); } // harfli kod → PIN
+    } catch (err) { fail(err); window.location.hash = 'kahoot'; return; }
     let lastKey = '';
     const tick = async () => {
       let g;
@@ -340,7 +350,8 @@
     });
     const wrap = h('div.kh-stage');
     if (g.state === 'lobby') {
-      wrap.append(h('div.kh-pinbox', h('small', 'Saytga kiring → Viktorina → PIN:'), h('b.kh-bigpin', pin), h('p', g.title)),
+      wrap.append(h('div.kh-pinbox', h('small', 'Saytga kiring → Viktorina → PIN:'), h('b.kh-bigpin', pin),
+        g.code ? h('div.kh-code', 'yoki harfli kod: ', h('b', g.code), h('small', "Telegram botga «viktorina» deb yozsa ham shu kod chiqadi")) : '', h('p', g.title)),
         h('h3', `👥 ${g.players} o'yinchi kirdi`), h('div.kh-lobby', (g.board || []).map((b) => h('span.kh-chip', b.name))),
         h('div.sx-row', next('▶ Boshlash'), end));
     } else if (g.state === 'q') {

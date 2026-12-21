@@ -147,6 +147,8 @@ label.btn input[type='file'] { display: none; }
 .kh-stage { display: grid; gap: 14px; justify-items: center; text-align: center; padding: 10px 0; }
 .kh-pinbox { padding: 18px 30px; border-radius: 20px; background: var(--surface); border: 1px solid var(--border); small { color: var(--muted); } p { margin: 0; } }
 .kh-bigpin { display: block; font-size: 64px; letter-spacing: 8px; color: #7c3aed; }
+.kh-code { margin: 2px 0 8px; color: var(--muted); font-size: 15px; b { color: #db2777; font-size: 28px; letter-spacing: 3px; margin-left: 4px; } small { display: block; font-size: 12px; } }
+.kh-pin { text-transform: uppercase; &::placeholder { text-transform: none; letter-spacing: 1px; } }
 .kh-lobby { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 800px; }
 .kh-chip { padding: 6px 12px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 600; animation: kh-in 0.3s; }
 @keyframes kh-in { from { transform: scale(0.5); opacity: 0; } }

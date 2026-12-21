@@ -14760,6 +14760,33 @@ label.btn input[type='file'] {
   color: #7c3aed;
 }
 
+.kh-code {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.kh-code b {
+  color: #db2777;
+  font-size: 28px;
+  letter-spacing: 3px;
+  margin-left: 4px;
+}
+
+.kh-code small {
+  display: block;
+  font-size: 12px;
+}
+
+.kh-pin {
+  text-transform: uppercase;
+}
+
+.kh-pin::placeholder {
+  text-transform: none;
+  letter-spacing: 1px;
+}
+
 .kh-lobby {
   display: flex;
   flex-wrap: wrap;

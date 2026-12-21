@@ -461,6 +461,12 @@ SEED_QUIZ = [{"q": q, "options": o, "a": a, "time": 20} for q, o, a in FACTS[:8]
 _kh_lock = threading.Lock()
 GAMES: dict = {}
 KH_PRIZES = (200, 120, 60)
+# Harfli kod (Telegram botda «viktorina» desa beriladi): bolalar oson yozadigan, tutuq belgisiz so'zlar
+KH_WORDS = ("KITOB", "QALAM", "DAFTAR", "OLMA", "ANOR", "UZUM", "LOLA", "BULUT", "QUYOSH", "YULDUZ", "DARYO", "BAHOR",
+            "SHAMOL", "DENGIZ", "ORZU", "MAKTAB", "BURGUT", "LAYLAK", "KAPTAR", "TULKI", "QUYON", "ARSLON", "ZEBRA",
+            "PANDA", "DELFIN", "RAKETA", "ROBOT", "KOMPAS", "GLOBUS", "ATLAS", "GITARA", "CHAMAN", "ARCHA", "TERAK",
+            "CHINOR", "OLTIN", "KUMUSH", "ZUMRAD", "OSMON", "KOMETA", "SAYYORA", "NARGIZ", "BODOM", "YONGOQ", "PISTA",
+            "LIMON", "BANAN", "TARVUZ", "QOVUN", "SABZI", "ASALARI", "KAMALAK", "MUZQAYMOQ", "SHOKOLAD", "VULQON")
 
 
 def _clean_qs(raw) -> list:
@@ -492,7 +498,7 @@ def api_kh_list():
                for r in db.execute("SELECT * FROM kh_quiz ORDER BY created DESC")]
     with _kh_lock:
         _kh_cleanup()
-        live = [{"pin": pin, "title": g["title"], "host": g["host_name"], "players": len(g["players"])}
+        live = [{"pin": pin, "code": g.get("code", ""), "title": g["title"], "host": g["host_name"], "players": len(g["players"])}
                 for pin, g in GAMES.items() if g["state"] == "lobby"]
         mine = next((pin for pin, g in GAMES.items() if g["host"] == me and g["state"] != "end"), None)
     return jsonify(quizzes=quizzes, live=live, hosting=mine)
@@ -550,6 +556,39 @@ def api_kh_delete(qid: int):
     return jsonify(ok=True)
 
 
+def _kh_code() -> str:
+    used = {g.get("code") for g in GAMES.values()}
+    free = [w for w in KH_WORDS if w not in used]
+    return random.choice(free) if free else f"{random.choice(KH_WORDS)}{random.randint(10, 99)}"
+
+
+def _kh_find(raw) -> tuple:
+    """6 xonali PIN yoki harfli kod (katta-kichik harf, bo'sh joy farqi yo'q) → (pin, o'yin). Lock ichida."""
+    s = str(raw or "").strip()
+    if re.fullmatch(r"\d{6}", s):
+        return (s, GAMES[s]) if s in GAMES else (None, None)
+    s = re.sub(r"[^A-Za-z0-9]", "", s).upper()
+    for pin, g in GAMES.items():
+        if s and g.get("code") == s:
+            return pin, g
+    return None, None
+
+
+def find_game(raw) -> tuple:
+    with _kh_lock:
+        pin, g = _kh_find(raw)
+        return (pin, g) if g is not None and g["state"] != "end" else (None, None)
+
+
+def live_games() -> list:
+    """Telegram bot uchun: tugamagan jonli viktorinalar."""
+    with _kh_lock:
+        _kh_cleanup()
+        games = sorted(((p, g) for p, g in GAMES.items() if g["state"] != "end"), key=lambda x: -x[1]["touched"])
+        return [{"pin": p, "code": g.get("code", ""), "title": g["title"], "players": len(g["players"]), "state": g["state"]}
+                for p, g in games]
+
+
 def _kh_cleanup() -> None:
     now = time.time()
     for pin in [p for p, g in GAMES.items() if now - g["touched"] > 3 * 3600 or (g["state"] == "end" and now - g["touched"] > 1800)]:
@@ -575,13 +614,16 @@ def api_kh_host(qid: int):
         pin = str(random.randint(100000, 999999))
         while pin in GAMES:
             pin = str(random.randint(100000, 999999))
+        code = _kh_code()
         GAMES[pin] = {"host": me, "host_name": user["name"], "title": r["title"], "qs": qs, "state": "lobby", "i": -1,
-                      "t0": 0, "players": {}, "touched": time.time(), "paid": False}
+                      "t0": 0, "players": {}, "touched": time.time(), "paid": False, "code": code}
     db.execute("UPDATE kh_quiz SET plays = plays + 1 WHERE id = ?", (qid,))
     db.commit()
     if _staff(user) and (request.get_json(silent=True) or {}).get("announce"):
-        classroom.notify_all_users(f"🎯 Jonli viktorina «{r['title']}» boshlanyapti! PIN: {pin}", f"/panel#kahoot/play/{pin}")
-    return jsonify(pin=pin)
+        classroom.notify_all_users(f"🎯 Jonli viktorina «{r['title']}» boshlanyapti! PIN: {pin} (kod: {code})", f"/panel#kahoot/play/{pin}")
+        import tg_bot
+        tg_bot.quiz_started(r["title"], code)
+    return jsonify(pin=pin, code=code)
 
 
 def _kh_tick(g) -> None:
@@ -621,11 +663,10 @@ def _kh_pay(db, g) -> None:
 @login_required
 def api_kh_join():
     user, me = _me()
-    pin = str((request.get_json(silent=True) or {}).get("pin") or "").strip()
     with _kh_lock:
-        g = GAMES.get(pin)
+        pin, g = _kh_find((request.get_json(silent=True) or {}).get("pin"))
         if g is None or g["state"] == "end":
-            return _err("Bunday PIN topilmadi yoki o'yin tugagan", 404)
+            return _err("Bunday PIN yoki kod topilmadi yoki o'yin tugagan", 404)
         if g["host"] == me:
             return jsonify(pin=pin, host=True)
         if me not in g["players"]:
@@ -648,7 +689,7 @@ def api_kh_state(pin: str):
         host = g["host"] == me
         if not host and me not in g["players"]:
             return _err("Avval PIN bilan kiring", 403)
-        out = {"pin": pin, "title": g["title"], "state": g["state"], "i": g["i"], "total": len(g["qs"]), "host": host,
+        out = {"pin": pin, "code": g.get("code", ""), "title": g["title"], "state": g["state"], "i": g["i"], "total": len(g["qs"]), "host": host,
                "players": len(g["players"]), "host_name": g["host_name"]}
         if g["state"] in ("q", "reveal"):
             q = g["qs"][g["i"]]
