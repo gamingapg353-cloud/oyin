@@ -410,6 +410,16 @@
         return;
       }
       c.append(el('p', '', `✅ Ulangan: @${d.username}`));
+      const fixOut = el('div', 'muted');
+      const fix = el('div', 'btn-line');
+      fix.append(btn('🔄 Botni yangilash (menyu va ulanish)', 'btn--ghost', (e) => {
+        e.target.disabled = true;
+        fixOut.textContent = 'Tekshirilmoqda…';
+        api('/api/telegram/refresh', { method: 'POST' }).then((r) => {
+          fixOut.replaceChildren(...r.lines.map((t) => el('div', '', t)), el('div', 'muted', r.hint));
+        }).catch((err) => { fixOut.textContent = ''; fail(err); }).finally(() => { e.target.disabled = false; });
+      }));
+      c.append(fix, fixOut);
       // Owner'ning o'z Telegrami: AI xabarlari, shikoyatlar va «Ustozga xabar»lar keladi
       const o = d.owner || { linked: false, kinds: [] };
       c.append(el('h3', 'deco-h', '📲 Sizning Telegramingizga ham kelsin'));

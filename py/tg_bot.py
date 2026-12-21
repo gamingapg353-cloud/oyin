@@ -111,11 +111,33 @@ def _send(chat_id: int, text: str, buttons=None, keyboard: bool = False) -> dict
     return _call("sendMessage", _msg(chat_id, text, buttons, keyboard))
 
 
-def setup(token: str) -> None:
-    """Bot menyusi (/ bosilganda chiqadigan buyruqlar)."""
-    res = _post(token, "setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]})
-    if res.get("ok"):
-        set_setting("tg_cmds", CMDS_VER)
+# Telegram menyuni shu tartibda tanlaydi: shaxsiy chatlar (til → umumiy), keyin hamma joy (til → umumiy).
+# «Shaxsiy chatlar» ga qo'ysak, BotFather'da qo'yilgan eski menyu (qaysi tilda bo'lmasin) ko'rinmay qoladi.
+MENU_SCOPES = (("all_private_chats", ""), ("all_private_chats", "uz"), ("all_private_chats", "ru"), ("all_private_chats", "en"), ("default", ""))
+_setup_try = {"t": 0.0}
+
+
+def setup(token: str) -> dict:
+    """Bot menyusi (/ bosilganda chiqadigan buyruqlar) va «Menu» tugmasi — hamma tillar uchun."""
+    cmds = [{"command": c, "description": d} for c, d in COMMANDS]
+    first = {}
+    for scope, lang in MENU_SCOPES:
+        res = _post(token, "setMyCommands", {"commands": cmds, "scope": {"type": scope}, **({"language_code": lang} if lang else {})})
+        first = first or res
+        if not res.get("ok"):
+            return res
+    _post(token, "setChatMenuButton", {"menu_button": {"type": "commands"}})
+    set_setting("tg_cmds", CMDS_VER)
+    return first
+
+
+def tick(db) -> None:
+    """portal.tick chaqiradi: menyu eski bo'lsa — o'zi yangilaydi (10 daqiqada ko'pi bilan bir urinish)."""
+    token = get_setting("tg_token")
+    if not token or get_setting("tg_cmds") == CMDS_VER or time.time() - _setup_try["t"] < 600:
+        return
+    _setup_try["t"] = time.time()
+    setup(token)
 
 
 # --------------------------------------------------------------------------- #
@@ -439,6 +461,36 @@ def api_owner_test():
     if not res.get("ok"):
         return jsonify(error="Yuborilmadi — Telegram'da botni ochib «Start»ni bosganmisiz?"), 400
     return jsonify(ok=True)
+
+
+@bp.post("/api/telegram/refresh")
+@owner_required
+def api_refresh():
+    """«Botni yangilash»: menyuni qayta qo'yadi va bot saytga to'g'ri ulanganini tekshiradi (kerak bo'lsa qayta ulaydi)."""
+    token, secret = get_setting("tg_token"), get_setting("tg_secret")
+    if not token:
+        return jsonify(error="Avval botni ulang"), 400
+    out = []
+    menu = setup(token)
+    out.append("✅ Menyu yangilandi: /viktorinapin, /xabar, /hisobot, /obuna, /stop" if menu.get("ok")
+               else f"⚠️ Menyu yangilanmadi: {str(menu.get('description') or 'Telegram bilan aloqa yo‘q')[:120]}")
+    want = f"https://{request.host}/tg/hook"
+    info = _post(token, "getWebhookInfo", {}).get("result") or {}
+    if info.get("url") != want and secret:
+        hook = _post(token, "setWebhook", {"url": want, "secret_token": secret, "allowed_updates": ["message"]})
+        out.append("🔧 Bot saytga qayta ulandi" if hook.get("ok") else f"⚠️ Bot saytga ulanmadi: {str(hook.get('description') or '')[:120]}")
+        info = _post(token, "getWebhookInfo", {}).get("result") or {}
+    if info.get("url") == want:
+        err = str(info.get("last_error_message") or "")
+        when = info.get("last_error_date") or 0
+        out.append(f"⚠️ Oxirgi xato ({time.strftime('%d.%m %H:%M', time.gmtime(when + 5 * 3600))}): {err[:120]}"
+                   if err and time.time() - when < 3600 else "✅ Bot saytga ulangan — xabarlar kelyapti")
+        if info.get("pending_update_count"):
+            out.append(f"⏳ Navbatda {info['pending_update_count']} ta xabar")
+    elif info:
+        out.append("⚠️ Bot boshqa manzilga ulangan — «Botni uzish» qilib, tokenni qayta qo'ying")
+    set_setting("tg_site", request.host)
+    return jsonify(lines=out, hint="Telegram eski menyuni eslab qoladi: bot bilan chatni yopib, qayta oching (yoki Telegramni qayta ishga tushiring).")
 
 
 @bp.delete("/api/telegram/owner")

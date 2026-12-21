@@ -52,7 +52,7 @@ _tick_at = {"t": 0.0}
 
 
 def tick(db) -> None:
-    for fn in (_tick_lessons, _tick_streaks, _tick_weekly, *TICKS, _flush_push):
+    for fn in (_tick_lessons, _tick_streaks, _tick_weekly, tg_bot.tick, *TICKS, _flush_push):
         try:
             fn(db)
         except Exception as err:  # vaqtli ish sahifani yiqitmasin
