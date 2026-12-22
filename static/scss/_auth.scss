@@ -195,6 +195,13 @@ $auth-tall: url("../icons/login-tall.webp"); // telefon
     }
   }
 
+  .step {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    width: 100%;
+  }
+
   .password-box {
     position: relative;
     width: 100%;

@@ -685,6 +685,13 @@ a {
   text-align: center;
 }
 
+.page-auth .step {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  width: 100%;
+}
+
 .page-auth .password-box {
   position: relative;
   width: 100%;

@@ -128,7 +128,7 @@
     const h = el('div', 'school-card__head');
     const i = el('span', 'card__icon');
     i.append(icon('lock'));
-    h.append(i, el('h2', '', 'Kirish usullari: email kod, Google, GitHub'));
+    h.append(i, el('h2', '', "Kirish usullari: ro'yxatdan o'tish, email kod, Google, GitHub"));
     c.append(h);
     root.append(c);
 
@@ -142,7 +142,17 @@
 
     function draw(d) {
       [...c.children].slice(1).forEach((x) => x.remove());
-      c.append(el('p', 'muted', `Bu usullar bilan faqat emaili akkauntiga yozilgan o'quvchi kiradi (hozir ${d.with_email} / ${d.users}). Emailni o'quvchi o'z profilida qo'shadi yoki siz «Ism, login va parol» oynasida yozib berasiz. Owner faqat login va parol bilan kiradi.`));
+      const allow = el('label', 'pick');
+      const box = el('input', '');
+      box.type = 'checkbox';
+      box.checked = d.signup;
+      box.addEventListener('change', () => api('/api/signin/signup', { method: 'POST', body: { on: box.checked } }).then(draw).catch(fail));
+      allow.append(box, el('span', '', "Yangi odamlar o'zi ro'yxatdan o'ta olsin"));
+      const ways = [d.mail.on && 'emailga kod', ...d.oauth.filter((o) => o.on).map((o) => NAMES[o.id])].filter(Boolean);
+      c.append(allow, el('p', ways.length ? 'muted' : 'form-error', ways.length
+        ? `Hozir ishlaydi: ${ways.join(', ')}. Har yangi akkaunt haqida sizga xabar keladi. Sayt internetda ochiq: begonalar kirsa, shu belgini olib qo'ying.`
+        : "Hali hech biri ishlamaydi: pastda kamida Gmail'ni ulang"));
+      c.append(el('p', 'muted', `Eski o'quvchilar bu usullar bilan kirishi uchun emaili akkauntiga yozilgan bo'lishi kerak (hozir ${d.with_email} / ${d.users}): o'zi profilida qo'shadi yoki siz «Ism, login va parol» oynasida yozib berasiz. Owner faqat login va parol bilan kiradi.`));
 
       c.append(el('h3', 'deco-h', '✉️ Emailga kod'));
       if (d.mail.on) {

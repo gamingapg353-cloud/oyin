@@ -88,23 +88,22 @@
     }
   });
 
-  if (mail) {
-    const emailInput = mail.elements.email;
-    const code = mail.elements.code;
-    const send = mail.querySelector('button[type="submit"]');
-    const resend = mail.querySelector('[data-resend]');
-    const lead = mail.querySelector('[data-email-lead]');
+  // Ikki qadamli forma: 1) ma'lumot yuboriladi, emailga kod ketadi; 2) kod tasdiqlanadi.
+  // «Email bilan kirish» ham, «Ro'yxatdan o'tish» ham shu bilan ishlaydi.
+  function codeForm(f, { read, askUrl, askText, verifyText, lead, onStep }) {
+    const code = f.elements.code;
+    const send = f.querySelector('button[type="submit"]');
+    const resend = f.querySelector('[data-resend]');
+    const leadEl = f.querySelector('[data-lead]');
     let sentTo = '';
     let timer = 0;
 
     function setStep(email) {
       sentTo = email;
-      code.hidden = !email;
       resend.hidden = !email;
-      send.textContent = email ? 'Tasdiqlash' : 'Kod yuborish';
-      lead.textContent = email
-        ? `Agar ${email} saytda bo'lsa, unga kod yubordik. Kelmasa, «Spam»ni ham qarang.`
-        : 'Emailingizga 6 xonali kod yuboramiz';
+      send.textContent = email ? verifyText : askText;
+      leadEl.textContent = lead(email);
+      onStep(email);
     }
 
     function countdown(sec) {
@@ -121,63 +120,125 @@
     }
 
     async function ask() {
-      const email = emailInput.value.trim().toLowerCase();
-      if (!email) { showError(mail, 'Emailni yozing'); emailInput.focus(); return; }
+      const body = read();
+      if (!body) return;
       send.disabled = true;
+      resend.disabled = true;
       try {
-        const data = await api('/api/login/email', { method: 'POST', body: { email } });
-        hideError(mail);
-        setStep(email);
+        const data = await api(askUrl, { method: 'POST', body });
+        hideError(f);
+        setStep(body.email);
         countdown(data.wait);
         code.value = '';
         code.focus();
       } catch (err) {
-        showError(mail, err.message);
+        showError(f, err.message);
+        if (err.data?.field) f.elements[err.data.field].focus();
+        resend.disabled = false;
       } finally {
         send.disabled = false;
       }
     }
 
     async function verify() {
-      if (!/^\d{6}$/.test(code.value)) { showError(mail, '6 xonali kodni yozing'); code.focus(); return; }
+      if (!/^\d{6}$/.test(code.value)) { showError(f, '6 xonali kodni yozing'); code.focus(); return; }
       send.disabled = true;
       try {
-        const data = await api('/api/login/email/verify', { method: 'POST', body: { email: sentTo, code: code.value } });
+        const data = await api(`${askUrl}/verify`, { method: 'POST', body: { email: sentTo, code: code.value } });
         store.set('lastRole', 'user');
         window.location.href = data.redirect;
       } catch (err) {
-        showError(mail, err.message);
+        showError(f, err.message);
         send.disabled = false;
         code.select();
       }
     }
 
-    mail.addEventListener('submit', (event) => {
+    f.addEventListener('submit', (event) => {
       event.preventDefault();
       if (sentTo) verify(); else ask();
     });
     resend.addEventListener('click', ask);
-    emailInput.addEventListener('input', () => { hideError(mail); if (sentTo) setStep(''); });
-    code.addEventListener('input', () => {
-      hideError(mail);
+    f.addEventListener('input', (event) => {
+      hideError(f);
+      if (event.target !== code) return;
       code.value = code.value.replace(/\D/g, '');
       if (code.value.length === 6 && !send.disabled) verify();
     });
+    return { back: () => { hideError(f); setStep(''); }, sent: () => Boolean(sentTo) };
+  }
+
+  if (mail) {
+    const emailInput = mail.elements.email;
+    const flow = codeForm(mail, {
+      askUrl: '/api/login/email',
+      askText: 'Kod yuborish',
+      verifyText: 'Tasdiqlash',
+      read: () => {
+        const email = emailInput.value.trim().toLowerCase();
+        if (email) return { email };
+        showError(mail, 'Emailni yozing');
+        emailInput.focus();
+        return null;
+      },
+      lead: (email) => (email
+        ? `Agar ${email} saytda bo'lsa, unga kod yubordik. Kelmasa, «Spam»ni ham qarang.`
+        : 'Emailingizga 6 xonali kod yuboramiz'),
+      onStep: (email) => { mail.elements.code.hidden = !email; },
+    });
+    emailInput.addEventListener('input', () => { if (flow.sent()) flow.back(); });
+  }
+
+  // ---------------- Ro'yxatdan o'tish ----------------
+  const reg = $('signup-form');
+  if (!reg.elements.name.disabled) {
+    const [step1, step2] = reg.querySelectorAll('[data-step]');
+    const edit = reg.querySelector('[data-edit]');
+    const flow = codeForm(reg, {
+      askUrl: '/api/signup',
+      askText: "Ro'yxatdan o'tish",
+      verifyText: 'Akkaunt ochish',
+      read: () => {
+        const { name, email, password } = reg.elements;
+        const empty = [name, email, password].find((x) => !x.value.trim());
+        if (empty) {
+          showError(reg, "Hamma joyni to'ldiring");
+          empty.focus();
+          return null;
+        }
+        return { name: name.value.trim(), email: email.value.trim().toLowerCase(), password: password.value.trim() };
+      },
+      lead: (email) => (email ? `${email} ga 6 xonali kod yubordik. Kelmasa, «Spam»ni ham qarang.` : ''),
+      onStep: (email) => {
+        step1.hidden = Boolean(email);
+        step2.hidden = !email;
+        edit.hidden = !email;
+        reg.querySelector('[data-title]').textContent = email ? 'Kodni yozing' : 'Akkaunt ochish';
+      },
+    });
+    edit.addEventListener('click', () => { flow.back(); reg.elements.name.focus(); });
   }
 
   // ---------------- Google / GitHub'dan xato bilan qaytsa ----------------
   const PROBLEMS = {
     yoqilmagan: 'Google va GitHub bilan kirish tez orada ochiladi. Hozircha login va parol bilan kiring',
-    eskirgan: "Kirish vaqti o'tib ketdi. Qaytadan bosing",
-    bekor: 'Kirish bekor qilindi',
+    eskirgan: "Vaqti o'tib ketdi. Qaytadan bosing",
+    bekor: 'Bekor qilindi',
     aloqa: "Google yoki GitHub javob bermadi. Birozdan keyin urinib ko'ring",
-    topilmadi: "Bu email saytda yo'q. Avval login va parol bilan kirib, profilingizga emailingizni qo'shing",
+    topilmadi: "Bu email saytda yo'q. Yangi bo'lsangiz — «Ro'yxatdan o'tish»ni bosing. Akkauntingiz bo'lsa — login va parol bilan kiring",
     qurilma: "Bu akkaunt boshqa qurilmaga tegishli. Ustozingizdan ruxsat so'rang",
+    yopiq: "Ro'yxatdan o'tish hozir yopiq. Login va parolni ustozingizdan oling",
+    emailsiz: 'U yerda tasdiqlangan emailingiz topilmadi. Emailni tasdiqlab, qayta bosing',
+    kop: "Juda ko'p akkaunt ochildi. Bir soatdan keyin urinib ko'ring",
   };
-  const problem = PROBLEMS[new URLSearchParams(window.location.search).get('xato')];
+  const query = new URLSearchParams(window.location.search);
+  const problem = PROBLEMS[query.get('xato')];
   if (problem) {
-    showError(form, problem);
+    const onReg = query.get('yangi') === '1';
+    if (onReg) slide(true);
+    showError(onReg ? reg : form, problem);
     window.history.replaceState(null, '', '/');
+    if (onReg) return;
   }
 
   loginInput.focus();

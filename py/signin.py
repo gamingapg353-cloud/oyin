@@ -1,7 +1,9 @@
-"""Parolsiz kirish: emailga kod, Google va GitHub.
+"""Ro'yxatdan o'tish va parolsiz kirish: emailga kod, Google va GitHub.
 
 Qoidalar:
-- Bu yerdan yangi akkaunt OCHILMAYDI: faqat emaili akkauntga yozilgan o'quvchi kiradi.
+- Yangi akkaunt faqat «Ro'yxatdan o'tish» tomonida ochiladi va faqat email tasdiqlangach (kod, Google yoki GitHub).
+- «Kirish» tomonidagi Google/GitHub yangi akkaunt ochmaydi: aks holda emaili yozilmagan eski o'quvchiga ikkinchi akkaunt ochilib qolardi.
+- Owner ro'yxatdan o'tishni Sozlamalarda yopib qo'ya oladi (signup_off).
 - Owner faqat login va parol bilan kiradi (email ochilib qolsa ham sayt ochilmasin).
 - Begona qurilma himoyasi (classroom.login_check) bu yerda ham ishlaydi.
 - Gmail paroli va OAuth kalitlari faqat bazadagi settings'da turadi, brauzerga qaytarilmaydi.
@@ -26,7 +28,9 @@ from flask import Blueprint, current_app, jsonify, redirect, request, session
 
 import classroom
 import config
-from core import current_user, get_db, get_setting, login_required, owner_required, set_setting, text_field, verify_password
+import mod
+from core import (current_user, get_db, get_setting, hash_password, login_required, now_iso, owner_required, set_setting,
+                  text_field, verify_password)
 
 bp = Blueprint("signin", __name__)
 
@@ -37,6 +41,8 @@ RESEND = 60               # qayta yuborishgacha kutish
 PER_HOUR = 5              # bitta emailga soatiga
 IP_HOUR = 60              # bitta tarmoqdan soatiga (butun sinf bitta Wi-Fi'da bo'lishi mumkin)
 MAIL_DAY = 400            # Gmail kuniga ~500 ta xat yuboradi — zaxira bilan
+NEW_HOUR = 40             # bitta tarmoqdan soatiga nechta yangi akkaunt
+MIN_PASSWORD, MAX_FIELD = 6, 64
 BAD_CODE = "Kod noto'g'ri yoki eskirgan"
 
 SCHEMA = """
@@ -48,6 +54,15 @@ CREATE TABLE IF NOT EXISTS email_codes (
     hash    TEXT NOT NULL,               -- kodning o'zi saqlanmaydi
     exp     REAL NOT NULL,
     tries   INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS signups (     -- kodi hali tasdiqlanmagan ro'yxatdan o'tishlar
+    id            TEXT PRIMARY KEY,      -- shu brauzer sessiyasidagi belgi: boshqa odam yuborgan ariza aralashib ketmasin
+    name          TEXT NOT NULL,
+    email         TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    hash          TEXT NOT NULL,
+    exp           REAL NOT NULL,
+    tries         INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -87,8 +102,12 @@ def oauth_on(provider: str) -> bool:
 
 
 def public_state() -> dict:
-    """Kirish sahifasida qaysi tugmalar ko'rinadi."""
-    return {"email": mail_on(), "google": oauth_on("google"), "github": oauth_on("github")}
+    """Kirish sahifasida nimalar ochiq."""
+    return {"email": mail_on(), "signup": mail_on() and signup_open(), "signup_open": signup_open()}
+
+
+def signup_open() -> bool:
+    return get_setting("signup_off") != "1"
 
 
 def open_session(row) -> str | None:
@@ -196,23 +215,30 @@ def _send_later(msg: EmailMessage) -> None:
 # --------------------------------------------------------------------------- #
 #  Kod
 # --------------------------------------------------------------------------- #
-def _hash(purpose: str, user_id: int, email: str, code: str) -> str:
+def _hash(purpose: str, user_id: int | str, email: str, code: str) -> str:
     key = current_app.config["SECRET_KEY"].encode()
     return hmac.new(key, f"{purpose}|{user_id}|{email}|{code}".encode(), hashlib.sha256).hexdigest()
 
 
+def _new_code() -> str:
+    return f"{secrets.randbelow(10 ** 6):06d}"
+
+
+def _mail_code(email: str, name: str, what: str, code: str) -> None:
+    _send_later(_letter(email, f"{code} — {what.lower()} kodi",
+                        f"Salom, {name}!\n\n{what} kodingiz: {code}\n\n"
+                        f"Kod {CODE_TTL // 60} daqiqa ishlaydi. Uni hech kimga bermang, ustozga ham.\n"
+                        "Kodni siz so'ramagan bo'lsangiz, bu xatga e'tibor bermang.\n"))
+
+
 def _issue(db, purpose: str, user_id: int, name: str, email: str) -> None:
-    code = f"{secrets.randbelow(10 ** 6):06d}"
+    code = _new_code()
     now = time.time()
     db.execute("DELETE FROM email_codes WHERE exp < ? OR (purpose = ? AND user_id = ?)", (now, purpose, user_id))
     db.execute("INSERT INTO email_codes (email, purpose, user_id, hash, exp) VALUES (?, ?, ?, ?, ?)",
                (email, purpose, user_id, _hash(purpose, user_id, email, code), now + CODE_TTL))
     db.commit()
-    what = "Saytga kirish" if purpose == "login" else "Emailni tasdiqlash"
-    _send_later(_letter(email, f"{code} — {what.lower()} kodi",
-                        f"Salom, {name}!\n\n{what} kodingiz: {code}\n\n"
-                        f"Kod {CODE_TTL // 60} daqiqa ishlaydi. Uni hech kimga bermang, ustozga ham.\n"
-                        "Kodni siz so'ramagan bo'lsangiz, bu xatga e'tibor bermang.\n"))
+    _mail_code(email, name, "Saytga kirish" if purpose == "login" else "Emailni tasdiqlash", code)
 
 
 def _use(db, purpose: str, email: str, code: str, user_id: int | None = None) -> int | None:
@@ -269,6 +295,123 @@ def api_login_email_verify():
     if problem:
         return _err(problem, 403, blocked=True)
     return jsonify(ok=True, role="user", redirect="/panel")
+
+
+# --------------------------------------------------------------------------- #
+#  Ro'yxatdan o'tish: ism, email, parol → emailga kod → yangi akkaunt
+# --------------------------------------------------------------------------- #
+NAME_RE = re.compile(r"[^\W\d_][\w .'`ʻʼ‘’-]{1,39}")
+
+
+def _same_name(db, name: str) -> bool:
+    low = name.casefold()
+    return low == config.OWNER_NAME.casefold() or any(r["name"].casefold() == low for r in db.execute("SELECT name FROM users"))
+
+
+def _name_problem(db, name: str) -> str | None:
+    if not NAME_RE.fullmatch(name):
+        return "Ismni to'g'ri yozing (2–40 ta harf)"
+    if mod.bad_word(name):
+        return "Bunday ism bo'lmaydi, boshqasini yozing"
+    if _same_name(db, name):
+        return "Bu ism band — familiyangizni ham qo'shib yozing"
+    return None
+
+
+def _free_name(db, raw) -> str:
+    """Google/GitHub'dan kelgan ismni saytga moslaydi: yaroqsiz bo'lsa «O'quvchi», band bo'lsa oxiriga son."""
+    name = re.sub(r"\s+", " ", re.sub(r"[^\w .'`ʻʼ‘’-]|_", " ", str(raw or ""))).strip()[:32].strip()
+    if not NAME_RE.fullmatch(name) or mod.bad_word(name):
+        name = "O'quvchi"
+    out = name
+    while _same_name(db, out):
+        out = f"{name} {secrets.randbelow(900) + 100}"
+    return out
+
+
+def _create_account(db, name: str, email: str, password_hash: str):
+    """Yangi o'quvchi. Login ismdan yasaladi (emaildan emas). Email band bo'lsa — None."""
+    base = re.sub(r"[^a-z0-9]", "", name.casefold())[:20] or "user"
+    taken = {r["login"].casefold() for r in db.execute("SELECT login FROM users")} | {config.OWNER_LOGIN.casefold()}
+    login = base
+    while login in taken:
+        login = f"{base}{secrets.randbelow(9000) + 1000}"
+    try:
+        uid = db.execute("INSERT INTO users (name, login, password_hash, email, created_at) VALUES (?, ?, ?, ?, ?)",
+                         (name, login, password_hash, email, now_iso())).lastrowid
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return None
+    classroom.notify(f"u{uid}", f"👋 Xush kelibsiz, {name}! Loginingiz: {login}. Emailingiz bilan ham kira olasiz", f"/panel#profile/{uid}")
+    classroom.notify("owner", f"🆕 Yangi akkaunt: {name} ({email}) o'zi ro'yxatdan o'tdi", f"/panel#profile/{uid}")
+    return db.execute("SELECT id, name, session_version FROM users WHERE id = ?", (uid,)).fetchone()
+
+
+@bp.post("/api/signup")
+def api_signup():
+    if not signup_open():
+        return _err("Ro'yxatdan o'tish hozir yopiq. Login va parolni ustozingizdan oling", 403)
+    if not mail_on():
+        return _err("Ro'yxatdan o'tish tez orada ochiladi. Hozircha login va parolni ustozingizdan oling")
+    data = _json()
+    name, password = re.sub(r"\s+", " ", text_field(data, "name")), text_field(data, "password")
+    email = clean_email(data.get("email"))
+    db = get_db()
+    problem = _name_problem(db, name)
+    if problem:
+        return _err(problem, field="name")
+    if not email:
+        return _err("Emailni to'g'ri yozing", field="email")
+    if not MIN_PASSWORD <= len(password) <= MAX_FIELD:
+        return _err(f"Parol kamida {MIN_PASSWORD} ta belgi bo'lsin", field="password")
+    refused = _ask_problem(email)
+    if refused:
+        return refused
+    if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+        # Email bandligini sahifada aytmaymiz — faqat email egasi xatdan biladi
+        _send_later(_letter(email, "Sizda akkaunt bor", f"Salom!\n\nBu email bilan saytda akkaunt ochilgan, yangisini ochish shart emas.\n"
+                            "Kirish sahifasida «Parolni unutdingizmi?»ni bosing — emailingizga kirish kodi keladi.\n"))
+        return jsonify(ok=True, wait=RESEND)
+    token = session.get("signup") or secrets.token_urlsafe(18)
+    session["signup"] = token
+    code = _new_code()
+    now = time.time()
+    db.execute("DELETE FROM signups WHERE exp < ?", (now,))
+    db.execute("INSERT OR REPLACE INTO signups (id, name, email, password_hash, hash, exp) VALUES (?, ?, ?, ?, ?, ?)",
+               (token, name, email, hash_password(password), _hash("signup", token, email, code), now + CODE_TTL))
+    db.commit()
+    _mail_code(email, name, "Ro'yxatdan o'tish", code)
+    return jsonify(ok=True, wait=RESEND)
+
+
+@bp.post("/api/signup/verify")
+def api_signup_verify():
+    if not signup_open():
+        return _err("Ro'yxatdan o'tish hozir yopiq", 403)
+    data = _json()
+    email, code = clean_email(data.get("email")), _code_field(data)
+    if len(code) != 6:
+        return _err("6 xonali kodni yozing")
+    db = get_db()
+    row = db.execute("SELECT * FROM signups WHERE id = ? AND email = ? AND exp > ?", (session.get("signup") or "", email, time.time())).fetchone()
+    if row is None:
+        return _err(BAD_CODE, 401)
+    counted = db.execute("UPDATE signups SET tries = tries + 1 WHERE id = ? AND tries < ?", (row["id"], CODE_TRIES)).rowcount
+    db.commit()
+    if not counted or not hmac.compare_digest(row["hash"], _hash("signup", row["id"], email, code)):
+        return _err(BAD_CODE, 401)
+    if _same_name(db, row["name"]):  # kod kelguncha shu ismni boshqa odam olib qo'ydi
+        return _err("Bu ism band bo'lib qoldi — orqaga qaytib, familiyangizni ham qo'shing", 409)
+    gone = db.execute("DELETE FROM signups WHERE id = ?", (row["id"],)).rowcount
+    db.commit()
+    user = _create_account(db, row["name"], email, row["password_hash"]) if gone else None
+    if user is None:
+        return _err("Bu email bilan akkaunt ochilgan. «Kirish»ni bosing", 409)
+    problem = open_session(user)
+    if problem:
+        return _err(problem, 403)
+    return jsonify(ok=True, redirect="/panel")
 
 
 # --------------------------------------------------------------------------- #
@@ -357,7 +500,7 @@ def api_user_email(user_id: int):
 # --------------------------------------------------------------------------- #
 PROVIDERS = {
     "google": {"auth": "https://accounts.google.com/o/oauth2/v2/auth", "token": "https://oauth2.googleapis.com/token",
-               "scope": "openid email", "extra": {"prompt": "select_account"}},
+               "scope": "openid email profile", "extra": {"prompt": "select_account"}},
     "github": {"auth": "https://github.com/login/oauth/authorize", "token": "https://github.com/login/oauth/access_token",
                "scope": "user:email", "extra": {}},
 }
@@ -380,59 +523,85 @@ def _callback(provider: str) -> str:
     return f"{scheme}://{request.host}/api/oauth/{provider}/callback"
 
 
-def _verified_emails(provider: str, token: str) -> list[str] | None:
-    """Google/GitHub tasdiqlagan emaillar (asosiysi birinchi). None — javob kelmadi."""
+def _who(provider: str, token: str) -> tuple[list[str], str] | None:
+    """Google/GitHub tasdiqlagan emaillar (asosiysi birinchi) va ism. None — javob kelmadi."""
     if provider == "google":
         info = _http("https://openidconnect.googleapis.com/v1/userinfo", token=token)
         if not isinstance(info, dict):
             return None
-        found = [info.get("email")] if info.get("email_verified") is True else []
+        found, name = [info.get("email")] if info.get("email_verified") is True else [], info.get("name")
     else:
         info = _http("https://api.github.com/user/emails", token=token)
         if not isinstance(info, list):
             return None
         good = [x for x in info if isinstance(x, dict) and x.get("verified") is True]
         found = [x.get("email") for x in sorted(good, key=lambda x: not x.get("primary"))]
-    return [e for e in map(clean_email, found) if e]
+        me = _http("https://api.github.com/user", token=token)
+        name = (me.get("name") or me.get("login")) if isinstance(me, dict) else ""
+    # GitHub'ning yashirin manzili (…@users.noreply.github.com) xat olmaydi — akkauntga yozilmaydi
+    return [e for e in map(clean_email, found) if e and not e.endswith("noreply.github.com")], str(name or "")
 
 
 @bp.get("/api/oauth/<provider>/start")
 def api_oauth_start(provider: str):
+    new = request.args.get("new") == "1"   # «Ro'yxatdan o'tish» tomonidan bosildi
     if provider not in PROVIDERS or not oauth_on(provider):
-        return redirect("/?xato=yoqilmagan")
+        return _back("yoqilmagan", new)
+    if new and not signup_open():
+        return _back("yopiq", new)
     p = PROVIDERS[provider]
     state = secrets.token_urlsafe(24)
-    session["oauth"] = {"p": provider, "s": state, "t": time.time()}
+    session["oauth"] = {"p": provider, "s": state, "t": time.time(), "new": new}
     return redirect(p["auth"] + "?" + urlencode({
         "client_id": get_setting(f"{provider}_id"), "redirect_uri": _callback(provider), "response_type": "code",
         "scope": p["scope"], "state": state, **p["extra"]}))
 
 
+def _back(problem: str, new: bool):
+    return redirect(f"/?xato={problem}" + ("&yangi=1" if new else ""))
+
+
 @bp.get("/api/oauth/<provider>/callback")
 def api_oauth_callback(provider: str):
     want = session.pop("oauth", None) or {}
+    new = bool(want.get("new"))
     if provider not in PROVIDERS or not oauth_on(provider):
-        return redirect("/?xato=yoqilmagan")
+        return _back("yoqilmagan", new)
     state = request.args.get("state", "")
     if (want.get("p") != provider or time.time() - want.get("t", 0) > 600
             or not hmac.compare_digest(str(want.get("s", "")).encode(), state.encode())):
-        return redirect("/?xato=eskirgan")
+        return _back("eskirgan", new)
     code = request.args.get("code")
     if not code:
-        return redirect("/?xato=bekor")
+        return _back("bekor", new)
     got = _http(PROVIDERS[provider]["token"], {
         "client_id": get_setting(f"{provider}_id"), "client_secret": get_setting(f"{provider}_secret"),
         "code": code, "redirect_uri": _callback(provider), "grant_type": "authorization_code"})
     token = got.get("access_token") if isinstance(got, dict) else None
-    emails = _verified_emails(provider, token) if token else None
-    if emails is None:
-        return redirect("/?xato=aloqa")
+    who = _who(provider, token) if token else None
+    if who is None:
+        return _back("aloqa", new)
+    emails, name = who
     db = get_db()
+    row = None
     for email in emails:
         row = db.execute("SELECT id, name, session_version FROM users WHERE email = ?", (email,)).fetchone()
         if row:
-            return redirect("/?xato=qurilma" if open_session(row) else "/panel")
-    return redirect("/?xato=topilmadi")
+            break
+    if row is None:
+        if not new:
+            return _back("topilmadi", new)
+        if not emails:
+            return _back("emailsiz", new)
+        if not signup_open():
+            return _back("yopiq", new)
+        if _too_many(f"new:{_ip()}", NEW_HOUR):
+            return _back("kop", new)
+        # Parol tasodifiy: bu akkauntga Google/GitHub yoki emailga kelgan kod bilan kiriladi
+        row = _create_account(db, _free_name(db, name), emails[0], hash_password(secrets.token_urlsafe(24)))
+        if row is None:
+            return _back("aloqa", new)
+    return _back("qurilma", new) if open_session(row) else redirect("/panel")
 
 
 # --------------------------------------------------------------------------- #
@@ -442,6 +611,7 @@ def _state() -> dict:
     return {
         "mail": {"on": mail_on(), "user": get_setting("mail_user"), "problem": get_setting("mail_err")},
         "oauth": [{"id": p, "on": oauth_on(p), "callback": _callback(p), "site": _callback(p).split("/api/")[0]} for p in PROVIDERS],
+        "signup": signup_open(),
         "with_email": get_db().execute("SELECT COUNT(*) FROM users WHERE email IS NOT NULL").fetchone()[0],
         "users": get_db().execute("SELECT COUNT(*) FROM users").fetchone()[0],
     }
@@ -519,4 +689,12 @@ def api_signin_oauth_remove(provider: str):
         return _err("Topilmadi", 404)
     set_setting(f"{provider}_id", None)
     set_setting(f"{provider}_secret", None)
+    return jsonify(_state())
+
+
+@bp.post("/api/signin/signup")
+@owner_required
+def api_signin_signup():
+    """Owner ro'yxatdan o'tishni ochadi yoki yopadi."""
+    set_setting("signup_off", None if _json().get("on") else "1")
     return jsonify(_state())

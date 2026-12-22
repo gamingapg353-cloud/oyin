@@ -48,7 +48,7 @@ Kalit bo'lmasa ham sayt ishlaydi — topshiriqlarni owner o'zi baholaydi.
 | **Owner** | Kirish sahifasi, «Kirish» | `.env` dagi `OWNER_LOGIN` / `OWNER_PASSWORD` |
 | **Foydalanuvchi** | Kirish sahifasi, «Kirish» | Owner «Odam qo'shish» bo'limida bergan login / parol |
 
-Emaili akkauntiga yozilgan foydalanuvchi emailiga kelgan kod, Google yoki GitHub bilan ham kira oladi — bularni owner Sozlamalar → «Kirish usullari»da yoqadi. «Ro'yxatdan o'tish» tomoni hozircha yopiq.
+Yangi odam «Ro'yxatdan o'tish» tomonida ism, email va parol yozadi, emailiga kelgan kodni tasdiqlagach akkaunt ochiladi (yoki Google / GitHub bilan). Emaili akkauntiga yozilgan foydalanuvchi emailiga kelgan kod, Google yoki GitHub bilan ham kira oladi. Kalitlar va ro'yxatdan o'tishni yopish — owner'da, Sozlamalar → «Kirish usullari».
 
 ## Bo'limlar
 
