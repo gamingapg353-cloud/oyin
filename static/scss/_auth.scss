@@ -7,6 +7,8 @@ $auth-soft: #5c6bc0;
 $auth-text: #333;
 $auth-strip: 190px; // telefonda tepadagi rangli qism
 $auth-move: 0.6s ease-in-out;
+$auth-wide: url("../icons/login-wide.webp"); // kompyuter: tepasida «MAHALLA» yozuvi bor
+$auth-tall: url("../icons/login-tall.webp"); // telefon
 
 .page-auth {
   display: flex;
@@ -18,6 +20,36 @@ $auth-move: 0.6s ease-in-out;
   background: linear-gradient(to right, #e2e2e2, #c9d6ff);
   color: $auth-text;
   font-family: "Montserrat", sans-serif;
+  isolation: isolate;
+
+  // Orqa fondagi rasm
+  &::before {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: $auth-tall center / cover no-repeat;
+    content: "";
+  }
+
+  @media (orientation: landscape) {
+    // Past ekranda oyna yozuvni yarmigacha yopib qoladi — shuning uchun yozuvli qismi kesiladi
+    &::before {
+      top: -35vh;
+      background-image: $auth-wide;
+      background-position: bottom;
+    }
+
+    // Balandroq ekranda oyna pastroq turadi, yozuv to'liq ko'rinadi
+    @media (min-height: 740px) and (max-aspect-ratio: 21/9) {
+      align-items: flex-end;
+      padding-bottom: 28px;
+
+      &::before {
+        top: 0;
+        background-position: top;
+      }
+    }
+  }
 
   .container {
     position: relative;
@@ -353,7 +385,12 @@ $auth-move: 0.6s ease-in-out;
       width: 100%;
       height: $auth-strip;
       border-radius: 0 0 90px 60px;
+      background: linear-gradient(rgba($auth-main, 0.62), rgba($auth-main, 0.8)), $auth-tall center 48% / cover;
       transform: none;
+    }
+
+    .toggle {
+      background: none;
     }
 
     .active .toggle-container {

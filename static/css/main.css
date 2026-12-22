@@ -511,6 +511,34 @@ a {
   background: linear-gradient(to right, #e2e2e2, #c9d6ff);
   color: #333;
   font-family: "Montserrat", sans-serif;
+  isolation: isolate;
+}
+
+.page-auth::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("../icons/login-tall.webp") center/cover no-repeat;
+  content: "";
+}
+
+@media (orientation: landscape) {
+  .page-auth::before {
+    top: -35vh;
+    background-image: url("../icons/login-wide.webp");
+    background-position: bottom;
+  }
+}
+
+@media (orientation: landscape) and (min-height: 740px) and (max-aspect-ratio: 21/9) {
+  .page-auth {
+    align-items: flex-end;
+    padding-bottom: 28px;
+  }
+  .page-auth::before {
+    top: 0;
+    background-position: top;
+  }
 }
 
 .page-auth .container {
@@ -836,7 +864,11 @@ a {
     width: 100%;
     height: 190px;
     border-radius: 0 0 90px 60px;
+    background: linear-gradient(rgba(81, 45, 168, 0.62), rgba(81, 45, 168, 0.8)), url("../icons/login-tall.webp") center 48%/cover;
     transform: none;
+  }
+  .page-auth .toggle {
+    background: none;
   }
   .page-auth .active .toggle-container {
     border-radius: 0 0 60px 90px;
