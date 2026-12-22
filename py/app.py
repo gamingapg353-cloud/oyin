@@ -213,6 +213,12 @@ def login_page():
                            signin=signin.public_state())
 
 
+@app.get("/maxfiylik")
+def privacy_page():
+    # Google bilan kirish shu sahifa havolasini talab qiladi — o'chirmang
+    return render_template("maxfiylik.html", site_name=config.SITE_NAME, site_url=_site_root())
+
+
 # --------------------------------------------------------------------------- #
 #  Qidiruv tizimlari (Google): robots.txt, sitemap.xml, favicon
 # --------------------------------------------------------------------------- #
@@ -236,7 +242,8 @@ def robots_txt():
 def sitemap_xml():
     root = _site_root()
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-             f"  <url><loc>{root}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>", "</urlset>"]
+             f"  <url><loc>{root}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>",
+             f"  <url><loc>{root}/maxfiylik</loc><changefreq>yearly</changefreq></url>", "</urlset>"]
     return app.response_class("\n".join(lines) + "\n", mimetype="application/xml")
 
 

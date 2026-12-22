@@ -102,14 +102,16 @@
   const STEPS = {
     mail: ["Sayt uchun alohida Gmail oching (o'zingiznikini ishlatmang)", "O'sha Gmail'da «2 bosqichli tasdiqlash»ni yoqing",
       '«App passwords» sahifasida yangi parol yarating — 16 harf chiqadi', "Gmail manzilini va o'sha 16 harfni pastga qo'ying"],
-    google: ["Google Cloud'da loyiha oching va «OAuth consent screen»ni to'ldiring (External)", "Uni «In production» holatiga o'tkazing — aks holda faqat siz qo'shgan odamlar kira oladi",
-      'Credentials → Create credentials → OAuth client ID → «Web application»', "«Authorized redirect URIs»ga pastdagi manzilni qo'ying", "Chiqqan Client ID va Client secret'ni pastga qo'ying"],
+    google: ["Google Cloud'da yangi loyiha oching. Ilova nomi va emailingizni so'raydi, «Audience»da «External»ni tanlang",
+      '«Clients» → «Create client» → «Web application»', "«Authorized redirect URIs»ga pastdagi manzilni qo'ying va «Create»ni bosing",
+      "Client ID va Client secret'ni darrov pastga qo'ying: secret faqat bir marta ko'rsatiladi",
+      "Boshqa odamlar kira olmasa: «Audience» → «Publish app»"],
     github: ['GitHub → Settings → Developer settings → OAuth Apps → New OAuth App', "«Homepage URL»ga sayt manzilini, «Authorization callback URL»ga pastdagi manzilni qo'ying",
       "Client ID'ni oling, «Generate a new client secret»ni bosing va ikkalasini pastga qo'ying"],
   };
   const LINKS = {
     mail: 'https://myaccount.google.com/apppasswords',
-    google: 'https://console.cloud.google.com/apis/credentials',
+    google: 'https://console.developers.google.com/auth/clients',
     github: 'https://github.com/settings/developers',
   };
   const NAMES = { google: 'Google', github: 'GitHub' };

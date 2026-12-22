@@ -502,6 +502,7 @@ a {
 }
 
 .page-auth {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -511,34 +512,6 @@ a {
   background: linear-gradient(to right, #e2e2e2, #c9d6ff);
   color: #333;
   font-family: "Montserrat", sans-serif;
-  isolation: isolate;
-}
-
-.page-auth::before {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: url("../icons/login-tall.webp") center/cover no-repeat;
-  content: "";
-}
-
-@media (orientation: landscape) {
-  .page-auth::before {
-    top: -35vh;
-    background-image: url("../icons/login-wide.webp");
-    background-position: bottom;
-  }
-}
-
-@media (orientation: landscape) and (min-height: 740px) and (max-aspect-ratio: 21/9) {
-  .page-auth {
-    align-items: flex-end;
-    padding-bottom: 28px;
-  }
-  .page-auth::before {
-    top: 0;
-    background-position: top;
-  }
 }
 
 .page-auth .container {
@@ -875,11 +848,7 @@ a {
     width: 100%;
     height: 190px;
     border-radius: 0 0 90px 60px;
-    background: linear-gradient(rgba(81, 45, 168, 0.62), rgba(81, 45, 168, 0.8)), url("../icons/login-tall.webp") center 48%/cover;
     transform: none;
-  }
-  .page-auth .toggle {
-    background: none;
   }
   .page-auth .active .toggle-container {
     border-radius: 0 0 60px 90px;
@@ -897,6 +866,77 @@ a {
 .page-auth .toggle-panel {
     transition: none;
     animation: none !important;
+  }
+}
+
+.auth-foot {
+  display: none;
+}
+
+@media (min-height: 600px) and (min-width: 701px), (min-height: 810px) {
+  .auth-foot {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    display: block;
+    color: #4a4a5e;
+    font-size: 13px;
+    transform: translateX(-50%);
+  }
+  .auth-foot:hover {
+    color: #512da8;
+  }
+}
+
+.page-doc {
+  min-height: 100vh;
+  padding: 32px 16px;
+  background: linear-gradient(to right, #e2e2e2, #c9d6ff);
+  color: #333;
+  font-family: "Montserrat", sans-serif;
+  line-height: 1.65;
+}
+
+.page-doc main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 36px 40px;
+  background: #fff;
+  border-radius: 30px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.35);
+}
+
+.page-doc h1 {
+  margin: 16px 0 12px;
+  font-size: 30px;
+}
+
+.page-doc h2 {
+  margin: 28px 0 8px;
+  color: #512da8;
+  font-size: 19px;
+}
+
+.page-doc ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.page-doc li + li {
+  margin-top: 8px;
+}
+
+.page-doc .back {
+  color: #512da8;
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .page-doc {
+    padding: 16px;
+  }
+  .page-doc main {
+    padding: 24px 20px;
   }
 }
 
