@@ -192,6 +192,10 @@ def profile(user_id: int):
     data["deco"] = portal.deco_map(db, True).get(f"u{user_id}")
     if is_owner:
         data["login"] = row["login"]
+    if is_owner or is_me:
+        import signin
+        data["email"] = signin.email_of(db, user_id)
+        data["mail_on"] = signin.mail_on()
     return jsonify(profile=data)
 
 

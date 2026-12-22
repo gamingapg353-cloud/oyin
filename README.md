@@ -45,8 +45,10 @@ Kalit bo'lmasa ham sayt ishlaydi — topshiriqlarni owner o'zi baholaydi.
 
 | Rol | Qayerdan | Login / parol |
 | --- | --- | --- |
-| **Owner** | Kirish sahifasida «Owner» tugmasi | `.env` dagi `OWNER_LOGIN` / `OWNER_PASSWORD` |
-| **Foydalanuvchi** | Kirish sahifasida «Foydalanuvchi» tugmasi | Owner «Odam qo'shish» bo'limida bergan login / parol |
+| **Owner** | Kirish sahifasi, «Kirish» | `.env` dagi `OWNER_LOGIN` / `OWNER_PASSWORD` |
+| **Foydalanuvchi** | Kirish sahifasi, «Kirish» | Owner «Odam qo'shish» bo'limida bergan login / parol |
+
+Emaili akkauntiga yozilgan foydalanuvchi emailiga kelgan kod, Google yoki GitHub bilan ham kira oladi — bularni owner Sozlamalar → «Kirish usullari»da yoqadi. «Ro'yxatdan o'tish» tomoni hozircha yopiq.
 
 ## Bo'limlar
 
@@ -121,6 +123,7 @@ game.html           Mahalla o'yini (3D)
 py/                 Python qismi
   app.py              Server: sahifalar, kirish, odamlar, ball, reyting
   accounts.py         Profil, rasm (avatar), parol
+  signin.py           Email kod, Google va GitHub bilan kirish
   game.py             Mahalla o'yini: xarita, pul, yerlar, binolar, mashinalar, do'stlar
   quiz.py             HTML/CSS savollari (yangi qavat uchun)
   homework.py         Uy vazifa API

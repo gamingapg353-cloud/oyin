@@ -469,6 +469,8 @@ def init_db() -> None:
         game_yol.upgrade(db)
         import site_plus  # e'lon banneri, promo-kod, avtomatik zaxira
         site_plus.upgrade(db)
+        import signin  # email kod, Google va GitHub bilan kirish
+        signin.upgrade(db)
         # Eski bazada yangi ustunlar bo'lmasa — qo'shamiz
         columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
         if "score" not in columns:

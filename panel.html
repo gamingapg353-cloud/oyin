@@ -507,6 +507,13 @@
           <input id="pw-login" name="login" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
         </div>
       </div>
+      <div class="field" data-email-field hidden>
+        <label class="field__label" for="pw-email">Email (kod, Google yoki GitHub bilan kirish uchun)</label>
+        <div class="input">
+          {{ icon('send', 18) }}
+          <input id="pw-email" name="email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120">
+        </div>
+      </div>
       <div class="field" data-current-field>
         <label class="field__label" for="pw-current">Hozirgi parol</label>
         <div class="input input--action">
@@ -552,6 +559,7 @@
   <script src="{{ asset('js/site_plus.js') }}"></script>
   <script src="{{ asset('js/codehelp.js') }}"></script>
   <script src="{{ asset('js/homework.js') }}"></script>
+  <script src="{{ asset('js/signin.js') }}"></script>
   <script src="{{ asset('js/profile.js') }}"></script>
   <script src="{{ asset('js/exam.js') }}"></script>
   <script src="{{ asset('js/classroom.js') }}"></script>

@@ -68,6 +68,7 @@ import tts
 import ai_backup
 import ai_media
 import tg_bot
+import signin
 import classroom
 import school
 import homework
@@ -160,6 +161,7 @@ app.register_blueprint(tts.bp)
 app.register_blueprint(ai_backup.bp)
 app.register_blueprint(ai_media.bp)
 app.register_blueprint(tg_bot.bp)
+app.register_blueprint(signin.bp)
 app.register_blueprint(game_trade.bp)
 app.register_blueprint(game_plus.bp)
 app.register_blueprint(game_shahar.bp)
@@ -207,7 +209,8 @@ def login_page():
     if current_user():
         return redirect(url_for("panel"))
     return render_template("index.html", site_name=config.SITE_NAME, site_description=config.SITE_DESCRIPTION,
-                           site_url=_site_root(), google_verify=config.GOOGLE_SITE_VERIFICATION)
+                           site_url=_site_root(), google_verify=config.GOOGLE_SITE_VERIFICATION,
+                           signin=signin.public_state())
 
 
 # --------------------------------------------------------------------------- #
@@ -299,9 +302,10 @@ def api_login():
 
     def as_user() -> bool:
         db = get_db()
-        rows = db.execute("SELECT id, name, login, password_hash, session_version FROM users").fetchall()
+        rows = db.execute("SELECT id, name, login, email, password_hash, session_version FROM users").fetchall()
         low_login = login.casefold()
-        row = next((r for r in rows if r["login"].casefold() == low_login), None)
+        row = next((r for r in rows if r["login"].casefold() == low_login), None) \
+            or next((r for r in rows if r["email"] and r["email"] == low_login), None)  # login o'rniga email ham bo'ladi
         if not row:
             return False
         ok, upgrade = verify_password(row["password_hash"], password)
@@ -310,14 +314,10 @@ def api_login():
         if upgrade:
             db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), row["id"]))
             db.commit()
-        problem = classroom.login_check(row["id"], row["name"])  # begona qurilma — owner ruxsatisiz kirmaydi
+        problem = signin.open_session(row)
         if problem:
             blocked.append(problem)
             return False
-        session.clear()
-        session.permanent = True
-        session.update(role="user", uid=row["id"], sv=row["session_version"])
-        classroom.touch_device(f"u{row['id']}", force=True)  # birinchi kirgan qurilma — asosiy
         return True
 
     # Tanlangan tugmani birinchi sinaymiz, lekin login/parol to'g'ri bo'lsa —

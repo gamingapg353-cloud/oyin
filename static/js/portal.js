@@ -483,6 +483,7 @@
     };
     root.append(c);
     try { draw(await api('/api/telegram')); } catch (err) { handleAuthError(err); }
+    Oyin.signinSettings?.(root);
     // ElevenLabs: uy vazifa natijasini o'qib berish
     const v = card("AI ovozi (ElevenLabs): uy vazifa natijasini o'qib beradi", 'volume');
     const drawV = (d) => {

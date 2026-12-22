@@ -124,6 +124,7 @@
     if (p.joined_label) chips.append(infoChip('calendar', `${p.joined_label} dan beri`));
     chips.append(infoChip('trophy', `Reytingda #${p.rank}`));
     if (p.login) chips.append(infoChip('lock', `login: ${p.login}`));
+    if (p.email) chips.append(infoChip('send', p.email));
     main.append(chips);
 
     const side = el('div', 'profile-card__side');
@@ -137,6 +138,13 @@
       pw.append(icon('lock'), el('span', '', p.is_me ? 'Parolni almashtirish' : 'Ism, login va parol'));
       pw.addEventListener('click', () => openPasswordDialog(p));
       side.append(pw);
+      if (p.is_me && (p.mail_on || p.email)) {   // email kod bilan kirish uchun
+        const mail = el('button', 'btn btn--ghost');
+        mail.type = 'button';
+        mail.append(icon('send'), el('span', '', p.email ? 'Emailni almashtirish' : "Email qo'shish"));
+        mail.addEventListener('click', () => Oyin.openEmailDialog(p.email, () => load(p.id)));
+        side.append(mail);
+      }
     }
 
     card.append(left, main, side);
@@ -267,6 +275,7 @@
   const currentField = pwForm.querySelector('[data-current-field]');
   const loginField = pwForm.querySelector('[data-login-field]');
   const nameField = pwForm.querySelector('[data-name-field]');
+  const emailField = pwForm.querySelector('[data-email-field]');
   const newLabel = pwForm.querySelector('label[for="pw-new"]');
   let pwTarget = null;
 
@@ -280,7 +289,9 @@
     currentField.hidden = !p.is_me;
     loginField.hidden = p.is_me;
     nameField.hidden = p.is_me;
+    emailField.hidden = p.is_me;
     if (!p.is_me) {
+      pwForm.elements.email.value = p.email || '';
       pwForm.elements.name.value = p.name || '';
       pwForm.elements.login.value = p.login || '';
     }
@@ -303,6 +314,7 @@
     const current = pwForm.elements.current.value.trim();
     const name = pwForm.elements.name.value.trim();
     const login = pwForm.elements.login.value.trim();
+    const email = pwForm.elements.email.value.trim().toLowerCase();
     const next = pwForm.elements.new.value.trim();
     const repeat = pwForm.elements.repeat.value.trim();
     const fail = (message) => {
@@ -315,7 +327,7 @@
     } else {
       if (!name) return fail("Ism bo'sh bo'lmasin");
       if (!login) return fail("Login bo'sh bo'lmasin");
-      if (name === pwTarget.name && login === pwTarget.login && !next) return fail("Hech narsa o'zgarmadi");
+      if (name === pwTarget.name && login === pwTarget.login && email === (pwTarget.email || '') && !next) return fail("Hech narsa o'zgarmadi");
     }
     if (next !== repeat) return fail('Yangi parollar bir xil emas');
 
@@ -328,8 +340,16 @@
         const body = { password: next };
         if (name !== pwTarget.name) body.name = name;
         if (login !== pwTarget.login) body.login = login;
-        const data = await api(`/api/users/${pwTarget.id}/credentials`, { method: 'POST', body });
+        // Avval email: band bo'lsa — hech narsa saqlanmaydi
+        if (email !== (pwTarget.email || '')) {
+          await api(`/api/users/${pwTarget.id}/email`, { method: 'POST', body: { email } });
+          pwTarget.email = email;
+        }
+        const data = body.name || body.login || next
+          ? await api(`/api/users/${pwTarget.id}/credentials`, { method: 'POST', body })
+          : { name, login };
         const parts = [`Ism: ${data.name}`, `Login: ${data.login}`];
+        if (email) parts.push(`Email: ${email}`);
         if (next) parts.push(`Parol: ${next}`);
         pwDone.querySelector('span').textContent = `Saqlandi. ${parts.join(', ')}`;
         load(pwTarget.id);
