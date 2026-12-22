@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 from email.message import EmailMessage
 from email.utils import formataddr
+from html import escape
 from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, jsonify, redirect, request, session
@@ -184,12 +185,37 @@ def _smtp_why(err: Exception) -> str:
     return "Gmail bilan aloqa yo'q — keyinroq urinib ko'ring"
 
 
-def _letter(to: str, subject: str, text: str) -> EmailMessage:
+def _site() -> str:
+    scheme = "http" if request.host.startswith(("localhost", "127.0.0.1")) else "https"
+    return f"{scheme}://{request.host}"
+
+
+def _letter_html(text: str, code: str) -> str:
+    """Xatning bezatilgan ko'rinishi: tepada sayt belgisi, kod katta qilib. Uslublar ichida — pochta dasturlari CSS faylni o'qimaydi."""
+    rows = []
+    for part in text.strip().split("\n\n"):
+        if code and code in part:
+            rows.append(f'<p style="margin:0 0 8px;color:#5b6478">{escape(part.replace(code, "").strip(" :"))}:</p>'
+                        '<p style="margin:0 0 20px;padding:16px 8px;border-radius:14px;background:#eaf3ff;color:#0a1020;'
+                        f'font-size:34px;font-weight:700;letter-spacing:8px;text-align:center">{escape(code)}</p>')
+        else:
+            rows.append('<p style="margin:0 0 16px">' + "<br>".join(escape(x) for x in part.split("\n")) + "</p>")
+    name = escape(config.SITE_NAME)
+    return ('<!doctype html><html lang="uz"><body style="margin:0;padding:24px 12px;background:#eef3fb">'
+            '<div style="max-width:460px;margin:0 auto;padding:28px 24px 12px;border-radius:20px;background:#ffffff;'
+            'color:#1d2433;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55">'
+            f'<div style="margin:0 0 22px;text-align:center"><a href="{escape(_site())}/" style="color:#1d2433;text-decoration:none">'
+            f'<img src="{escape(_site())}/static/icons/mail-logo.png" width="72" height="72" alt="{name}" style="border:0">'
+            f'<br><b style="font-size:20px">{name}</b></a></div>{"".join(rows)}</div></body></html>')
+
+
+def _letter(to: str, subject: str, text: str, code: str = "") -> EmailMessage:
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = formataddr((config.SITE_NAME, get_setting("mail_user")))
     msg["To"] = to
     msg.set_content(text)
+    msg.add_alternative(_letter_html(text, code), subtype="html")  # rasm va bezak; ko'rsata olmagan dastur matnni oladi
     return msg
 
 
@@ -228,7 +254,7 @@ def _mail_code(email: str, name: str, what: str, code: str) -> None:
     _send_later(_letter(email, f"{code} — {what.lower()} kodi",
                         f"Salom, {name}!\n\n{what} kodingiz: {code}\n\n"
                         f"Kod {CODE_TTL // 60} daqiqa ishlaydi. Uni hech kimga bermang, ustozga ham.\n"
-                        "Kodni siz so'ramagan bo'lsangiz, bu xatga e'tibor bermang.\n"))
+                        "Kodni siz so'ramagan bo'lsangiz, bu xatga e'tibor bermang.\n", code))
 
 
 def _issue(db, purpose: str, user_id: int, name: str, email: str) -> None:
@@ -519,8 +545,7 @@ def _http(url: str, data: dict | None = None, token: str | None = None):
 
 
 def _callback(provider: str) -> str:
-    scheme = "http" if request.host.startswith(("localhost", "127.0.0.1")) else "https"
-    return f"{scheme}://{request.host}/api/oauth/{provider}/callback"
+    return f"{_site()}/api/oauth/{provider}/callback"
 
 
 def _who(provider: str, token: str) -> tuple[list[str], str] | None:
