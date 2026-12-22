@@ -20158,3 +20158,20 @@ html.is-leaving body {
     background-position: -200% 0;
   }
 }
+
+@media (max-width: 700px) {
+  .topbar .pop {
+    position: static;
+  }
+  .topbar .pop__menu {
+    top: calc(100% + 8px);
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+  }
+  .online-acc__trust {
+    justify-self: stretch;
+    min-height: 40px;
+  }
+}

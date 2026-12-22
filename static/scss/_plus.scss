@@ -557,3 +557,24 @@ html.is-leaving body {
 .ai__art.is-loading img { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 @keyframes ai-shimmer { to { background-position: -200% 0; } }
+
+// Tepadagi oynachalar (kirganlar, bildirishnoma, til): telefonda tugmaga emas, ekranga moslanadi —
+// aks holda chap tomoni (ismlar va «O'zining akkaunti» tugmasi) ekrandan chiqib ketadi
+@media (max-width: 700px) {
+  .topbar .pop {
+    position: static;
+  }
+
+  .topbar .pop__menu {
+    top: calc(100% + 8px);
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+  }
+
+  .online-acc__trust {
+    justify-self: stretch;
+    min-height: 40px;
+  }
+}
