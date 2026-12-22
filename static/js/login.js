@@ -167,7 +167,7 @@
 
   // ---------------- Google / GitHub'dan xato bilan qaytsa ----------------
   const PROBLEMS = {
-    yoqilmagan: 'Bu usul hali yoqilmagan. Login va parol bilan kiring',
+    yoqilmagan: 'Google va GitHub bilan kirish tez orada ochiladi. Hozircha login va parol bilan kiring',
     eskirgan: "Kirish vaqti o'tib ketdi. Qaytadan bosing",
     bekor: 'Kirish bekor qilindi',
     aloqa: "Google yoki GitHub javob bermadi. Birozdan keyin urinib ko'ring",

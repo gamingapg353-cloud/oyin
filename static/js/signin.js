@@ -165,7 +165,7 @@
         if (o.on) {
           const line = el('div', 'btn-line');
           line.append(btn('Uzish', 'btn--ghost', (e) => window.confirm(`${name} bilan kirish o'chirilsinmi?`) && run(e.target, `/api/signin/oauth/${o.id}`, 'DELETE')));
-          c.append(el('p', '', `✅ Kalit qo'yilgan — kirish sahifasida ${name} belgisi ko'rinadi`), line);
+          c.append(el('p', '', `✅ Kalit qo'yilgan — kirish sahifasidagi ${name} tugmasi ishlaydi`), line);
           return;
         }
         const back = input('Qaytish manzili');

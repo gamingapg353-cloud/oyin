@@ -719,6 +719,10 @@ a {
   margin: 20px 0;
 }
 
+.page-auth .social-icons + .note {
+  margin-top: 0;
+}
+
 .page-auth .social-icons .icon-link {
   display: inline-flex;
   align-items: center;

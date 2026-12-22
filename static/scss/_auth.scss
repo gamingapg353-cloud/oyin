@@ -229,6 +229,10 @@ $auth-tall: url("../icons/login-tall.webp"); // telefon
     gap: 6px;
     margin: 20px 0;
 
+    + .note {
+      margin-top: 0;
+    }
+
     .icon-link {
       display: inline-flex;
       align-items: center;
