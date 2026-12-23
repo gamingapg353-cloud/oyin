@@ -60,6 +60,19 @@
 
 /* Xaritada kimning uyi qayerda */
 #map .uyxarita { cursor: default; pointer-events: none; }
+/* Butun shahar ko'ringanda (.oz) joy nomlari ixcham, tor ekranda faqat nuqtasi: yaqinlashtirsa to'liq chiqadi */
+#map .zm { position: absolute; left: 10px; top: 10px; z-index: 3; background: #1b2740; }
+#map .mk button.oz { font-size: 10px; padding: 3px 7px 3px 4px; gap: 5px; }
+#map .mk button.oz em { display: none; }
+@media (max-width: 900px) { #map .mk button.oz { padding: 5px; } #map .mk button.oz span { display: none; } }
+/* Yonboshlatilgan telefon: xarita yonma-yon tursin, yopish tugmasi doim ko'rinsin */
+@media (orientation: landscape) and (max-height: 500px) {
+  #map { flex-direction: row; }
+  #map aside { width: 236px; flex: none; overflow-y: auto; padding: 10px 10px 0; gap: 7px; }
+  #map aside > * { flex: none; }
+  #map aside k { display: none; }
+  #map aside .cl { position: sticky; bottom: 0; margin-top: auto; background: #1b2740; }
+}
 #map .uycard p { display: flex; flex-wrap: wrap; gap: 3px 13px; margin: 5px 0 0; }
 #map .uycard i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
 

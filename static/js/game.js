@@ -1392,6 +1392,72 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     m.userData.beam = true;
     return m;
   }
+  // Kuzov to'plami: old lab, yon ostona, orqa lab va spoyler. Har mashinaning o'z kuzovi nur bilan o'lchanadi,
+  // shuning uchun qismlar istalgan mashinaga yopishib turadi (havoda qolmaydi).
+  function addBodyKit(car, style, wingOnly = false) {
+    const u = car.userData;
+    if (!u.pods || u.pods.length < 4 || ['bike', 'skate', 'horse', 'carpet', 'plane', 'heli'].includes(style)) return;
+    car.updateMatrixWorld(true);
+    const body = [];
+    car.children.forEach((o) => { if (!u.pods.includes(o)) o.traverse((m) => { if (m.isMesh && m.visible && !m.material.map && !m.material.transparent) body.push(m); }); });
+    const ray = new THREE.Raycaster();
+    // (x, y, z) nuqtadan (dx, dy, dz) tomonga: kuzovning tekkan joyi
+    const hit = (x, y, z, dx, dy, dz) => {
+      ray.set(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, dy, dz));
+      const h = ray.intersectObjects(body, false)[0];
+      return h ? h.point : null;
+    };
+    // Pastdan yuqoriga qarab kuzovning eng pastki qirrasi
+    const lowest = (probe) => { for (let y = 2.5; y < 16; y += 0.5) { const p = probe(y); if (p) return p; } return null; };
+    const black = mat('#111827', { roughness: 0.35, metalness: 0.3 });
+    const plate = (points, y, h) => { const m = slab(points, h, black); m.rotation.x = Math.PI / 2; m.position.y = y; m.castShadow = true; car.add(m); };
+
+    // Yon ostona: old va orqa g'ildirak orasida
+    const zs = [...new Set(u.pods.map((p) => Math.round(p.position.z)))].sort((a, b) => b - a);
+    const z1 = zs[0] - u.r - 1.5;
+    const z2 = zs[1] + u.r + 1.5;
+    const side = !wingOnly && lowest((y) => hit(60, y + 0.6, (z1 + z2) / 2, -1, 0, 0));
+    if (side && z1 - z2 > 6) {
+      [-1, 1].forEach((s2) => {
+        const x = (v) => s2 * (side.x + v);
+        plate([[x(-1.5), z1], [x(0.5), z1], [x(1.5), z1 - 4], [x(1.5), z2 + 4], [x(0.5), z2], [x(-1.5), z2]], side.y + 0.3, 1.8);
+      });
+    }
+    // Old va orqa lab: bamper egriligi bo'ylab
+    if (!wingOnly) [1, -1].forEach((d) => {
+      const mid = lowest((y) => hit(0, y, d * 120, 0, 0, -d));
+      if (!mid) return;
+      const flank = hit(60, mid.y + 1.5, mid.z - d * 6, -1, 0, 0) || side || { x: 16 };
+      const w = flank.x + 0.6;
+      const corner = hit(w - 2.6, mid.y + 0.8, d * 120, 0, 0, -d) || mid;
+      const out = d > 0 ? 1.8 : 0.8;
+      const zc = d > 0 ? Math.min(corner.z, mid.z) : Math.max(corner.z, mid.z);
+      plate([[-w, zc - d * 5], [w, zc - d * 5], [w, zc + d * 0.4], [w * 0.6, mid.z + d * out], [-w * 0.6, mid.z + d * out], [-w, zc + d * 0.4]], mid.y - 0.1, 1);
+      if (d > 0) [-1, 1].forEach((s2) => car.add(box(0.7, 2.6, 5, black, s2 * w, mid.y + 0.9, zc - 2)));
+    });
+    // Spoyler: sport mashinalarda allaqachon bor; baland mashinada tomning orqa qirrasida, sedanda yukxona ustida
+    u.wing = true;
+    if (['super', 'hyper'].includes(style)) return;
+    const top = (z, x = 0) => { const p = hit(x, 90, z, 0, -1, 0); return p ? p.y : 0; };
+    let rear = 0;
+    let roof = 0;
+    for (let z = 60; z > -62; z -= 1) { const y = top(z, 9); if (y) rear = z; roof = Math.max(roof, y); }
+    if (['suv', 'van', 'bus', 'truck'].includes(style)) {
+      let edge = rear;
+      while (edge < 60 && top(edge, 9) < roof - 1.2) edge += 1;
+      const w = (hit(60, roof - 3, edge + 4, -1, 0, 0) || { x: 15 }).x - 1;
+      plate([[-w, edge + 4], [w, edge + 4], [w, edge - 2.5], [w * 0.8, edge - 4], [-w * 0.8, edge - 4], [-w, edge - 2.5]], roof + 0.2, 1);
+    } else {
+      const deck = top(rear + 4, 9);
+      const w = (hit(60, deck - 4, rear + 5, -1, 0, 0) || { x: 16 }).x - 1;
+      plate([[-w, rear + 6.5], [w, rear + 6.5], [w, rear + 1], [-w, rear + 1]], deck + 5.4, 0.8);
+      [-1, 1].forEach((s2) => {
+        const strut = top(rear + 4, 9);
+        car.add(box(0.8, deck + 5.6 - strut + 1, 2.6, black, s2 * 9, (deck + 5.6 + strut - 1) / 2, rear + 3.8), box(0.7, 3, 6.5, black, s2 * w, deck + 5.4, rear + 3.75));
+      });
+    }
+  }
+
   function makeCar(id, tune = null, loaded = 0) {
     const info = carsById[id] || catalog.cars[0];
     if (info.id === 'kamaz') return carKamaz((tune && tune.color) || info.color, loaded);
@@ -1420,10 +1486,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
       const chrome = mat((tune && tune.color) || info.color, { roughness: 0.05, metalness: 1 });
       car.traverse((o) => { if (o.isMesh && o.material && o.material.color && !o.material.emissiveIntensity && o.material.color.getHexString() === paint) o.material = chrome; });
     }
-    if (tune && tune.kit) {
-      [-1, 1].forEach((s2) => car.add(box(3, 4, 70, mat('#111827', { roughness: 0.4 }), s2 * 21, 5, 0)));
-      car.add(box(44, 4, 4, mat('#111827'), 0, 5, 46), box(40, 3, 10, mat('#111827'), 0, 30, -46));
-    }
+    if (tune && (tune.kit || tune.spoiler)) addBodyKit(car, info.style, !tune.kit); // spoiler — faqat o'zi (Neon shaharda)
     if (!info.flies && !['bike', 'skate', 'carpet', 'horse', 'plane', 'heli', 'fly'].includes(info.style)) car.add(headBeam(info.style === 'bus' || info.id === 'kamaz' ? 60 : 44));
     if (tune && tune.underglow) {
       const ug = new THREE.Mesh(new THREE.PlaneGeometry(90, 130), new THREE.MeshBasicMaterial({ color: tune.neon || '#22d3ee', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -11297,7 +11360,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     const want = Boolean(rig.isMe ? town.me.kit.spoiler : p.spoiler) && rig.car && !isRider(carsById[rig.carId]);
     const u = rig.car && rig.car.userData;
     if (!u) return;
-    if (want && !u.spoiler) {
+    if (want && !u.spoiler && !u.wing) { // kuzov to'plamining o'z spoyleri bor
       const g = new THREE.Group();
       g.add(box(40, 2.5, 9, mat('#111827'), 0, 26, 0), box(3, 8, 3, mat('#111827'), -14, 21, 0), box(3, 8, 3, mat('#111827'), 14, 21, 0));
       g.position.z = -38;

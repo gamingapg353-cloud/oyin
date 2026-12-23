@@ -13,6 +13,7 @@ from flask import Blueprint, jsonify, redirect, render_template, request, url_fo
 
 import config
 import game
+import game_town
 import game_transport
 from core import ROOT_DIR, current_user, get_db, login_required
 
@@ -57,10 +58,11 @@ def _cars(db, key: str) -> list:
     """O'yinchining o'z mashinalari (qimmatidan boshlab): modeli, rangi, tyuningi va tezligi Mahalladagidek."""
     row = game.ensure_player(db, key)
     tuning, wheels = game.player_tuning(row), game_transport._state(db, key).get("wheels") or {}
+    wing = {"spoiler": True} if game_town.tget(db, key)["kit"].get("spoiler") else {}  # Mahallada hamma mashinasiga tushadi
     cars = [game.CARS_BY_ID[c] for c in json.loads(row["cars"]) if c in game.CARS_BY_ID]
     return [{"id": c["id"], "name": c["name"], "style": c["style"], "color": c["color"],
              "speed": round(c["speed"] * game.tune_speed(tuning, c["id"]), 3), "wheels": wheels.get(c["id"]),
-             "tune": {k: v for k, v in tuning.get(c["id"], {}).items() if k in TUNE_KEYS}}
+             "tune": {k: v for k, v in tuning.get(c["id"], {}).items() if k in TUNE_KEYS} | wing}
             for c in sorted(cars, key=lambda c: -c["price"]) if c["style"] not in NOT_CARS]
 
 

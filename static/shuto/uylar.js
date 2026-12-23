@@ -52,7 +52,7 @@
   function goTo(id) { // uy oldidagi yo'lga, uyga yaqin qatorga
     const h = houses.get(id);
     const [nx, nz] = h.s[0];
-    const lim = (v) => Math.max(-596, Math.min(596, v));
+    const lim = (v) => Math.max(-game.edge, Math.min(game.edge, v));
     let x, z, a;
     if (nx) {
       x = Math.round((h.x + nx * P / 4) / P) * P - nx * 2.3; a = nx > 0 ? 0 : Math.PI; z = lim(h.z + nx * 16);
@@ -140,9 +140,9 @@
   function drawMap() {
     if (!mapBox || !root.classList.contains('map')) return;
     const b = mapBox.parentNode.getBoundingClientRect(), D = Math.min(devicePixelRatio || 1, 2), g = mapBox.getContext('2d');
-    const s = Math.min(b.width, b.height - 20) / 1290; // CityMap.draw dagi o'lchamning o'zi
+    const { s, ox, oz } = game.map(); // o'yin xaritasining o'lchami va o'rtasi (yaqinlashtirilgan bo'lishi mumkin)
     mapBox.width = b.width * D; mapBox.height = b.height * D;
-    g.setTransform(D * s, 0, 0, D * s, b.width * D / 2, b.height * D / 2);
+    g.setTransform(D * s, 0, 0, D * s, (b.width / 2 - ox * s) * D, (b.height / 2 - oz * s) * D);
     const n = { my: 0, sale: 0, other: 0 };
     for (const [id, o] of own) {
       const h = houses.get(id), k = kind(o);
@@ -290,13 +290,13 @@
     // O'yinning o'z menyusi va xaritasi ochilganda/yopilganda panel ham yopiladi
     const { menuOpen, mapOpen, rows } = game.app;
     game.app.menuOpen = (v) => { root.classList.remove('uy'); menuOpen(v); };
-    game.app.mapOpen = (v) => { root.classList.remove('uy'); mapOpen(v); if (v) { drawMap(); refresh().catch(() => {}); } };
+    game.app.mapOpen = (v) => { root.classList.remove('uy'); mapOpen(v); if (v) refresh().catch(() => {}); };
+    game.app.onmap = drawMap; // o'yin xaritasi har chizilganda (yaqinlashtirish, surish) uylar ham qayta chiziladi
     game.app.rows = () => {
       const all = rows();
       all.splice(2, 0, ['Uylar', `${mine().length} ta uyingiz bor`, 'U', () => open()]);
       return [...all, ['Saytga qaytish', '', '', () => { location.href = '/panel#games'; }]];
     };
-    addEventListener('resize', drawMap);
     // Tugmalar: panel ochiq payt o'yin tugmalari (R — poyga va h.k.) ishlamaydi
     addEventListener('keydown', (e) => {
       if (isOpen()) {
