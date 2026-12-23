@@ -529,12 +529,51 @@
     };
     root.append(v);
     api('/api/tts').then(drawV).catch(handleAuthError);
-    // Zaxira AI: Gemini band bo'lsa yoki limiti tugasa — ChatGPT, u ham bo'lmasa — Qwen
-    const zx = card("Zaxira AI: Gemini ishlamasa — ChatGPT, keyin Qwen", 'sparkles');
+    // AI boshqaruvchi: qaysi AI ishlayapti, qaysi biri band, kim almashtirildi
+    const bx = card('AI boshqaruvchi', 'bot');
+    bx.classList.add('ai-boss');
+    const ago = (s) => (s < 60 ? 'hozir' : s < 3600 ? `${Math.round(s / 60)} daqiqa oldin` : s < 86400 ? `${Math.round(s / 3600)} soat oldin` : `${Math.round(s / 86400)} kun oldin`);
+    const wait = (s) => (s < 60 ? `${s} soniyadan` : s < 5400 ? `${Math.ceil(s / 60)} daqiqadan` : `${Math.round(s / 3600)} soatdan`);
+    const drawB = (d) => {
+      [...bx.children].slice(1).forEach((x) => x.remove());
+      bx.append(el('p', 'muted', "Bir AI band bo'lsa yoki limiti tugasa, boshqasini o'zi ishga qo'yadi. Kimni qo'yishni saytning o'zi hal qiladi, buning uchun boshqa AI'dan so'ramaydi. Google yangi «Flash» model chiqarsa, sinab ko'rib ro'yxatga o'zi qo'shadi."));
+      const now = el('div', 'ai-boss__now');
+      [['Uy vazifani tekshiradi', d.strong], ['Chatda javob beradi', d.fast], ['Navbatdagi uy vazifalar', `${d.queue} ta`]].forEach(([k, v]) => {
+        const c = el('div', '');
+        c.append(el('small', 'muted', k), el('strong', v ? '' : 'is-off', v || 'Hamma AI band'));
+        now.append(c);
+      });
+      const list = el('ul', 'ai-boss__list');
+      d.items.forEach((x) => {
+        const [cls, text] = !x.linked ? ['off', "kalit yo'q"]
+          : x.why ? ['rest', `${x.why} · ${wait(x.left)} keyin yana sinaladi`]
+            : x.ok === null ? ['new', 'hali sinalmagan'] : ['ok', `ishlayapti · ${(x.ms / 1000).toFixed(1)} s`];
+        const li = el('li', `is-${cls}`);
+        li.append(el('i', ''), el('b', '', x.title + (x.new ? ' 🆕' : '')), el('span', '', text));
+        list.append(li);
+      });
+      bx.append(now, list, btn('Hammasini hozir tekshirish', 'btn--primary', (e) => {
+        const b = e.target;
+        b.disabled = true;
+        b.textContent = 'Tekshirilyapti… (20 soniyagacha)';
+        api('/api/ai/manager/check', { method: 'POST' }).then(drawB)
+          .catch((err) => { b.disabled = false; b.textContent = 'Hammasini hozir tekshirish'; fail(err); });
+      }));
+      if (d.log.length) {
+        bx.append(el('h3', 'deco-h', "Nimalarni o'zgartirdi"));
+        const lg = el('ul', 'ai-boss__log');
+        d.log.forEach((x) => { const li = el('li', ''); li.append(el('span', '', x.text), el('small', 'muted', ago(x.ago))); lg.append(li); });
+        bx.append(lg);
+      }
+    };
+    root.append(bx);
+    api('/api/ai/manager').then(drawB).catch(handleAuthError);
+    // Zaxira AI kalitlari: ChatGPT va Qwen
+    const zx = card('Zaxira AI kalitlari: ChatGPT va Qwen', 'sparkles');
     zx.classList.add('ai-backup');
     const drawZ = (d) => {
       [...zx.children].slice(1).forEach((x) => x.remove());
-      zx.append(el('p', 'muted', "Navbat: 1) Gemini → 2) ChatGPT → 3) Qwen. Oldingisi band bo'lsa yoki limiti tugasa, keyingisi o'zi javob beradi. Kalitlar faqat serverda saqlanadi — bu yerda faqat oxirgi 4 belgisi ko'rinadi."));
+      zx.append(el('p', 'muted', "Asosiy Gemini band bo'lsa, ChatGPT javob beradi, u ham bo'lmasa Qwen. Shu payt boshqaruvchi navbatdagi Gemini'ni tayyorlaydi. Kalitlar faqat serverda saqlanadi — bu yerda faqat oxirgi 4 belgisi ko'rinadi."));
       zx.append(el('p', '', d.gemini ? '1) Gemini — ✅ ulangan' : "1) Gemini — ❌ kalit yo'q (.env faylida GEMINI_API_KEY)"));
       if (d.last) zx.append(el('p', 'muted', `Oxirgi marta zaxiradan javob berdi: ${d.last.provider} (${d.last.model}), ${d.last.ago < 60 ? `${d.last.ago} s` : `${Math.round(d.last.ago / 60)} daq`} oldin`));
       d.providers.forEach((p, i) => {

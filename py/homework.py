@@ -8,6 +8,7 @@ from flask import Blueprint, jsonify, request, send_file
 from werkzeug.utils import secure_filename
 
 import ai_check
+import ai_manager
 import game_social
 import config
 from core import UPLOAD_DIR, avatar_url, current_user, get_db, login_required, now_iso, owner_required, text_field
@@ -157,6 +158,7 @@ def submission_json(row, *, for_owner: bool) -> dict:
         "feedback": row["feedback"],
         "mistakes": json.loads(row["mistakes"] or "[]"),
         "error": row["error"],
+        "waiting": row["status"] == "error" and ai_manager.waiting(row["id"]),  # AI bo'shashini kutyapti
         "graded_by": row["graded_by"],
         "files": json.loads(row["files"]),
         "created_at": row["created_at"],
@@ -177,8 +179,8 @@ def load_submission(sub_id: int):
     ).fetchone()
 
 
-def run_check(sub_id: int) -> None:
-    """Topshiriqni AI bilan tekshiradi va natijani bazaga yozadi."""
+def run_check(sub_id: int, secs: int = 60) -> None:
+    """Topshiriqni AI bilan tekshiradi va natijani bazaga yozadi. secs — bitta AI javobini ko'pi bilan shuncha kutamiz."""
     db = get_db()
     row = db.execute(
         "SELECT s.files, h.id AS hw_id, h.title, h.description, h.link, h.files AS hw_files FROM submissions s "
@@ -193,6 +195,7 @@ def run_check(sub_id: int) -> None:
         return
 
     db.execute("UPDATE submissions SET status = 'checking', error = NULL WHERE id = ?", (sub_id,))
+    ai_manager.started(db, sub_id)
     db.commit()  # AI bilan gaplashayotganda bazani band qilmaymiz
 
     files = [(name, (submission_dir(sub_id) / name).read_bytes()) for name in json.loads(row["files"])]
@@ -203,19 +206,25 @@ def run_check(sub_id: int) -> None:
         description = row["description"]
         if row["link"]:
             description += f"\n\nMaket havolasi (o'quvchi shu maket bo'yicha ishlagan): {row['link']}"
-        grade = ai_check.check(row["title"], description, files, task_files)
+        grade = ai_check.check(row["title"], description, files, task_files, timeout_ms=secs * 1000)
     except (ai_check.AICheckError, ai_check.FileError) as err:
-        db.execute("UPDATE submissions SET status = 'error', error = ? WHERE id = ?", (str(err), sub_id))
+        again = getattr(err, "transient", False)  # AI band — bo'shashi bilan boshqaruvchi o'zi qayta tekshiradi
+        db.execute("UPDATE submissions SET status = 'error', error = ? WHERE id = ? AND status = 'checking'",
+                   (ai_manager.WAITING if again else str(err), sub_id))
+        ai_manager.finished(db, sub_id, again)
         db.commit()
         return
 
-    db.execute(
+    ai_manager.finished(db, sub_id)
+    saved = db.execute(
         "UPDATE submissions SET status = 'checked', score = ?, ai_probability = ?, ai_reason = ?, "
-        "feedback = ?, mistakes = ?, error = NULL, graded_by = 'ai' WHERE id = ?",
+        "feedback = ?, mistakes = ?, error = NULL, graded_by = 'ai' WHERE id = ? AND status = 'checking'",
         (grade.score, grade.ai_probability, grade.ai_reason, grade.feedback,
          json.dumps(grade.mistakes, ensure_ascii=False), sub_id),
-    )
+    ).rowcount
     db.commit()
+    if not saved:  # AI o'ylayotganda owner o'zi baholab qo'ydi — uning bahosi qoladi
+        return
     # Agar ustoz rasm/PDF yuklagan bo'lsa, o'quvchi topshirgandan keyin ko'rishi uchun HTML/CSS/JS kodni tayyorlab qo'yamiz
     hw_row = db.execute("SELECT * FROM homeworks WHERE id = ?", (row["hw_id"],)).fetchone()
     if hw_row is not None and json.loads(hw_row["files"] or "[]"):

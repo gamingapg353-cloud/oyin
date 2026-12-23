@@ -77,11 +77,10 @@ def generate(text: str, current: str | None = None) -> dict | None:
     body = f"<request>\n{text[:2000]}\n</request>"
     if current:
         body += f"\n<current>\n{current[:120_000]}\n</current>"
-    every = [ai_check.config.AI_MODEL] + list(getattr(ai_check.config, "AI_FALLBACK_MODELS", []))
     try:
         res = ai_check._generate(ai_check.api_key(), [ai_check.types.Content(role="user", parts=[ai_check.types.Part.from_text(text=body)])],
                                  {"system_instruction": BUILD_PROMPT, "response_mime_type": "application/json", "response_schema": BuildOutput},
-                                 timeout_ms=150_000, attempts=1, max_models=3, models=list(dict.fromkeys(every)))
+                                 timeout_ms=150_000, attempts=1, max_models=3)
     except Exception:  # noqa: BLE001
         return None
     out = res.parsed

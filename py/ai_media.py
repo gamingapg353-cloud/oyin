@@ -76,18 +76,19 @@ def _gemini_image(prompt: str):
     key = ai_check.api_key()
     if not key or ai_check.genai is None:
         raise MediaError("Gemini kaliti yo'q")
+    import ai_manager
     types = ai_check.types
     client = ai_check.genai.Client(api_key=key, http_options=types.HttpOptions(timeout=90_000))
     why = ""
     for model in IMAGE_MODELS:
-        if ai_check._model_rest_until.get(model, 0) > time.time():
+        if ai_manager.resting(model):
             continue
         try:
             r = client.models.generate_content(model=model, contents=prompt,
                                                config=types.GenerateContentConfig(response_modalities=["IMAGE"]))
         except ai_check.genai_errors.APIError as err:
             why = "bepul tarifda rasm chizish yopiq" if err.code == 429 and "free_tier" in str(err) else f"{err.code}"
-            ai_check._rest_model(model, err.code if err.code in (404, 429) else 503)
+            ai_manager.gemini_failed(model, err)
             continue
         except Exception as err:  # internet, vaqt
             why = type(err).__name__

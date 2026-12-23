@@ -41,6 +41,11 @@ OWNER_NAME=...
 Kalit bo'lmasa ham sayt ishlaydi — topshiriqlarni owner o'zi baholaydi.
 `.env` faylini hech kimga yubormang. Model va "o'ylash darajasi" `py/config.py` da (`AI_MODEL`, `AI_THINKING`).
 
+**AI boshqaruvchi** (`py/ai_manager.py`, Sozlamalar → «AI boshqaruvchi»): asosiy Gemini band bo'lsa yoki limiti tugasa,
+so'rovga ChatGPT (kaliti va puli bo'lsa) yoki Qwen javob beradi, orqa fonda esa navbatdagi Gemini asosiy qilib qo'yiladi.
+Kuniga bir marta Google ro'yxatini ko'radi va yangi «Flash» chiqsa, sinab, o'zi qo'shadi. Hamma AI band paytda
+topshirilgan uy vazifa navbatda turadi va AI bo'shashi bilan o'zi tekshiriladi (saytda kimdir bor paytda).
+
 ## Kim qanday kiradi
 
 | Rol | Qayerdan | Login / parol |
@@ -149,7 +154,9 @@ py/                 Python qismi
   game.py             Mahalla o'yini: xarita, pul, yerlar, binolar, mashinalar, do'stlar
   quiz.py             HTML/CSS savollari (yangi qavat uchun)
   homework.py         Uy vazifa API
-  ai_check.py         AI tekshiruvchi (Google Gemini)
+  ai_check.py         AI tekshiruvchi (uy vazifa, kod, maslahat)
+  ai_manager.py       AI boshqaruvchi: band AI'ni boshqasiga almashtiradi, uy vazifalar navbati
+  ai_backup.py        Zaxira AI: ChatGPT va Qwen
   core.py             Baza (SQLite), sessiya, huquqlar
   config.py           Sozlamalar (.env ni o'qiydi: owner, AI kaliti)
   icons.py            SVG ikonkalar

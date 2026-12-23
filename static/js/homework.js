@@ -22,6 +22,7 @@
     if (!sub) return badge('muted', 'clock', 'Topshirilmagan');
     if (sub.status === 'checking') return badge('info', 'clock', 'Tekshirilmoqda');
     if (sub.status === 'pending') return badge('warn', 'clock', 'Owner tekshiradi');
+    if (sub.waiting) return badge('warn', 'clock', 'AI navbatida');
     if (sub.status === 'error') return badge('danger', 'alert', 'Xato');
     if (sub.ai_flagged && sub.graded_by === 'ai') return badge('danger', 'bot', `AI ishlatgan — ${sub.score} ball`);
     return badge('success', 'check', sub.graded_by === 'owner' ? 'Owner baholadi' : 'Tekshirildi');
@@ -257,10 +258,10 @@
     const frag = document.createDocumentFragment();
 
     if (sub.status === 'error') {
-      const msg = el('p', 'sub__msg sub__msg--error');
-      msg.append(icon('alert'), el('span', '', isOwner
-        ? `AI tekshira olmadi: ${sub.error || 'noma’lum xato'}`
-        : `Tekshirishda xato bo'ldi: ${sub.error || 'noma’lum xato'}`));
+      const msg = el('p', sub.waiting ? 'sub__msg' : 'sub__msg sub__msg--error');
+      const why = sub.error || 'noma’lum xato';
+      msg.append(icon(sub.waiting ? 'clock' : 'alert'), el('span', '', sub.waiting ? why
+        : (isOwner ? `AI tekshira olmadi: ${why}` : `Tekshirishda xato bo'ldi: ${why}`)));
       frag.append(msg);
       if (!isOwner && APP.aiEnabled) {
         // Fayl saqlangan — qayta yuklamasdan qayta tekshirish

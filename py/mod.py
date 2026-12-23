@@ -222,12 +222,10 @@ def ai_review(text: str, image: bytes | None = None, mime: str = "image/jpeg"):
     parts = [types.Part.from_text(text=f"<content>\n{(text or '')[:4000]}\n</content>")]
     if image:
         parts.append(types.Part.from_bytes(data=image, mime_type=mime))
-    every = [ai_check.config.AI_MODEL] + list(getattr(ai_check.config, "AI_FALLBACK_MODELS", []))
-    fast = list(dict.fromkeys([m for m in every if "lite" in m] + every))
     try:
         res = ai_check._generate(ai_check.api_key(), parts, {
             "system_instruction": MOD_PROMPT, "response_mime_type": "application/json", "response_schema": ModOutput,
-        }, timeout_ms=20_000, attempts=1, max_models=3, models=fast)
+        }, timeout_ms=20_000, attempts=1, max_models=3, models=ai_check.fast_models())
     except Exception:  # noqa: BLE001  (AI band, internet yo'q)
         return None
     out = res.parsed

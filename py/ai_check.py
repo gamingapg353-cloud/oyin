@@ -12,7 +12,6 @@ o'zi ko'rib chiqib, bahoni qo'lda o'zgartirishi mumkin.
 import io
 import os
 import re
-import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -403,8 +402,8 @@ def _to_parts(blocks: list[dict]) -> list:
 
 
 def check(title: str, description: str, files: list[tuple[str, bytes]],
-          task_files: list[tuple[str, bytes]] | None = None) -> Grade:
-    """Topshiriqni Gemini bilan tekshiradi. Muammo bo'lsa AICheckError ko'taradi."""
+          task_files: list[tuple[str, bytes]] | None = None, timeout_ms: int = 60_000) -> Grade:
+    """Topshiriqni AI bilan tekshiradi. Muammo bo'lsa AICheckError ko'taradi."""
     if genai is None:
         raise AICheckError("google-genai kutubxonasi o'rnatilmagan (pip install google-genai)")
     key = api_key()
@@ -432,14 +431,14 @@ def check(title: str, description: str, files: list[tuple[str, bytes]],
     }
     if config.AI_THINKING:  # o'ylash darajasi: past bo'lsa tezroq javob beradi
         options["thinking_config"] = types.ThinkingConfig(thinking_level=config.AI_THINKING.upper())
-    response = _generate(key, _to_parts(blocks), options)
+    response = _generate(key, _to_parts(blocks), options, timeout_ms=timeout_ms)
 
     feedback = getattr(response, "prompt_feedback", None)
     if feedback is not None and getattr(feedback, "block_reason", None):
         raise AICheckError("AI bu ishni tekshirmadi. Owner qo'lda baholashi kerak.")
     out = response.parsed
     if not isinstance(out, GradeOutput):
-        raise AICheckError("AI javobi to'liq kelmadi. Qayta tekshirib ko'ring.")
+        raise AICheckError("AI javobi to'liq kelmadi. Qayta tekshirib ko'ring.", transient=True)
 
     probability = _clamp(out.ai_probability, 0, 100)
     score = _clamp(out.score, config.HOMEWORK_MIN_SCORE, max_score)  # xato ish — minus ball
@@ -450,139 +449,17 @@ def check(title: str, description: str, files: list[tuple[str, bytes]],
                  feedback=out.feedback.strip(), mistakes=mistakes)
 
 
-# Modellar "salomatligi": band (503/504), limiti tugagan (429) yoki yo'q (404) model bir muddat chetga suriladi,
-# shunda keyingi so'rov darrov ishlayotgan modelga boradi (har safar band modelni kutib o'tirmaydi).
-_MODEL_REST = {404: 6 * 3600, 429: 300}
-_MODEL_REST_BUSY = 90
-_model_rest_until: dict[str, float] = {}
-
-
-def _rest_model(model: str, code) -> None:
-    _model_rest_until[model] = time.time() + _MODEL_REST.get(code, _MODEL_REST_BUSY)
-
-
-def _model_order(models: list[str], max_models: int) -> list[str]:
-    """Chaqiruvchi bergan tartib saqlanadi, lekin yaqinda band bo'lganlar oxiriga suriladi.
-    Ro'yxat qisqa bo'lsa ham config'dagi boshqa modellar zaxira sifatida qo'shiladi."""
-    pool = list(dict.fromkeys(list(models) + [config.AI_MODEL] + list(getattr(config, "AI_FALLBACK_MODELS", []))))
-    now = time.time()
-    ready = [m for m in pool if _model_rest_until.get(m, 0) <= now]
-    resting = sorted((m for m in pool if _model_rest_until.get(m, 0) > now), key=lambda m: _model_rest_until[m])
-    return (ready + resting)[:max(max_models, 4)]
-
-
 def _generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, attempts: int = 2,
               max_models: int = 99, models: list | None = None):
-    """AI so'rovi: avval Gemini (bir necha model), u band/limiti tugagan bo'lsa — zaxira AI (ChatGPT, keyin Qwen)."""
-    try:
-        import ai_backup
-        backup = ai_backup.available()
-    except Exception:  # Flask konteksti yo'q va h.k. — faqat Gemini
-        ai_backup, backup = None, False
-    every = list(models or []) + [config.AI_MODEL] + list(getattr(config, "AI_FALLBACK_MODELS", []))
-    gemini_resting = all(_model_rest_until.get(m, 0) > time.time() for m in every)
-    if backup and (not key or genai is None or gemini_resting):
-        # Gemini hozir ishlamayotgani aniq (hamma modeli yaqinda band/limit) — kutib o'tirmay zaxiraga
-        return _backup_generate(ai_backup, parts, options, timeout_ms, None)
-    try:
-        return _gemini_generate(key, parts, options, timeout_ms, attempts, max_models, models)
-    except AICheckError as err:
-        if not backup or not (err.transient or getattr(err, "key_error", False)):
-            raise
-        return _backup_generate(ai_backup, parts, options, timeout_ms, err)
+    """AI so'rovi. Kim javob berishini (Gemini modellari, ChatGPT, Qwen) AI boshqaruvchi tanlaydi — ai_manager.py."""
+    import ai_manager
+    return ai_manager.run(key, parts, options, timeout_ms, models)
 
 
-def _backup_generate(ai_backup, parts, options, timeout_ms, gemini_err):
-    try:
-        return ai_backup.generate(parts, options, timeout_s=max(30, min(90, timeout_ms / 1000)))
-    except AICheckError as err:
-        head = str(gemini_err) if gemini_err else "Gemini hozir band."
-        raise AICheckError(f"{head} Zaxira AI ham javob bermadi: {err}", transient=True) from None
-
-
-def _gemini_generate(key: str, parts: list, options: dict, timeout_ms: int = 120_000, attempts: int = 2,
-                     max_models: int = 99, models: list | None = None):
-    """Gemini'ga so'rov: asosiy model band bo'lsa — zaxira modellarga o'tadi."""
-    # Server band bo'lsa (429/500/503/504) har model 2 marta urinadi; baribir band bo'lsa — zaxira modelga o'tamiz
-    client = genai.Client(api_key=key, http_options=types.HttpOptions(
-        timeout=timeout_ms,
-        retry_options=types.HttpRetryOptions(attempts=attempts, initial_delay=2.0, max_delay=10.0,
-                                             http_status_codes=[429, 500, 502, 503, 504]),
-    ))
-    if models is None:
-        models = [config.AI_MODEL] + [m for m in getattr(config, "AI_FALLBACK_MODELS", []) if m != config.AI_MODEL]
-    models = _model_order(models, max_models)
-    # Hammasi band bo'lsa — biroz kutib, eng yaxshi ikkitasini yana bir bor sinaymiz (503 odatda bir necha soniyalik)
-    started, budget = time.time(), max(40.0, timeout_ms / 1000 * 2)
-    queue = list(models) + [None] + list(models)
-    response = None
-    last_busy = None
-    tried = set()
-    second = 0  # ikkinchi aylanada nechta model sinaldi
-    for model in queue:
-        if model is None:  # birinchi aylana tugadi
-            if time.time() - started > budget - 8:
-                break
-            time.sleep(2.0)
-            continue
-        if model in tried:
-            if second >= 2 or _model_rest_until.get(model, 0) - time.time() > _MODEL_REST_BUSY:
-                continue  # 404/429 bo'lgan modelni qayta sinash befoyda
-            second += 1
-        if time.time() - started > budget:
-            break
-        tried.add(model)
-        try:
-            response = client.models.generate_content(
-                model=model,
-                contents=parts,
-                config=types.GenerateContentConfig(**options),
-            )
-            _model_rest_until.pop(model, None)
-            break
-        except genai_errors.ClientError as err:
-            message = (err.message or "").lower()
-            if err.code in (401, 403) or "api key" in message or "api_key" in message:
-                bad = AICheckError("API kalit noto'g'ri. .env faylidagi GEMINI_API_KEY ni tekshiring.")
-                bad.key_error = True  # zaxira AI bo'lsa — o'shanga o'tamiz
-                raise bad from None
-            if err.code in (404, 429):
-                last_busy = err  # model yo'q yoki limiti tugagan — keyingisini sinaymiz
-                _rest_model(model, err.code)
-                continue
-            if err.code == 400 and "thinking" in message and "thinking_config" in options:
-                # bu model "thinking_level"ni bilmaydi — usiz qayta so'raymiz
-                options = {k: v for k, v in options.items() if k != "thinking_config"}
-                try:
-                    response = client.models.generate_content(model=model, contents=parts,
-                                                               config=types.GenerateContentConfig(**options))
-                    break
-                except genai_errors.APIError as err2:
-                    last_busy = err2
-                    _rest_model(model, err2.code)
-                    continue
-            raise AICheckError(f"AI so'rovni qabul qilmadi ({err.code}): {err.message}") from None
-        except genai_errors.ServerError as err:
-            last_busy = err  # bu model band — keyingisini sinaymiz
-            _rest_model(model, err.code)
-            continue
-        except genai_errors.APIError as err:
-            raise AICheckError(f"AI xatosi ({err.code}). Birozdan keyin «Qayta tekshirish»ni bosing.", transient=True) from None
-        except Exception as err:  # internet yo'q, vaqt tugadi va h.k.
-            if "timeout" in type(err).__name__.lower():
-                last_busy = err  # bu model sekin — keyingisini sinaymiz
-                _rest_model(model, 504)
-                continue
-            raise AICheckError(
-                f"AI serveriga ulanib bo'lmadi ({type(err).__name__}). Birozdan keyin «Qayta tekshirish»ni bosing.",
-                transient=True,
-            ) from None
-    if response is None:
-        code = getattr(last_busy, "code", "?")
-        raise AICheckError(f"Google'ning Gemini serverlari hozir juda band ({code}) — {len(tried)} ta model sinab ko'rildi. "
-                           "1–2 daqiqadan keyin «Qayta tekshirish»ni bosing — faylni qayta yuklash shart emas.",
-                           transient=True)
-    return response
+def fast_models() -> list[str]:
+    """O'quvchi kutib turadigan joylar (chat, o'yin) uchun: tez modellar oldin."""
+    import ai_manager
+    return ai_manager.pool(fast=True)
 
 
 CODE_PROMPT = """You check a tiny HTML/CSS/JavaScript exercise in a game for beginner programmers (school students).
@@ -620,9 +497,7 @@ def hint(code: str, question: str) -> str:
     if config.AI_THINKING:
         options["thinking_config"] = types.ThinkingConfig(thinking_level=config.AI_THINKING.upper())
     parts = [types.Part.from_text(text=f"<question>\n{question}\n</question>\n<code>\n{code}\n</code>")]
-    every = [config.AI_MODEL] + list(getattr(config, "AI_FALLBACK_MODELS", []))
-    fast = [m for m in every if "lite" in m] + [m for m in every if "lite" not in m]
-    response = _generate(key, parts, options, timeout_ms=25_000, attempts=1, max_models=3, models=list(dict.fromkeys(fast)))
+    response = _generate(key, parts, options, timeout_ms=25_000, attempts=1, max_models=3, models=fast_models())
     text = (getattr(response, "text", "") or "").strip()
     if not text:
         raise AICheckError("AI javob bermadi. Qayta so'rang.", transient=True)
@@ -645,10 +520,8 @@ def check_code(task: str, code: str) -> CodeResult:
         options["thinking_config"] = types.ThinkingConfig(thinking_level=config.AI_THINKING.upper())
     parts = [types.Part.from_text(text=f"<task>\n{task}\n</task>\n<student_code>\n{code}\n</student_code>")]
     # O'yinda o'quvchi kutib turadi: kichik kod uchun tez ("lite") modellar oldin, har biri 25 soniya
-    every = [config.AI_MODEL] + list(getattr(config, "AI_FALLBACK_MODELS", []))
-    fast = [m for m in every if "lite" in m] + [m for m in every if "lite" not in m]
     response = _generate(key, parts, options, timeout_ms=25_000, attempts=1, max_models=3,
-                         models=list(dict.fromkeys(fast)))
+                         models=fast_models())
     out = response.parsed
     if not isinstance(out, CodeOutput):
         raise AICheckError("AI javobi to'liq kelmadi. Qayta urinib ko'ring.", transient=True)

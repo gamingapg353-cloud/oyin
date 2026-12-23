@@ -473,6 +473,8 @@ def init_db() -> None:
         site_plus.upgrade(db)
         import signin  # email kod, Google va GitHub bilan kirish
         signin.upgrade(db)
+        import ai_manager  # AI boshqaruvchi: AI'lar holati va tekshirilmay qolgan ishlar navbati
+        ai_manager.upgrade(db)
         # Eski bazada yangi ustunlar bo'lmasa — qo'shamiz
         columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
         if "score" not in columns:

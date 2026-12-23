@@ -369,8 +369,7 @@ def _ai_ready() -> bool:
 
 
 def _fast_models():
-    every = [ai_check.config.AI_MODEL] + list(getattr(ai_check.config, "AI_FALLBACK_MODELS", []))
-    return list(dict.fromkeys([m for m in every if "lite" in m] + every))
+    return ai_check.fast_models()
 
 
 @bp.post("/api/study/ai-quiz")

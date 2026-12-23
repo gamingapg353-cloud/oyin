@@ -17,6 +17,7 @@ import urllib.request
 
 from flask import Blueprint, jsonify, request
 
+import ai_manager
 from ai_check import AICheckError
 from core import get_setting, owner_required, set_setting
 
@@ -54,7 +55,6 @@ MODEL_RE = re.compile(r"[A-Za-z0-9_\-.:/]{2,80}")
 BASE_RE = re.compile(r"https://[A-Za-z0-9.\-]+(:\d+)?(/[A-Za-z0-9_\-./]*)?")
 
 _last: dict = {}            # oxirgi marta qaysi zaxira AI javob berdi (owner ko'radi)
-_rest_until: dict = {}      # limiti tugagan zaxira AI bir muddat chetga suriladi
 
 
 def _setting(name: str) -> str:
@@ -231,9 +231,9 @@ def _call_model(c: dict, parts, options: dict, timeout: float) -> Response:
         err = data.get("error") if isinstance(data, dict) and isinstance(data.get("error"), dict) else {}
         if "quota" in f"{err.get('type')} {err.get('code')}" or "credit" in f"{err.get('code')} {msg}".lower() \
                 or "arrearage" in msg.lower() or "balance" in msg.lower():
-            _rest_until[pid] = time.time() + 1800  # pul yo'q — tez orada tuzalmaydi
+            ai_manager.rest(pid, 1800, "hisobida pul yo'q")  # tez orada tuzalmaydi
             raise AICheckError(f"{PROVIDERS[pid]['title']}: hisobda kredit (pul) qolmagan — to'ldirish kerak", transient=True)
-        _rest_until[pid] = time.time() + 120
+        ai_manager.rest(pid, 120, "daqiqalik limiti tugadi")
         raise AICheckError(f"{PROVIDERS[pid]['title']}: daqiqalik limit tugadi (429)", transient=True)
     if code >= 500:
         raise AICheckError(f"{PROVIDERS[pid]['title']} serveri band ({code})", transient=True)
@@ -254,23 +254,20 @@ def _call_model(c: dict, parts, options: dict, timeout: float) -> Response:
     return Response(text.strip(), parsed, pid, model)
 
 
-def generate(parts, options: dict, timeout_s: float = 60) -> Response:
-    """Kaliti bor zaxira AI'larni navbat bilan sinaydi. Hammasi ishlamasa — AICheckError."""
-    confs = [c for c in (_conf(pid) for pid in PROVIDERS) if c["key"]]
-    if not confs:
-        raise AICheckError("Zaxira AI ulanmagan")
-    now = time.time()
-    confs.sort(key=lambda c: _rest_until.get(c["id"], 0) > now)  # limiti tugaganlar oxirida
-    errors = []
-    for c in confs:
-        try:
-            res = _call(c, parts, options, timeout_s)
-            _rest_until.pop(c["id"], None)
-            _last.update(provider=c["id"], model=res.model, at=time.time())
-            return res
-        except AICheckError as err:
-            errors.append(str(err))
-    raise AICheckError("; ".join(errors), transient=True)
+def ask(pid: str, parts, options: dict, timeout_s: float = 60) -> Response:
+    """Bitta zaxira AI'dan so'raydi. Ishlamasa — nega ishlamagani boshqaruvchiga yoziladi va AICheckError."""
+    before = ai_manager._st(pid)["until"]
+    try:
+        res = _call(_conf(pid), parts, options, timeout_s)
+    except AICheckError as err:
+        if ai_manager._st(pid)["until"] == before:  # limit emas: kalit, server yoki aloqa
+            if err.transient:
+                ai_manager.busy(pid)
+            else:
+                ai_manager.rest(pid, 900, str(err).split(": ", 1)[-1][:80])
+        raise
+    _last.update(provider=pid, model=res.model, at=time.time())
+    return res
 
 
 # ---------- Owner sozlamalari ----------
@@ -283,7 +280,7 @@ def _state() -> dict:
             "id": pid, "title": p["title"], "connected": bool(c["key"]), "env": c["env"],
             "tail": c["key"][-4:] if c["key"] else "", "model": c["model"], "default_model": p["model"],
             "base": c["base"], "default_base": p["base"], "keys_url": p["keys_url"],
-            "resting": _rest_until.get(pid, 0) > time.time(),
+            "resting": ai_manager.resting(pid),
         })
     if _last:
         out["last"] = {"provider": PROVIDERS[_last["provider"]]["title"], "model": _last["model"],
@@ -329,7 +326,7 @@ def api_save():
         set_setting(f"ai_{pid}_model", None if model == PROVIDERS[pid]["model"] else model)
     if base:
         set_setting(f"ai_{pid}_base", None if base == PROVIDERS[pid]["base"] else base)
-    _rest_until.pop(pid, None)
+    ai_manager.clear(pid)
     return jsonify(**_state(), tested=f"{PROVIDERS[pid]['title']} ishladi ✓ (javob: {res.text[:30]})")
 
 

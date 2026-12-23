@@ -67,6 +67,7 @@ import learn
 import portal
 import tts
 import ai_backup
+import ai_manager
 import ai_media
 import tg_bot
 import signin
@@ -161,6 +162,8 @@ app.register_blueprint(learn.bp)
 app.register_blueprint(portal.bp)
 app.register_blueprint(tts.bp)
 app.register_blueprint(ai_backup.bp)
+app.register_blueprint(ai_manager.bp)
+app.before_request(ai_manager.before_request)
 app.register_blueprint(ai_media.bp)
 app.register_blueprint(tg_bot.bp)
 app.register_blueprint(signin.bp)

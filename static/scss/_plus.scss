@@ -421,6 +421,64 @@ html.is-leaving body {
   .yol-dmg__bar { width: 44px; }
 }
 
+// Sozlamalar: uzun ro'yxat (masalan, ovoz nomi) kartani telefon ekranidan chiqarib yubormasin
+#settings-root {
+  > .card { min-width: 0; }
+  select, input { min-width: 0; max-width: 100%; }
+}
+
+// ---- Sozlamalar: AI boshqaruvchi ----
+.ai-boss {
+  ul { margin: 0; padding: 0; list-style: none; }
+
+  &__now {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+
+    div {
+      display: grid;
+      gap: 2px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--text) 4%, transparent);
+    }
+    .is-off { color: #ef4444; }
+  }
+
+  &__list {
+    display: grid;
+    gap: 2px;
+    padding-bottom: 12px !important;
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 9px;
+      padding: 7px 2px;
+      border-bottom: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+    }
+    i { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+    b { min-width: 170px; }
+    span { font-size: 14px; opacity: .8; }
+    .is-ok i { background: #22c55e; }
+    .is-rest i { background: #f59e0b; }
+    .is-off { opacity: .55; }
+  }
+
+  &__log li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    font-size: 14px;
+
+    small { flex: none; }
+  }
+}
+
 // ---- Sozlamalar: zaxira AI (ChatGPT, Qwen) ----
 .ai-backup__row {
   display: grid;

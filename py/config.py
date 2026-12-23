@@ -48,8 +48,9 @@ SITE_DESCRIPTION = ("O'yin — o'quvchilar uchun 3D o'yin va dasturlash platform
 
 AI_MODEL = "gemini-3.8-flash"
 # Asosiy model band (503) yoki topilmasa — navbat bilan shular sinaladi.
-# Yaqinda band bo'lgan model keyingi so'rovlarda oxirga suriladi (ai_check._generate), ishlayotgani oldinga chiqadi.
-AI_FALLBACK_MODELS = ["gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
+# Kim qachon ishlashini AI boshqaruvchi (ai_manager.py) hal qiladi; yangi Flash chiqsa ro'yxatga o'zi qo'shadi.
+# Faqat bepul tarifda bor modellar. 3.7-flash va 3.5-flash yo'q: Google ularni 3.8 va 3.6 ga ulab qo'ygan (limiti ham o'shaniki).
+AI_FALLBACK_MODELS = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.6-flash",
                       "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 AI_THINKING = "low"        # qanchalik chuqur o'ylaydi: minimal | low | medium | high (past = tezroq)
 AI_THRESHOLD = 70          # "AI yasagan" ehtimoli shu foizdan yuqori bo'lsa — jarima
