@@ -2160,7 +2160,7 @@ def api_examday():
 @bp.before_app_request
 def _exam_lock():
     path = request.path
-    if not (path == "/game" or path.startswith("/api/game")):
+    if not (path in ("/game", "/shuto") or path.startswith("/api/game")):
         return None
     if path == "/api/game/examday":
         return None
@@ -2170,7 +2170,7 @@ def _exam_lock():
     user = current_user()
     if not user or user["role"] == "owner":
         return None
-    if path == "/game":
+    if path in ("/game", "/shuto"):
         return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
                 "<title>Imtihon kuni</title><body style='margin:0;display:grid;place-items:center;min-height:100vh;"
                 "font-family:system-ui;background:#0f172a;color:#f8fafc;text-align:center;padding:16px'>"

@@ -467,6 +467,8 @@ def init_db() -> None:
         game_hodisa.upgrade(db)
         import game_yol  # shikast, parkovka, 20 ta sandiq
         game_yol.upgrade(db)
+        import game_shuto  # Neon shahar: uylarning egalari
+        game_shuto.upgrade(db)
         import site_plus  # e'lon banneri, promo-kod, avtomatik zaxira
         site_plus.upgrade(db)
         import signin  # email kod, Google va GitHub bilan kirish

@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Neon shahar</title>
+<link rel="icon" href="{{ asset('favicon.svg') }}">
+<meta name="theme-color" content="#050912">
+<link rel="stylesheet" href="{{ asset('shuto/shahar.css') }}">
+<link rel="stylesheet" href="{{ asset('shuto/uylar.css') }}"></head>
+<body><canvas id="c"></canvas><div id="ui"></div>
+<!-- O'yinchining Mahalladagi mashinalari (py/game_shuto.py) -->
+<script type="application/json" id="mashinalar">{{ cars | tojson }}</script>
+<!-- Avval uylar paneli (o'yin tayyor bo'lishini kutadi), keyin o'yinning o'zi -->
+<script src="{{ asset('shuto/uylar.js') }}" data-uylar="{{ asset('shuto/uylar.json') }}"></script>
+<script src="{{ asset('shuto/shahar.js') }}"></script></body></html>

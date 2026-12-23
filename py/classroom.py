@@ -168,6 +168,7 @@ def guard(user: dict, action: str):
         return None  # owner «O'zining akkaunti» deb tasdiqlagan qurilma
     if action == "sell":
         db.execute("UPDATE game_plots SET sale_price = NULL WHERE owner_key = ?", (key,))
+        db.execute("UPDATE shuto_houses SET sale_price = NULL WHERE owner_key = ?", (key,))
     db.execute("INSERT INTO security_log (user_key, device, action, t) VALUES (?, ?, ?, ?)", (key, dev, action, time.time()))
     db.commit()
     notify("owner", f"🛡️ Himoya: {user['name']} akkauntiga boshqa qurilmadan kirib "
@@ -251,7 +252,7 @@ def after_request(response):
 
 
 def before_request():
-    if request.path.startswith("/api/") or request.path in ("/panel", "/game"):
+    if request.path.startswith("/api/") or request.path in ("/panel", "/game", "/shuto"):
         user = current_user()
         if user and user["role"] != "owner":
             db = get_db()

@@ -20175,3 +20175,19 @@ html.is-leaving body {
     min-height: 40px;
   }
 }
+
+.game-card--shuto .game-card__art {
+  background: #0a1226;
+}
+
+.game-card--shuto .game-card__art::before, .game-card--shuto .game-card__art::after {
+  content: none;
+}
+
+.game-card--shuto .game-card__art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

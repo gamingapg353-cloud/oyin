@@ -578,3 +578,21 @@ html.is-leaving body {
     min-height: 40px;
   }
 }
+
+// O'yinlar: Neon shahar kartasi — muqovasi o'yinning o'z ko'rinishi
+.game-card--shuto .game-card__art {
+  background: #0a1226;
+
+  &::before,
+  &::after {
+    content: none;
+  }
+
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}

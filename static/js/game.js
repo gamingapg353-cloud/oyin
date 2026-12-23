@@ -14123,6 +14123,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
       grid.append(b);
     };
     tile('sparkles', 'Yangi shahar ✨', "Joylar, o'yinlar, do'stlar, dars, transport", openTownHub);
+    tile('car', 'Neon shahar 🌃', "O'z mashinangizda poyga, ajdaho va o'yinchilarning uylari", () => { window.location.href = '/shuto'; });
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
     tile('sparkles', 'Grafika ✨', "Past / O'rta / Yuqori sifat", () => openTw('gfx'));
     tile('map', 'Sarguzashtlar 🗺️', "Xazina, meteor, kon, qasr va ajdarho", () => openTw('sgHub'));

@@ -61,6 +61,7 @@ import game_uy
 import game_olam
 import game_hodisa
 import game_yol
+import game_shuto
 import site_plus
 import learn
 import portal
@@ -141,6 +142,7 @@ app.register_blueprint(game_uy.bp)
 app.register_blueprint(game_olam.bp)
 app.register_blueprint(game_hodisa.bp)
 app.register_blueprint(game_yol.bp)
+app.register_blueprint(game_shuto.bp)
 app.register_blueprint(site_plus.bp)
 app.before_request(site_plus.before_request)
 app.register_blueprint(game_social.bp)
@@ -233,7 +235,7 @@ def _site_root() -> str:
 @app.get("/robots.txt")
 def robots_txt():
     root = _site_root()
-    lines = ["User-agent: *", "Allow: /$", "Disallow: /api/", "Disallow: /panel", "Disallow: /game", "",
+    lines = ["User-agent: *", "Allow: /$", "Disallow: /api/", "Disallow: /panel", "Disallow: /game", "Disallow: /shuto", "",
              f"Sitemap: {root}/sitemap.xml"]
     return app.response_class("\n".join(lines) + "\n", mimetype="text/plain")
 
