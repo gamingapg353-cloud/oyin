@@ -19952,6 +19952,20 @@ html.is-leaving body {
   }
 }
 
+.tg-own {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.tg-own p {
+  margin: 0;
+}
+
+.tg-own > .btn {
+  justify-self: start;
+}
+
 #settings-root > .card {
   min-width: 0;
 }

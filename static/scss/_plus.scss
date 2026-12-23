@@ -421,6 +421,9 @@ html.is-leaving body {
   .yol-dmg__bar { width: 44px; }
 }
 
+// Sozlamalar: botdagi owner havolasi
+.tg-own { display: grid; gap: 8px; margin: 8px 0; p { margin: 0; } > .btn { justify-self: start; } }
+
 // Sozlamalar: uzun ro'yxat (masalan, ovoz nomi) kartani telefon ekranidan chiqarib yubormasin
 #settings-root {
   > .card { min-width: 0; }

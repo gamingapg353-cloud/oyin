@@ -32,6 +32,7 @@ CMDS_VER = "4"
 RETRY = 300               # yo'l yopiq bo'lsa, soniyada bir qayta urinish
 KEEP_SECS = 3 * 86400     # navbatdagi xabar shuncha turadi
 KEEP_MAX = 200
+PAGE = 20                 # owner «Hisobot»ida bir xabarga nechta odam sig'adi
 PIN_TRIES = 8             # 10 daqiqada noto'g'ri PIN ko'pi bilan (PIN taxmin qilib kod olmasin)
 
 BTN_QUIZ = "🎯 Viktorina"
@@ -42,7 +43,7 @@ KEYBOARD = {"keyboard": [[{"text": BTN_QUIZ}, {"text": BTN_MSG}], [{"text": BTN_
             "resize_keyboard": True, "is_persistent": True}
 BUTTONS = {BTN_QUIZ.lower(): "viktorina", BTN_MSG.lower(): "xabar", BTN_REPORT.lower(): "hisobot", BTN_HELP.lower(): "yordam"}
 WORDS = {"viktorina": "viktorina", "викторина": "viktorina", "quiz": "viktorina", "kahoot": "viktorina", "kod": "viktorina",
-         "pin": "viktorina", "hisobot": "hisobot", "yordam": "yordam", "help": "yordam", "menu": "yordam", "salom": "start",
+         "pin": "viktorina", "hisobot": "hisobot", "hisob": "hisobot", "hisoblar": "hisobot", "hisobim": "hisobot", "yordam": "yordam", "help": "yordam", "menu": "yordam", "salom": "start",
          "assalomu alaykum": "start", "bekor": "bekor", "stop": "stop"}
 COMMANDS = [("viktorinapin", "🎯 Viktorina: PIN yozing → kirish kodini olasiz"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
             ("hisobot", "📊 Ota-ona: haftalik hisobot"), ("obuna", "🔔 Viktorina boshlansa xabar berish"),
@@ -357,10 +358,10 @@ def _help(owner: bool) -> str:
     lines = ["Nima qila olaman:", "",
              "/viktorinapin 123456 — ustoz ko'rsatgan PIN'ni yozing, men viktorinaga kirish kodini (harflar) beraman",
              f"{BTN_MSG} — ustozga savol, taklif yoki shikoyat yozish (javobi shu yerga keladi)",
-             f"{BTN_REPORT} — ota-onalar uchun farzandining haftalik hisoboti",
+             f"{BTN_REPORT} — " + ("hamma o'quvchilarning hisobi" if owner else "ota-onalar uchun farzandining haftalik hisoboti"),
              "/obuna — viktorina boshlanganda xabar beraman", "/stop — xabarlarni to'xtatish"]
     if owner:
-        lines += ["", "👑 Siz — sayt egasisiz:", "/holat — saytning hozirgi holati",
+        lines += ["", "👑 Siz — sayt egasisiz:", "/hisobot — hammaning hisobi (/hisobot Ali — bitta odamniki)", "/holat — saytning hozirgi holati",
                   "Kimdir xabar yozsa — o'sha xabarga «Reply» qilib javob yozing, men unga yetkazaman."]
     return "\n".join(lines)
 
@@ -409,6 +410,73 @@ def _status() -> str:
     return "\n".join(lines)
 
 
+# ---------- Owner «Hisobot»ni bossa: hammaning hisobi ----------
+def _som(n) -> str:
+    return f"{int(n or 0):,}".replace(",", " ") + " so'm"
+
+
+def _seen(t) -> str:
+    if not t:
+        return "⚪ hali kirmagan"
+    past = time.time() - t
+    if past < 180:
+        return "🟢 hozir saytda"
+    if past < 3600:
+        return f"🕓 {int(past // 60)} daqiqa oldin"
+    if past < 86400:
+        return f"🕓 {int(past // 3600)} soat oldin"
+    return f"🕓 {int(past // 86400)} kun oldin"
+
+
+def _people(db) -> list[dict]:
+    """Hamma o'quvchi, reyting tartibida. Parol yo'q — u bazada ham faqat shifrlangan holda turadi."""
+    from core import RATING_SQL
+    money = {r["player_key"]: r for r in db.execute("SELECT player_key, money, bank, loan FROM game_players")}
+    seen = {r["user_key"]: r["t"] for r in db.execute("SELECT user_key, MAX(last_at) AS t FROM devices GROUP BY user_key")}
+    done = {r["user_id"]: r["n"] for r in db.execute("SELECT user_id, COUNT(*) AS n FROM submissions GROUP BY user_id")}
+    bans = {r["player_key"]: r["until"] for r in db.execute("SELECT player_key, until FROM mod_ban WHERE until > ?", (time.time(),))}
+    return [{"id": r["id"], "name": r["name"], "login": r["login"], "total": r["total"], "place": i, "money": money.get(f"u{r['id']}"),
+             "seen": seen.get(f"u{r['id']}"), "done": done.get(r["id"], 0), "ban": bans.get(f"u{r['id']}")}
+            for i, r in enumerate(db.execute(RATING_SQL).fetchall(), 1)]
+
+
+def _account(db, p: dict) -> str:
+    """Bitta odamning to'liq hisobi."""
+    import portal
+    m = p["money"]
+    lines = [f"👤 {p['name']}", f"🔑 Login: {p['login'] or '—'}", f"⭐ Ball: {p['total']} ({p['place']}-o'rin)", _seen(p["seen"])]
+    if m:
+        lines.append(f"💰 Mahalla: {_som(m['money'])}" + (f" · 🏦 bankda {_som(m['bank'])}" if m["bank"] else "") + (f" · qarzi {_som(m['loan'])}" if m["loan"] else ""))
+    if p["ban"]:
+        lines.append(f"⛔ Banda: {_when(p['ban'])} gacha")
+    return "\n".join(lines) + "\n\n" + (portal.report_text(db, p["id"]) or "") + "\n\n/hisobot — hammaniki"
+
+
+def _accounts(db, page: int = 1, find: str = "") -> str:
+    """Hammaning hisobi: har odamga ikki qator, batafsili /h<raqam> bosilganda."""
+    people = _people(db)
+    if not people:
+        return "Saytda hali o'quvchi yo'q."
+    if find:
+        low = find.lower().lstrip("@")
+        people = [p for p in people if low in p["name"].lower() or low == (p["login"] or "").lower()]
+        if not people:
+            return f"«{find[:40]}» degan odam topilmadi.\n/hisobot — hammaniki"
+        if len(people) == 1:
+            return _account(db, people[0])
+    works = db.execute("SELECT COUNT(*) FROM homeworks").fetchone()[0]
+    pages = max(1, -(-len(people) // PAGE))
+    page = min(max(1, page), pages)
+    lines = [f"👥 {'Topildi' if find else 'Hammaning hisobi'}: {len(people)} kishi" + (f" ({page}/{pages}-sahifa)" if pages > 1 else ""), ""]
+    for p in people[(page - 1) * PAGE:page * PAGE]:
+        lines += [f"{p['place']}. {p['name'][:40]} — ⭐ {p['total']} ball{' ⛔' if p['ban'] else ''}",
+                  f"     💰 {_som(p['money']['money'] if p['money'] else 0)} · 📚 {p['done']}/{works} · {_seen(p['seen'])} · /h{p['id']}"]
+    lines += ["", "💰 Mahalladagi puli · 📚 topshirgan uy vazifalari", "Batafsil ko'rish: qatordagi /h… ni bosing"]
+    if pages > 1 and not find:
+        lines.append(" · ".join(([f"⬅️ /hisobot_{page - 1}"] if page > 1 else []) + ([f"➡️ /hisobot_{page + 1}"] if page < pages else [])))
+    return "\n".join(lines)
+
+
 def _deliver(db, chat_id: int, row, name: str, uname: str | None, text: str) -> str:
     """Odamning xabari → owner (saytda bildirishnoma + Telegram). Owner Reply qilsa — javob qaytadi."""
     import classroom
@@ -437,13 +505,20 @@ def _link_owner(chat_id: int, name: str, code: str) -> str:
     want = get_setting("tg_owner_code") or ""
     fresh = time.time() - float(get_setting("tg_owner_code_t") or 0) < LINK_TTL
     if not want or not fresh or not hmac.compare_digest(code.encode(), want.encode()):
-        return "Havola eskirgan. Saytda Sozlamalar → Telegram bot → «Telegramni ulash»ni qayta bosing."
+        return "Havola eskirgan yoki ishlatilgan. Saytda Sozlamalar → Telegram bot → «Owner havolasini olish»ni qayta bosing."
+    import classroom
+    before = get_setting("tg_owner_chat")
+    if before and before != str(chat_id):   # owner boshqa Telegramga o'tdi: eskisi huquqini va eski yozishmalarini yo'qotadi
+        drop(get_db(), int(before))
+        get_db().execute("DELETE FROM tg_relay")
+        push(_msg(int(before), "ℹ️ Bu Telegram endi botda owner emas — owner boshqa Telegramga o'tkazildi."))
     set_setting("tg_owner_chat", str(chat_id))
+    classroom.notify("owner", f"👑 Telegram botda owner bo'ldi: {name}. Bu siz bo'lmasangiz, Sozlamalarda «Uzish»ni bosing.", "/panel#settings", tg=False)
     set_setting("tg_owner_name", name)
     set_setting("tg_owner_code", None)
     if not get_setting("tg_owner_kinds"):
         set_setting("tg_owner_kinds", DEFAULT_KINDS)
-    return ("✅ Ulandi! Endi saytdagi AI xabarlari, shikoyatlar va himoya ogohlantirishlari shu yerga ham keladi "
+    return (f"👑 Ulandi! Siz endi botda ownersiz.\n\n{BTN_REPORT} tugmasini bossangiz, hammaning hisobi chiqadi.\n\nSaytdagi AI xabarlari, shikoyatlar va himoya ogohlantirishlari shu yerga ham keladi "
             "(saytda ham qoladi).\n\nKimdir botga xabar yozsa — o'sha xabarga «Reply» qilib javob bersangiz, unga yetkazaman.\n"
             "/holat — sayt holati")
 
@@ -525,7 +600,12 @@ def on_message(db, msg: dict) -> None:
         db.execute("UPDATE tg_chats SET wait = NULL WHERE chat_id = ?", (chat_id,))
         db.commit()
         _send(chat_id, "Bekor qilindi.", keyboard=True)
-    elif cmd == "hisobot":
+    elif owner and cmd and re.fullmatch(r"hisob(ot)?(_\d{1,4})?", cmd):
+        _send(chat_id, _accounts(db, int(cmd.partition("_")[2] or 1), arg), keyboard=True)
+    elif owner and cmd and re.fullmatch(r"h\d{1,9}", cmd):
+        p = next((p for p in _people(db) if p["id"] == int(cmd[1:])), None)
+        _send(chat_id, _account(db, p) if p else "Bu odam topilmadi — o'chirilgan bo'lishi mumkin.\n/hisobot — hammaniki", keyboard=True)
+    elif cmd in ("hisobot", "hisob"):
         rows = db.execute("SELECT user_id FROM tg_parents WHERE chat_id = ?", (chat_id,)).fetchall()
         _send(chat_id, "\n\n———\n\n".join(filter(None, (portal.report_text(db, r["user_id"]) for r in rows)))
               or "Hisobot ota-onalar uchun. Ustoz bergan havolani oching — farzandingizga ulanasiz.", keyboard=True)

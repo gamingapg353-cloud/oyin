@@ -423,20 +423,36 @@
       c.append(fix, fixOut);
       // Owner'ning o'z Telegrami: AI xabarlari, shikoyatlar va «Ustozga xabar»lar keladi
       const o = d.owner || { linked: false, kinds: [] };
-      c.append(el('h3', 'deco-h', '📲 Sizning Telegramingizga ham kelsin'));
-      if (!o.linked) {
-        c.append(el('p', 'muted', "AI xabarlari, shikoyatlar va botga yozilgan xabarlar saytda ham qoladi, Telegramingizga ham keladi. Tugmani bosing → Telegram ochiladi → «Start»ni bosing."));
-        const line0 = el('div', 'btn-line');
-        line0.append(btn('Telegramni ulash', 'btn--primary', (e) => {
-          const tab = window.open('', '_blank');
+      // Havola bir martalik: birinchi bo'lib ochib «Start»ni bosgan Telegram botda owner bo'ladi
+      const ownerLink = (label, cls) => {
+        const wrap = el('div', 'tg-own');
+        wrap.append(btn(label, cls, (e) => {
+          e.target.disabled = true;
           api('/api/telegram/owner-link', { method: 'POST' }).then((r) => {
-            if (tab) tab.location.href = r.url; else window.location.href = r.url;
-            e.target.textContent = 'Telegram ochildi — «Start»ni bosing';
-          }).catch((err) => { tab?.close(); fail(err); });
-        }), btn('Ulandimi? Tekshirish', 'btn--ghost', () => api('/api/telegram').then(draw).catch(fail)));
-        c.append(line0);
+            const inp = el('input', 'input-plain');
+            inp.readOnly = true;
+            inp.value = r.url;
+            inp.addEventListener('focus', () => inp.select());
+            const go = el('a', 'btn btn--primary', 'Telegramda ochish');
+            go.href = r.url;
+            go.target = '_blank';
+            go.rel = 'noopener';
+            const line = el('div', 'btn-line');
+            line.append(go, btn('Nusxa olish', 'btn--ghost', (x) => { navigator.clipboard?.writeText(r.url); x.target.textContent = 'Olindi ✓'; }),
+              btn('Ulandimi? Tekshirish', 'btn--ghost', () => api('/api/telegram').then(draw).catch(fail)));
+            wrap.replaceChildren(el('p', '', "👑 Havolani oching va «Start»ni bosing — o'sha Telegram botda owner bo'ladi."), inp, line,
+              el('p', 'muted', "Havola 15 daqiqa va faqat bir marta ishlaydi. Uni hech kimga bermang: kim birinchi ochsa, o'sha owner bo'lib, hammaning hisobini ko'radi."));
+          }).catch((err) => { e.target.disabled = false; fail(err); });
+        }));
+        return wrap;
+      };
+      c.append(el('h3', 'deco-h', '👑 Botda owner'));
+      if (!o.linked) {
+        c.append(el('p', 'muted', "Owner botda «📊 Hisobot»ni bossa, hammaning hisobi chiqadi. AI xabarlari, shikoyatlar va botga yozilgan xabarlar ham unga keladi (saytda ham qoladi)."),
+          ownerLink('👑 Owner havolasini olish', 'btn--primary'));
       } else {
-        c.append(el('p', '', `✅ Ulangan Telegram: ${o.name || 'siz'} · botdan ${o.users} kishi foydalanmoqda`));
+        c.append(el('p', '', `✅ Owner Telegrami: ${o.name || 'siz'} · botdan ${o.users} kishi foydalanmoqda`),
+          el('p', 'muted', "Botda «📊 Hisobot»ni bossangiz, hammaning hisobi chiqadi."));
         o.kinds.forEach((k) => {
           const kl = el('label', 'pick');
           const kc = el('input', '');
@@ -452,8 +468,8 @@
         });
         const line1 = el('div', 'btn-line');
         line1.append(btn('Sinov xabari', 'btn--ghost', (e) => api('/api/telegram/owner/test', { method: 'POST' }).then(() => { e.target.textContent = 'Yuborildi ✓'; }).catch(fail)),
-          btn('Uzish', 'btn--ghost', () => window.confirm("Telegramingizga xabar kelishi to'xtatilsinmi?") && api('/api/telegram/owner', { method: 'DELETE' }).then(() => api('/api/telegram')).then(draw).catch(fail)));
-        c.append(line1, el('p', 'muted', "Kimdir botga «✍️ Ustozga xabar» yozsa, Telegramingizga keladi — o'sha xabarga «Reply» qilib javob bersangiz, bot unga yetkazadi."));
+          btn('Uzish', 'btn--ghost', () => window.confirm("Bu Telegram botda owner bo'lmay qoladi va xabarlar kelishi to'xtaydi. Uzilsinmi?") && api('/api/telegram/owner', { method: 'DELETE' }).then(() => api('/api/telegram')).then(draw).catch(fail)));
+        c.append(line1, ownerLink("Ownerni boshqa Telegramga o'tkazish", 'btn--ghost'), el('p', 'muted', "Kimdir botga «✍️ Ustozga xabar» yozsa, Telegramingizga keladi — o'sha xabarga «Reply» qilib javob bersangiz, bot unga yetkazadi."));
       }
       c.append(el('h3', 'deco-h', '👨‍👩‍👧 Ota-onalarga haftalik hisobot'));
       const l = el('label', 'pick');
