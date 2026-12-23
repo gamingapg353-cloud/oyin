@@ -410,6 +410,7 @@
         return;
       }
       c.append(el('p', '', `✅ Ulangan: @${d.username}`));
+      if (d.owner?.queued) c.append(el('p', 'muted', `🕓 Navbatda ${d.owner.queued} ta xabar: Telegram'ga yo'l ochilganda o'zi ketadi`));
       const fixOut = el('div', 'muted');
       const fix = el('div', 'btn-line');
       fix.append(btn('🔄 Botni yangilash (menyu va ulanish)', 'btn--ghost', (e) => {
@@ -463,7 +464,7 @@
       l.append(cb, el('span', '', 'Har yakshanba 18:00 da hisobot yuborilsin'));
       c.append(l);
       const line = el('div', 'btn-line');
-      line.append(btn('Hozir hammaga yuborish', 'btn--primary', () => window.confirm(`${d.parents.length} ta ota-onaga hozir hisobot yuborilsinmi?`) && api('/api/telegram/send', { method: 'POST' }).then((r) => window.alert(`Yuborildi: ${r.sent} ta`)).catch(fail)),
+      line.append(btn('Hozir hammaga yuborish', 'btn--primary', () => window.confirm(`${d.parents.length} ta ota-onaga hozir hisobot yuborilsinmi?`) && api('/api/telegram/send', { method: 'POST' }).then((r) => window.alert(`Yuborildi: ${r.sent} ta${r.queued ? `\nNavbatda: ${r.queued} ta — Telegram'ga yo'l ochilganda o'zi ketadi` : ''}`)).catch(fail)),
         btn('Botni uzish', 'btn--ghost', () => window.confirm('Bot uzilsinmi?') && api('/api/telegram', { method: 'DELETE' }).then(draw).catch(fail)));
       c.append(line, el('h3', 'deco-h', "Ota-onaga havola"));
       const sel = el('select', 'input-plain');

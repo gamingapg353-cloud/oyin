@@ -15,7 +15,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
-from flask import Blueprint, Response, jsonify, request, send_file
+from flask import Blueprint, Response, g, jsonify, request, send_file
 
 import classroom
 import game
@@ -117,20 +117,29 @@ TG_PER_TICK = 3
 TG_MAX_PARENTS = 5
 
 
+TG_TRIES = 3              # tekin server proksisi Telegram'ga goh ulaydi, goh «503» beradi
+
+
 def _tg_call(token: str, method: str, data: dict, timeout: float = 8) -> dict:
-    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}", data=json.dumps(data).encode(),
-                                 headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:
-            return json.load(res)
-    except urllib.error.HTTPError as err:
+    """down=True — so'rov Telegram'ga yetib bormagan (keyin yana yuborsa bo'ladi, xabar ikki marta ketmaydi)."""
+    for left in range(TG_TRIES - 1, -1, -1):
+        req = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}", data=json.dumps(data).encode(),
+                                     headers={"Content-Type": "application/json"})
         try:
-            return json.load(err)
-        except ValueError:
-            return {"ok": False, "error_code": err.code, "description": f"HTTP {err.code}"}
-    except (OSError, ValueError) as err:   # sababi ko'rinsin, lekin token hech qachon chiqmasin
-        why = str(getattr(err, "reason", "") or err).replace(token, "***")[:100]
-        return {"ok": False, "error_code": 0, "description": f"{type(err).__name__}: {why}" if why else type(err).__name__}
+            with urllib.request.urlopen(req, timeout=timeout) as res:
+                return json.load(res)
+        except urllib.error.HTTPError as err:
+            try:
+                return json.load(err)
+            except ValueError:
+                return {"ok": False, "error_code": err.code, "description": f"HTTP {err.code}"}
+        except (OSError, ValueError) as err:   # sababi ko'rinsin, lekin token hech qachon chiqmasin
+            why = str(getattr(err, "reason", "") or err).replace(token, "***")[:100]
+            if left and "Tunnel connection failed" in why:
+                time.sleep(0.4)
+                continue
+            return {"ok": False, "error_code": 0, "description": f"{type(err).__name__}: {why}" if why else type(err).__name__,
+                    "down": isinstance(err, urllib.error.URLError)}
 
 
 def _tg_send(chat_id: int, text: str) -> dict:
@@ -184,9 +193,10 @@ def _week_key() -> str:
     return sunday.strftime("%Y-%m-%d")
 
 
-def _send_reports(db, limit: int, week: str) -> int:
+def _send_reports(db, limit: int, week: str) -> tuple[int, int]:
+    """(yuborildi, navbatga qo'yildi). Telegram'ga yo'l yopiq bo'lsa hisobot yo'qolmaydi — navbatda kutadi."""
     rows = db.execute("SELECT * FROM tg_parents WHERE COALESCE(week, '') != ? ORDER BY id LIMIT ?", (week, limit)).fetchall()
-    sent = 0
+    sent = kept = 0
     for r in rows:
         if not db.execute("UPDATE tg_parents SET week = ? WHERE id = ? AND COALESCE(week, '') != ?", (week, r["id"], week)).rowcount:
             continue
@@ -196,13 +206,16 @@ def _send_reports(db, limit: int, week: str) -> int:
             db.execute("DELETE FROM tg_parents WHERE id = ?", (r["id"],))
             db.commit()
             continue
-        res = _tg_send(r["chat_id"], text)
+        res = {"down": True} if kept else _tg_send(r["chat_id"], text)
         if res.get("ok"):
             sent += 1
+        elif res.get("down"):
+            tg_bot.keep(db, tg_bot._msg(r["chat_id"], text))
+            kept += 1
         elif res.get("error_code") == 403:   # ota-ona botni bloklagan
             db.execute("DELETE FROM tg_parents WHERE id = ?", (r["id"],))
             db.commit()
-    return sent
+    return sent, kept
 
 
 def _tick_weekly(db) -> None:
@@ -237,7 +250,7 @@ def api_tg_connect():
         return _err("Token noto'g'ri. @BotFather bergan tokenni to'liq qo'ying")
     me = _tg_call(token, "getMe", {})
     if not me.get("ok"):
-        return _err("Telegram bu tokenni qabul qilmadi" if me.get("error_code") else "Telegram bilan aloqa yo'q — keyinroq urinib ko'ring")
+        return _err("Telegram bu tokenni qabul qilmadi" if me.get("error_code") else "Telegram'ga yo'l hozir yopiq (tekin serverda bo'lib turadi). Token joyida — birozdan keyin qayta urinib ko'ring")
     secret = secrets.token_urlsafe(24)
     hook = _tg_call(token, "setWebhook", {"url": f"https://{request.host}/tg/hook", "secret_token": secret, "allowed_updates": ["message"]})
     if not hook.get("ok"):
@@ -277,18 +290,20 @@ def api_tg_send_now():
     db = get_db()
     if not get_setting("tg_token"):
         return _err("Avval botni ulang")
-    n = _send_reports(db, 25, f"now-{int(time.time())}")
+    sent, kept = _send_reports(db, 25, f"now-{int(time.time())}")
     db.execute("UPDATE tg_parents SET week = ?", (_week_key(),))  # shu haftalikni yana yubormaslik uchun
     db.commit()
-    return jsonify(sent=n)
+    return jsonify(sent=sent, queued=kept)
 
 
 @bp.delete("/api/telegram/parents/<int:pid>")
 @owner_required
 def api_tg_parent_delete(pid: int):
     db = get_db()
-    db.execute("DELETE FROM tg_parents WHERE id = ?", (pid,))
-    db.commit()
+    row = db.execute("SELECT chat_id FROM tg_parents WHERE id = ?", (pid,)).fetchone()
+    if row:
+        db.execute("DELETE FROM tg_parents WHERE id = ?", (pid,))
+        tg_bot.drop(db, row["chat_id"])
     return jsonify(_tg_state(db))
 
 
@@ -325,7 +340,7 @@ def tg_hook():
     except Exception as err:  # noqa: BLE001  (xato bo'lsa ham 200 — aks holda Telegram shu xabarni qayta-qayta yuboradi)
         get_db().rollback()
         print("[tg]", type(err).__name__, err)
-    return jsonify(ok=True)
+    return jsonify(g.get("tg_answer") or {"ok": True})   # javob shu yerda qaytadi — Telegram'ga alohida so'rov kerak emas
 
 
 # --------------------------------------------------------------------------- #

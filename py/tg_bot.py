@@ -4,14 +4,19 @@ va owner'ga AI xabarlari, shikoyatlar hamda himoya ogohlantirishlari.
 Bot bitta — Sozlamalar → «Telegram bot» da ulanadi (token faqat bazada, hech qayerda ko'rsatilmaydi).
 Telegram xabarlarni /tg/hook ga yuboradi (portal.py) → on_message().
 Owner'ga xabar saytda ham qoladi (classroom.notify), Telegram — qo'shimcha.
+
+Tekin serverdan Telegram'ga chiqish yo'li vaqti-vaqti bilan yopilib qoladi (proksi 503 beradi), kirish yo'li esa ishlayveradi.
+Shuning uchun: savolga javob /tg/hook so'rovining o'ziga qaytariladi (chiqish yo'li kerak emas), qolgan xabarlar esa
+tg_outbox navbatida turib, yo'l ochilganda o'zi ketadi (tick).
 """
 import hmac
+import json
 import re
 import secrets
 import threading
 import time
 
-from flask import Blueprint, current_app, has_request_context, jsonify, request
+from flask import Blueprint, current_app, g, has_request_context, jsonify, request
 
 from core import get_db, get_setting, owner_required, set_setting
 
@@ -24,6 +29,9 @@ WAIT_TTL = 10 * 60        # «Ustozga xabar» bosilgandan keyin matn kutiladi
 MSG_DAY = 3               # bir odam kuniga ustozga nechta xabar yubora oladi
 ALERT_BURST = 30          # 10 daqiqada owner'ga ko'pi bilan
 CMDS_VER = "4"
+RETRY = 300               # yo'l yopiq bo'lsa, soniyada bir qayta urinish
+KEEP_SECS = 3 * 86400     # navbatdagi xabar shuncha turadi
+KEEP_MAX = 200
 PIN_TRIES = 8             # 10 daqiqada noto'g'ri PIN ko'pi bilan (PIN taxmin qilib kod olmasin)
 
 BTN_QUIZ = "🎯 Viktorina"
@@ -46,6 +54,7 @@ CREATE TABLE IF NOT EXISTS tg_chats (
     quiz INTEGER NOT NULL DEFAULT 0, day TEXT, sent INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS tg_relay (owner_msg INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL, t REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS tg_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, data TEXT NOT NULL, relay INTEGER, t REAL NOT NULL);
 """
 
 _burst = {"t": 0.0, "n": 0}
@@ -108,7 +117,64 @@ def _msg(chat_id: int, text: str, buttons=None, keyboard: bool = False) -> dict:
 
 
 def _send(chat_id: int, text: str, buttons=None, keyboard: bool = False) -> dict:
-    return _call("sendMessage", _msg(chat_id, text, buttons, keyboard))
+    data = _msg(chat_id, text, buttons, keyboard)
+    if has_request_context() and g.get("tg_chat") == chat_id and "tg_answer" not in g:
+        g.tg_answer = {"method": "sendMessage", **data}   # yozgan odamga javob — /tg/hook javobining o'zida ketadi
+        return {"ok": True}
+    return _call("sendMessage", data)
+
+
+def keep(db, data: dict, relay: int | None = None) -> None:
+    """Xabar Telegram'ga yetib bormadi — navbatga. relay: owner «Reply» qilsa, javob kimga borishi."""
+    now = time.time()
+    data = {**data, "text": f"{data['text'][:3900]}\n\n🕓 {_when(now)} da yozilgan"}
+    db.execute("INSERT INTO tg_outbox (chat_id, data, relay, t) VALUES (?, ?, ?, ?)", (data["chat_id"], json.dumps(data, ensure_ascii=False), relay, now))
+    db.execute("DELETE FROM tg_outbox WHERE id NOT IN (SELECT id FROM tg_outbox ORDER BY id DESC LIMIT ?)", (KEEP_MAX,))
+    db.commit()
+
+
+def drop(db, chat_id: int | None = None) -> None:
+    """Navbatni tozalash: bitta suhbatniki yoki (bot uzilsa) hammasi."""
+    db.execute("DELETE FROM tg_outbox WHERE ? IS NULL OR chat_id = ?", (chat_id, chat_id))
+    db.commit()
+
+
+def push(data: dict, relay: int | None = None) -> dict:
+    """Yuboradi; Telegram'ga yo'l yopiq bo'lsa — navbatga qo'yadi."""
+    res = _call("sendMessage", data)
+    if res.get("down"):
+        keep(get_db(), data, relay)
+    return res
+
+
+def _relay(db, res: dict, chat_id: int) -> None:
+    mid = (res.get("result") or {}).get("message_id") if res.get("ok") else None
+    if isinstance(mid, int):
+        db.execute("INSERT OR REPLACE INTO tg_relay (owner_msg, chat_id, t) VALUES (?, ?, ?)", (mid, chat_id, time.time()))
+        db.execute("DELETE FROM tg_relay WHERE t < ?", (time.time() - 30 * 86400,))
+        db.commit()
+
+
+def flush(db) -> bool:
+    """Navbatdagi xabarlarni yuboradi. False — yo'l hali yopiq."""
+    db.execute("DELETE FROM tg_outbox WHERE t < ?", (time.time() - KEEP_SECS,))
+    db.commit()
+    for r in db.execute("SELECT * FROM tg_outbox ORDER BY id LIMIT 50").fetchall():
+        res = _call("sendMessage", json.loads(r["data"]))
+        if res.get("down"):
+            return False
+        if res.get("error_code") == 429:   # Telegram «sekinroq» dedi — qolgani keyingi safar
+            break
+        db.execute("DELETE FROM tg_outbox WHERE id = ?", (r["id"],))
+        db.commit()
+        if r["relay"]:
+            _relay(db, res, r["relay"])
+        time.sleep(0.05)
+    return True
+
+
+def _when(t: float) -> str:
+    return time.strftime("%d.%m %H:%M", time.gmtime(t + 5 * 3600))
 
 
 # Telegram menyuni shu tartibda tanlaydi: shaxsiy chatlar (til → umumiy), keyin hamma joy (til → umumiy).
@@ -127,6 +193,8 @@ def setup(token: str) -> dict:
         if not res.get("ok") and not res.get("error_code"):   # tarmoq sekin bo'lsa — yana bir marta
             time.sleep(1)
             res = _post(token, "setMyCommands", data, timeout=20)
+        if res.get("down"):   # yo'l yopiq — qolgan so'rovlar ham o'tmaydi
+            return {"ok": False, "down": True, "description": str(res.get("description") or "")}
         if res.get("ok"):
             main_ok = main_ok or (scope == "all_private_chats" and not lang)
         else:
@@ -137,10 +205,44 @@ def setup(token: str) -> dict:
     return {"ok": main_ok, "description": errors[0] if errors else "", "failed": len(errors)}
 
 
+def check_hook(token: str, site: str) -> list | None:
+    """Bot shu saytga ulanganmi — kerak bo'lsa ulaydi. None — Telegram'ga yetib bo'lmadi (tick keyin yana tekshiradi)."""
+    want, secret, out = f"https://{site}/tg/hook", get_setting("tg_secret"), []
+    res = _post(token, "getWebhookInfo", {}, timeout=15)
+    info = res.get("result") or {}
+    if res.get("ok") and info.get("url") != want and secret:
+        before = re.sub(r"^https?://([^/]+).*$", r"\1", str(info.get("url") or ""))
+        out.append(f"ℹ️ Bot avval boshqa joyga ulangan edi: {before}" if before else
+                   "ℹ️ Bot avval hech qayerga ulanmagan edi — bu token boshqa dasturda (masalan, alohida bot serverida) ham ishlatilayotgan bo'lishi mumkin")
+        hook = _post(token, "setWebhook", {"url": want, "secret_token": secret, "allowed_updates": ["message"]}, timeout=15)
+        if hook.get("ok") or hook.get("error_code"):
+            out.append("🔧 Bot saytga qayta ulandi" if hook.get("ok") else f"⚠️ Bot saytga ulanmadi: {str(hook.get('description') or '')[:120]}")
+            res = _post(token, "getWebhookInfo", {}, timeout=15)
+            info = res.get("result") or {}
+        else:
+            res = hook
+    if not res.get("ok") and not res.get("error_code"):
+        set_setting("tg_rehook", "1")
+        return None
+    set_setting("tg_rehook", None)
+    if not res.get("ok"):
+        return [f"⚠️ Telegram botni tanimadi: {str(res.get('description') or res['error_code'])[:120]} — «Botni uzish» qilib, tokenni qayta qo'ying"]
+    if info.get("url") == want:
+        err, when = str(info.get("last_error_message") or ""), info.get("last_error_date") or 0
+        out.append(f"⚠️ Oxirgi xato ({_when(when)}): {err[:120]}" if err and time.time() - when < 3600 else "✅ Bot saytga ulangan — xabarlar kelyapti")
+        if info.get("pending_update_count"):
+            out.append(f"⏳ Navbatda {info['pending_update_count']} ta xabar")
+    else:
+        out.append("⚠️ Bot boshqa manzilga ulangan — «Botni uzish» qilib, tokenni qayta qo'ying")
+    return out
+
+
 def tick(db) -> None:
-    """portal.tick chaqiradi: menyu eski bo'lsa — o'zi yangilaydi (10 daqiqada ko'pi bilan bir urinish)."""
+    """portal.tick chaqiradi: navbatdagi xabarlar, eskirgan menyu va tekshirilmay qolgan ulanish (RETRY soniyada ko'pi bilan bir urinish)."""
     token = get_setting("tg_token")
-    if not token or get_setting("tg_cmds") == CMDS_VER or time.time() - _setup_try["t"] < 600:
+    if not token or time.time() - _setup_try["t"] < RETRY:
+        return
+    if get_setting("tg_cmds") == CMDS_VER and not get_setting("tg_rehook") and not queued(db):
         return
     _setup_try["t"] = time.time()
     app = current_app._get_current_object()
@@ -148,11 +250,20 @@ def tick(db) -> None:
     def run():   # Telegram sekin bo'lsa ham sahifa kutib qolmasin
         try:
             with app.app_context():
-                setup(token)
-        except Exception:  # noqa: BLE001
-            pass
+                if not flush(get_db()):
+                    return
+                if get_setting("tg_cmds") != CMDS_VER and setup(token).get("down"):
+                    return
+                if get_setting("tg_rehook") and get_setting("tg_site"):
+                    check_hook(token, get_setting("tg_site"))
+        except Exception as err:  # noqa: BLE001
+            print("[tg tick]", type(err).__name__)
 
     _later(run)
+
+
+def queued(db) -> int:
+    return db.execute("SELECT COUNT(*) FROM tg_outbox").fetchone()[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -187,7 +298,14 @@ def owner_alert(text: str, link: str = "", kind: str | None = None) -> None:
             return
         _burst["n"] += 1
         url = _url(link)
-        _later(_post, token, "sendMessage", _msg(int(chat), text, [[{"text": "🔗 Saytda ochish", "url": url}]] if url else None))
+        data = _msg(int(chat), text, [[{"text": "🔗 Saytda ochish", "url": url}]] if url else None)
+        app = current_app._get_current_object()
+
+        def run():
+            with app.app_context():
+                push(data)
+
+        _later(run)
     except Exception:  # noqa: BLE001  (bildirishnoma hech qachon sahifani yiqitmasin)
         pass
 
@@ -203,7 +321,8 @@ def quiz_started(title: str, pin: str) -> int:
 
     def run():
         for c in chats:
-            _post(token, "sendMessage", _msg(c, text), timeout=6)
+            if _post(token, "sendMessage", _msg(c, text), timeout=6).get("down"):
+                break   # yo'l yopiq; PIN keyin kerak bo'lmaydi — navbatga qo'yilmaydi
             time.sleep(0.05)   # Telegram limiti: soniyasiga ~30 xabar
 
     if chats:
@@ -309,12 +428,8 @@ def _deliver(db, chat_id: int, row, name: str, uname: str | None, text: str) -> 
     classroom.notify("owner", f"✉️ Telegram'dan xabar — {who}: {text[:220]}", "#settings", tg=False)
     owner = get_setting("tg_owner_chat")
     if owner and not _is_owner(chat_id):
-        res = _send(int(owner), f"✉️ Yangi xabar (Telegram bot)\n👤 {who}\n\n{text}\n\n↩️ Javob berish uchun shu xabarga «Reply» qilib yozing.")
-        mid = (res.get("result") or {}).get("message_id") if res.get("ok") else None
-        if isinstance(mid, int):
-            db.execute("INSERT OR REPLACE INTO tg_relay (owner_msg, chat_id, t) VALUES (?, ?, ?)", (mid, chat_id, time.time()))
-            db.execute("DELETE FROM tg_relay WHERE t < ?", (time.time() - 30 * 86400,))
-            db.commit()
+        res = push(_msg(int(owner), f"✉️ Yangi xabar (Telegram bot)\n👤 {who}\n\n{text}\n\n↩️ Javob berish uchun shu xabarga «Reply» qilib yozing."), relay=chat_id)
+        _relay(db, res, chat_id)
     return "✅ Xabaringiz ustozga yetkazildi. Javob shu yerga keladi."
 
 
@@ -354,10 +469,12 @@ def on_message(db, msg: dict) -> None:
     chat_id = chat.get("id")
     if chat.get("type") != "private" or not isinstance(chat_id, int):
         return
+    g.tg_chat = chat_id
     if has_request_context() and request.host and get_setting("tg_site") != request.host:
         set_setting("tg_site", request.host)
-    if get_setting("tg_cmds") != CMDS_VER and get_setting("tg_token"):
-        setup(get_setting("tg_token"))
+    if time.time() - float(get_setting("tg_seen") or 0) > 60:
+        set_setting("tg_seen", str(int(time.time())))
+    tick(db)
     frm = msg.get("from") if isinstance(msg.get("from"), dict) else {}
     name = " ".join(str(frm.get("first_name") or "").split())[:40] or "Foydalanuvchi"
     uname = frm.get("username") if re.fullmatch(r"\w{3,40}", str(frm.get("username") or "")) else None
@@ -374,8 +491,10 @@ def on_message(db, msg: dict) -> None:
     if owner and isinstance(rep, dict) and text and cmd is None:
         r = db.execute("SELECT chat_id FROM tg_relay WHERE owner_msg = ?", (rep.get("message_id"),)).fetchone()
         if r:
-            res = _send(r["chat_id"], f"👨‍🏫 Ustozdan javob:\n\n{text}")
-            _send(chat_id, "✅ Javob yetkazildi." if res.get("ok") else "⚠️ Yetkazilmadi — u botni to'xtatgan bo'lishi mumkin.")
+            res = push(_msg(r["chat_id"], f"👨‍🏫 Ustozdan javob:\n\n{text}"))
+            _send(chat_id, "✅ Javob yetkazildi." if res.get("ok") else
+                  "🕓 Telegram'ga yo'l hozir yopiq — javobingiz navbatda, yo'l ochilganda o'zi ketadi." if res.get("down") else
+                  "⚠️ Yetkazilmadi — u botni to'xtatgan bo'lishi mumkin.")
             return
 
     waiting = row["wait"] == "msg" and time.time() - float(row["wait_t"] or 0) < WAIT_TTL
@@ -417,7 +536,7 @@ def on_message(db, msg: dict) -> None:
     elif cmd == "stop":
         db.execute("UPDATE tg_chats SET quiz = 0, wait = NULL WHERE chat_id = ?", (chat_id,))
         had = db.execute("DELETE FROM tg_parents WHERE chat_id = ?", (chat_id,)).rowcount
-        db.commit()
+        drop(db, chat_id)
         _send(chat_id, "🔕 To'xtatildi: viktorina xabarlari" + (" va haftalik hisobot" if had else "") + " kelmaydi.\nQayta yoqish: /obuna", keyboard=True)
     elif cmd == "holat" and owner:
         _send(chat_id, _status(), keyboard=True)
@@ -436,12 +555,14 @@ def owner_state() -> dict:
     kinds = (get_setting("tg_owner_kinds") or DEFAULT_KINDS).split(",")
     users = get_db().execute("SELECT COUNT(*) FROM tg_chats").fetchone()[0]
     return {"linked": bool(get_setting("tg_owner_chat")), "name": get_setting("tg_owner_name") or "",
-            "kinds": [{"id": k, "label": v, "on": k in kinds} for k, v in KINDS.items()], "users": users}
+            "kinds": [{"id": k, "label": v, "on": k in kinds} for k, v in KINDS.items()], "users": users, "queued": queued(get_db())}
 
 
 def forget_owner() -> None:
-    for k in ("tg_owner_chat", "tg_owner_name", "tg_owner_code", "tg_owner_code_t", "tg_cmds"):
+    """Bot uzildi: owner ulanishi, navbat va menyu belgisi ham ketadi (yangi botga eski suhbatlar to'g'ri kelmaydi)."""
+    for k in ("tg_owner_chat", "tg_owner_name", "tg_owner_code", "tg_owner_code_t", "tg_cmds", "tg_rehook", "tg_seen"):
         set_setting(k, None)
+    drop(get_db())
 
 
 @bp.post("/api/telegram/owner-link")
@@ -473,6 +594,8 @@ def api_owner_test():
     if not chat:
         return jsonify(error="Telegram hali ulanmagan"), 400
     res = _send(int(chat), "✅ Sinov: saytdan xabar keldi. AI xabarlari va shikoyatlar shu yerga ham keladi.")
+    if res.get("down"):
+        return jsonify(error="Telegram'ga yo'l hozir yopiq (tekin serverda bo'lib turadi). Yangi xabarlar navbatda turadi va yo'l ochilganda o'zi keladi."), 400
     if not res.get("ok"):
         return jsonify(error="Yuborilmadi — Telegram'da botni ochib «Start»ni bosganmisiz?"), 400
     return jsonify(ok=True)
@@ -482,42 +605,37 @@ def api_owner_test():
 @owner_required
 def api_refresh():
     """«Botni yangilash»: menyuni qayta qo'yadi va bot saytga to'g'ri ulanganini tekshiradi (kerak bo'lsa qayta ulaydi)."""
-    token, secret = get_setting("tg_token"), get_setting("tg_secret")
+    token = get_setting("tg_token")
     if not token:
         return jsonify(error="Avval botni ulang"), 400
-    out = []
-    menu = setup(token)
-    now = _post(token, "getMyCommands", {"scope": {"type": "all_private_chats"}}, timeout=15)
-    names = [c.get("command") for c in (now.get("result") or []) if isinstance(c, dict)]
-    if "viktorinapin" in names:
-        out.append("✅ Menyu yangilandi: " + ", ".join("/" + n for n in names))
-    else:
-        out.append(f"⚠️ Menyu yangilanmadi: {str(menu.get('description') or now.get('description') or 'noma’lum sabab')[:150]}")
-    want = f"https://{request.host}/tg/hook"
-    info = _post(token, "getWebhookInfo", {}, timeout=15).get("result") or {}
-    if info.get("url") != want and secret:
-        before = re.sub(r"^https?://([^/]+).*$", r"\1", str(info.get("url") or ""))
-        out.append(f"ℹ️ Bot avval boshqa joyga ulangan edi: {before}" if before else
-                   "ℹ️ Bot avval hech qayerga ulanmagan edi — bu token boshqa dasturda (masalan, alohida bot serverida) ham ishlatilayotgan bo'lishi mumkin")
-        hook = _post(token, "setWebhook", {"url": want, "secret_token": secret, "allowed_updates": ["message"]}, timeout=15)
-        out.append("🔧 Bot saytga qayta ulandi" if hook.get("ok") else f"⚠️ Bot saytga ulanmadi: {str(hook.get('description') or '')[:120]}")
-        info = _post(token, "getWebhookInfo", {}, timeout=15).get("result") or {}
-    if info.get("url") == want:
-        err = str(info.get("last_error_message") or "")
-        when = info.get("last_error_date") or 0
-        out.append(f"⚠️ Oxirgi xato ({time.strftime('%d.%m %H:%M', time.gmtime(when + 5 * 3600))}): {err[:120]}"
-                   if err and time.time() - when < 3600 else "✅ Bot saytga ulangan — xabarlar kelyapti")
-        if info.get("pending_update_count"):
-            out.append(f"⏳ Navbatda {info['pending_update_count']} ta xabar")
-    elif info:
-        out.append("⚠️ Bot boshqa manzilga ulangan — «Botni uzish» qilib, tokenni qayta qo'ying")
     set_setting("tg_site", request.host)
-    return jsonify(lines=out, hint="Telegram eski menyuni eslab qoladi: bot bilan chatni yopib, qayta oching (yoki Telegramni qayta ishga tushiring).")
+    out, hook = [], None
+    menu = setup(token)
+    if menu.get("down"):
+        set_setting("tg_rehook", "1")
+    else:
+        now = _post(token, "getMyCommands", {"scope": {"type": "all_private_chats"}}, timeout=15)
+        names = [c.get("command") for c in (now.get("result") or []) if isinstance(c, dict)]
+        out.append("✅ Menyu yangilandi: " + ", ".join("/" + n for n in names) if "viktorinapin" in names else
+                   f"⚠️ Menyu yangilanmadi: {str(menu.get('description') or now.get('description') or 'noma’lum sabab')[:150]}")
+        hook = check_hook(token, request.host)
+    if hook is not None:
+        _setup_try["t"] = 0.0   # yo'l ochiq — navbatda xabar bo'lsa, darrov ketsin
+        return jsonify(lines=out + hook, hint="Telegram eski menyuni eslab qoladi: bot bilan chatni yopib, qayta oching (yoki Telegramni qayta ishga tushiring).")
+    seen, n = float(get_setting("tg_seen") or 0), queued(get_db())
+    out += ["⚠️ Saytdan Telegram'ga chiqish yo'li hozir yopiq. Bu tekin serverda bo'lib turadi: token ham, sozlama ham buzilmagan.",
+            f"✅ Telegram'dan saytga xabar kelyapti (oxirgisi {_when(seen)}) — bot savollarga javob beradi." if time.time() - seen < 86400 else
+            "ℹ️ Botga /start deb yozib ko'ring: javob bersa, bot ishlayapti.",
+            "🕓 Sizga va ota-onalarga ketadigan xabarlar navbatda turadi (3 kungacha), yo'l ochilganda o'zi ketadi." + (f" Hozir navbatda: {n} ta." if n else "")]
+    return jsonify(lines=out, hint="Menyu va ulanishni sayt o'zi qayta tekshirib turadi — tugmani qayta-qayta bosish shart emas.")
 
 
 @bp.delete("/api/telegram/owner")
 @owner_required
 def api_owner_forget():
+    chat = get_setting("tg_owner_chat")
+    if chat:
+        drop(get_db(), int(chat))
     for k in ("tg_owner_chat", "tg_owner_name", "tg_owner_code", "tg_owner_code_t"):
         set_setting(k, None)
     return jsonify(owner_state())
