@@ -107,12 +107,14 @@ function osmon() {
         vec3 yer = mix(vec3(.10, .11, .11), vec3(.20, .22, .20), smoothstep(-.6, 0., h));
         vec3 c = h < 0. ? yer : (h < uy ? vec3(.17, .19, .22) : sky);
         float q = dot(d, normalize(vec3(-.45, .72, .52)));
-        c += vec3(1., .93, .78) * (smoothstep(.975, .992, q) * 9. + smoothstep(.80, 1., q) * .5);
+        // Quyosh — keng va yumshoq: kichkina yorqin doira kapot egilgan joyda oq yoy ("tabassum") bo'lib cho'zilardi.
+        // Oyna va xromdagi yaltiroq nuqtani quyosh chirog'ining o'zi beradi
+        c += vec3(1., .93, .78) * smoothstep(-.1, 1., q) * .28;
         gl_FragColor = vec4(c, 1.);
       }`,
   })));
   const p = new THREE.PMREMGenerator(C.renderer);
-  muhit = p.fromScene(s, 0.008).texture;
+  muhit = p.fromScene(s, 0.03).texture;
   p.dispose();
   return muhit;
 }
@@ -136,6 +138,12 @@ function boyoq(rang) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(vP.w, 0., 1.) * (1. - kir);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vK * vP.y * (1. - kir) * (vP.w < -.5 ? uTormoz + uFara * .5 : uFara);')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat *= step(.5, vP.x) * (1. - kir);\n#endif')
+      // Quyosh chirog'i bo'yoqda deyarli yaltiramaydi (yaltirashni osmon aksi beradi): aks holda, kapot egilgan chiziq bo'ylab oq yoy chizib qo'yadi
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directSpecular *= mix(1., .05, step(.5, vP.x));
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularDirect *= mix(1., .03, step(.5, vP.x));
+        #endif`)
       // aks — kunduzgi osmonniki: kechasi va bulutda xiralashadi
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n radiance *= uKun * mix(1., .55, vP.x);\n#ifdef USE_CLEARCOAT\n clearcoatRadiance *= uKun * .9;\n#endif\n#endif\n#if defined( RE_IndirectDiffuse )\n iblIrradiance *= uKun * .3;\n#endif');
   };

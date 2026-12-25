@@ -92,7 +92,20 @@ const js = await esbuild.build({
     // Bir pikseldan mayda bo'lib qolsa (uzoqdan) asta yo'qoladi
     patch('mats.js',
       ['float k = step(.58, h) * smoothstep(r, r * .55, d) * up * smoothstep(14., 5., vViewPosition.z);',
-        'float k = step(.58, h) * smoothstep(r, r * .55, d) * up * smoothstep(14., 5., vViewPosition.z) * step(vP.x, .5) * step(vP.z, .06) * smoothstep(.30, .12, max(fwidth(q.x), fwidth(q.y)));']),
+        'float k = step(.58, h) * smoothstep(r, r * .55, d) * up * smoothstep(14., 5., vViewPosition.z) * step(vP.x, .5) * step(vP.z, .06) * smoothstep(.30, .12, max(fwidth(q.x), fwidth(q.y)));'],
+      ['export function shinyMat(o = {}) {', 'export const AKS = { t: null };\nexport function shinyMat(o = {}) {'],
+      ['  m.userData.paint = o.uPaint;', '  m.userData.paint = o.uPaint; if (o.coat) { m.envMap = AKS.t; m.envMapIntensity = 1; m.onBeforeRender = () => { m.envMap = AKS.t; }; }']),
+    // Mashinalar uchun alohida aks xaritasi: shaharnikida ikkita yorqin chiroq tasmasi bor, ular kapot egilgan joyda
+    // "tabassum"ga o'xshagan oq chiziq bo'lib qolardi. Mashinanikida — tepadan tushgan yumshoq yorug'lik. Shaharniki o'zgarmaydi
+    patch('cars.js',
+      ["import { shinyMat, U, reg } from './mats.js';", "import { shinyMat, U, reg, AKS } from './mats.js';"],
+      ['const pm = new THREE.PMREMGenerator(renderer); let rt = null;', 'const pm = new THREE.PMREMGenerator(renderer); let rt = null, rtM = null;'],
+      ['n: v(q.neon) }, vertexShader:', 'n: v(q.neon), yu: v(0) }, vertexShader:'],
+      ['uniform vec3 a, b, c; uniform float n;', 'uniform vec3 a, b, c; uniform float n, yu;'],
+      ['k += n * (vec3(.1, 2.2, 1.9)', 'k += n * mix(1., .3, yu) * (vec3(.1, 2.2, 1.9)'],
+      ['k += vec3(1.5, 1.35, 1.15) * smoothstep(.985, .995, e.y) * 2.;', 'if (yu > .5) k += vec3(1.5, 1.38, 1.2) * .12 * smoothstep(.10, 1., e.y); else { k += vec3(1.5, 1.35, 1.15) * smoothstep(.985, .995, e.y) * 2.;'],
+      ['smoothstep(.06, .03, abs(e.x + .32)) * smoothstep(.55, .75, e.y); gl_FragColor', 'smoothstep(.06, .03, abs(e.x + .32)) * smoothstep(.55, .75, e.y); } gl_FragColor'],
+      ['if (rt) rt.dispose(); rt = n;', 'if (rt) rt.dispose(); rt = n; m.uniforms.yu.value = 1; const nM = pm.fromScene(s, .05, .1, 50); AKS.t = nM.texture; if (rtM) rtM.dispose(); rtM = nM;']),
     // Ko'chadagi yo'lovchi mashinalar ham haqiqiylari: 8 xil
     patch('actors.js',
       ["import { trafficGeo } from './cars.js';", "import { trafficGeo } from './cars.js'; import { KOCHA, kochaga } from 'mahalla:mashina';"],

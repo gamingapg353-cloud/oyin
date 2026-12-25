@@ -12,7 +12,7 @@ export const MAT = {
   mesh: ['#050608', 0, .75, .2], chrome: ['#c3c9d2', 0, .13, .95], satin: ['#8d949f', 0, .32, .9], steel: ['#5b616b', 0, .4, .8], carbon: ['#0d0f13', 0, .25, .35],
   lamp: ['#141a22', 0, .05, .45], lens: ['#8f9aa8', 0, .08, .7], led: ['#f2f7ff', 6, .3, 0], bulb: ['#fff4dc', 5, .3, 0], drl: ['#eaf3ff', 3.2, .3, 0],
   red: ['#ff1226', 3.6, .3, -1], redg: ['#5a0610', .35, .08, .1], redl: ['#b80f1c', .9, .1, .1], amber: ['#ff8a14', 1.1, .2, 0], white: ['#dfe3e8', 0, .25, .1],
-  gap: ['#030304', 0, .9, 0], tyre: ['#0b0c0e', 0, .92, 0], rubber: ['#0a0b0d', 0, .8, 0], disc: ['#8b9099', 0, .34, .85], caliper: ['#c4161c', 0, .3, .2], gold: ['#caa24a', 0, .22, .9], wood: ['#3a1d10', 0, .3, .1],
+  gap: ['#030304', 0, .9, 0], soya: ['#8a8a8a', 0, .30, .2, 1], tyre: ['#0b0c0e', 0, .92, 0], rubber: ['#0a0b0d', 0, .8, 0], disc: ['#8b9099', 0, .34, .85], caliper: ['#c4161c', 0, .3, .2], gold: ['#caa24a', 0, .22, .9], wood: ['#3a1d10', 0, .3, .1],
 };
 
 // Nuqtalar orqali silliq egri chiziq (oshib ketmaydi). Uchinchi son 1 — shu yerda burchak
@@ -123,6 +123,8 @@ const HARF = {
   З: [[[0, 5.2], [1, 6], [3, 6], [4, 5.1], [4, 3.9], [3, 3.1], [1.6, 3.1]], [[3, 3.1], [4, 2.2], [4, .9], [3, 0], [1, 0], [0, .8]]], 5: [[[3.8, 6], [.4, 6], [.1, 3.4], [2.8, 3.6], [3.9, 2.7], [3.9, 1], [2.8, 0], [0, .3]]], 1: [[[.2, 4.8], [1.6, 6], [1.6, 0]]], 6: [[[3.6, 6], [1, 5], [0, 2.8], [0, 1], [1, 0], [3, 0], [4, 1], [4, 2.4], [3, 3.4], [.3, 3]]], 3: [[[0, 6], [3.8, 6], [1.8, 3.6], [3, 3.6], [4, 2.6], [4, 1], [3, 0], [0, .3]]],
 };
 
+// Chok rangi: bo'yoq ustida — o'sha bo'yoqning to'q soyasi, qolgan joyda qora
+const soya = (m) => (m === 'body' || m === 'roof' ? 'soya' : Array.isArray(m) && typeof m[0] === 'string' ? ['#' + [1, 3, 5].map((i) => Math.round(parseInt(m[0].slice(i, i + 2), 16) * .54).toString(16).padStart(2, '0')).join(''), ...m.slice(1)] : 'gap');
 const MUHIM = new Set(['red', 'redl', 'drl', 'led', 'amber']);
 
 export class Kuzov {
@@ -356,7 +358,8 @@ export class Kuzov {
   }
 
   // Eshik va kapot orasi. Bir pikseldan ingichka qora chiziq ekranda uzuq-uzuq chiqib, tirnalganga o'xshaydi; shuning
-  // uchun o'rtasi qora, ikki cheti asta-sekin kuzovning o'z rangiga o'tadigan yumshoq yo'lak chiziladi.
+  // uchun ikki cheti asta-sekin kuzovning o'z rangiga o'tadigan yumshoq yo'lak chiziladi. Bo'yoq ustida o'rtasi ham
+  // qora emas, bo'yoqning to'q soyasi (haqiqiy mashinadagidek): qora yoy qalamda chizib qo'yilgandek ko'rinardi.
   seam(view, pts, w, o) {
     const P = [], step = (o.step || .035) / this.q, u = w * 1.9 / max(.5, min(1, this.q)), ich = w * .2, side = view === 'side';
     if (o.closed) pts = [...pts, pts[0]];
@@ -367,7 +370,7 @@ export class Kuzov {
       const uch = (i === 0 || i === P.length - 1) && !o.closed && (side || p[0] > .01); // ikki uchi yo'qolib boradi (o'rtada aksi bilan ulanadi)
       return [u, ich, -ich, -u].map((h, k) => {
         const e = this.hit(view, side ? p[0] + nx * h : max(0, p[0] + nx * h), p[1] + ny * h, o.on), v = e && hypot(e.p[0] - m.p[0], e.p[1] - m.p[1], e.p[2] - m.p[2]) < u * 4 ? e : m;
-        return { p: v.p.map((c, j) => c + v.n[j] * .0025), n: v.n, m: uch || k === 0 || k === 3 ? v.m : 'gap' };
+        return { p: v.p.map((c, j) => c + v.n[j] * .0025), n: v.n, m: uch || k === 0 || k === 3 ? v.m : soya(m.m) };
       });
     });
     for (let i = 0; i < R.length - 1; i += 1) {
