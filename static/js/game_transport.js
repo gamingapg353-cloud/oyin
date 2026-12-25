@@ -100,6 +100,7 @@ export function initTransport(c) {
   const WHEEL_LOOK = { sport: ['#9ca3af', 5, false], yulduz: ['#f8fafc', 5, true], neon: ['#22d3ee', 0, false], oltin: ['#facc15', 6, false] };
   function decorateWheels(car, style) {
     const u = car.userData;
+    if (u.haqiqiy) { u.haqiqiy({ wheels: style }); return; } // haqiqiy mashina: disk o'sha shaklda yasaladi
     if (u.trWh === style || !u.wheels) return;
     (u.trDeco || []).forEach((o) => o.parent && o.parent.remove(o));
     u.trDeco = [];

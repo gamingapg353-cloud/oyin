@@ -97,6 +97,8 @@ Yangi odam «Ro'yxatdan o'tish» tomonida ism, email va parol yozadi, emailiga k
 - **Avtosalon** — mashinalar faqat Avtosalonning o'zida sotiladi: BMW M5, Mercedes G-Class,
   Lamborghini Aventador va eng qimmati — **uchadigan Tesla** (baland binolar ustidan o'zi oshib o'tadi).
   Mashinalarning ovozi bor (dvigatel, signal), ovozni yuqoridagi tugma bilan o'chirish mumkin.
+  Mashinalar haqiqiysining shaklida, Neon shahardagilar bilan bir xil: `static/js/game_avto.js` ularni `static/shuto/ustaxona.js`
+  ga (alohida oqim) yasatadi. Brauzer buni ko'tarmasa, `game.js` dagi oddiy modellar chiqadi.
 - Binolar **har soniyada pul** olib keladi (o'yinda bo'lmasangiz ham, 24 soatgacha).
 - Narx va daromadlarni `py/game.py` dagi `BUILDINGS`, `CARS`, `LAND_PRICE`, `MAX_PLOTS`, `TAXI_*` da o'zgartirasiz.
 

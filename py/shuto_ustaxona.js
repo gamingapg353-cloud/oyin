@@ -1,8 +1,9 @@
 // Alohida oqim (Worker): shahardagi haqiqiy mashinalarni yasab beradi, shunda o'yin qotib qolmaydi.
 // py/build_shuto.mjs yig'adi -> static/shuto/ustaxona.js
 //   { n, id, tune, q }      -> o'z mashinangiz: kuzovi va g'ildiraklari alohida
+//   { ..., style }          -> Mahalla uchun: aniq modeli bo'lmasa turiga yaqini, o — o'lchamlari (uzunligi, eni, balandligi, o'rtasi)
 //   { n, id, q, bitta: e }  -> yo'lovchi mashina: hammasi bitta bo'lakda (q kichik bo'lsa e metrgacha soddalashadi)
-import { avto } from 'mahalla:avto';
+import { avto, modeli, olcham } from 'mahalla:avto';
 
 const NOM = ['position', 'normal', 'aC', 'aP'];
 const ol = (g) => NOM.map((n) => g.attributes[n].array);
@@ -54,8 +55,9 @@ function sodda([P, ...R], e) {
   return [p, ...out];
 }
 
-onmessage = ({ data: { n, id, tune, q, bitta: b } }) => {
-  const car = avto(id, tune, q), d = { n, plate: car.plate };
+onmessage = ({ data: { n, id, style, tune, q, bitta: b } }) => {
+  const nom = style ? modeli({ id, style }) : id, car = avto(nom, tune, q), d = { n, plate: car.plate };
+  if (style) { const D = olcham(nom); d.o = [D.L, D.W, D.H, D.tepa(0)]; }
   if (b) d.body = zich(q < .2 ? sodda(bitta(car), b) : bitta(car));
   else { d.body = zich(ol(car.body)); d.wheels = car.wheels.map((w) => ({ x: w.x, y: w.y, z: w.z, r: w.r, front: w.front, geo: zich(ol(w.geo)), still: zich(ol(w.still)) })); }
   const list = [d.body, ...(d.wheels || []).flatMap((w) => [w.geo, w.still])].flatMap((g) => Object.values(g).map((v) => v.buffer));

@@ -7,6 +7,7 @@ import * as gfx from 'grafika';   // grafika: sifat, suv, osmon, effektlar (game
 import * as sarguzasht from 'sarguzasht';   // xazina, meteor, kon, qasr va zindon (game_sarguzasht.js)
 import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Qorbobo (game_shahar.js)
 import { initTransport } from 'game_transport';
+import { avto, avtoInit, avtoKun, avtoMi } from 'game-avto';   // haqiqiy mashinalar (Neon shahardagilar bilan bir xil)
 import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from 'game-uy'; // uy, hovli, ijara, kod maktabi
 import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK } from 'game-yol'; // radio, shikast, parkovka, sandiqlar, piyodalar
 
@@ -458,6 +459,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
 
   function disposeTree(obj) {
     obj.traverse((o) => {
+      if (o.userData.tashla) o.userData.tashla();   // haqiqiy mashina: o'z bo'yog'i va raqam taxtasi
       if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
       if (o.isSprite && o.material.map) {
         o.material.map.dispose();
@@ -1458,8 +1460,15 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     }
   }
 
-  function makeCar(id, tune = null, loaded = 0) {
+  // Yengil va yuk mashinalari, avtobus — haqiqiysining shaklida (game_avto.js); quyidagi oddiy modellar ot, gilam,
+  // samolyot kabilar uchun va brauzer alohida oqimni ko'tarmasa kerak bo'ladi. o: { aniq, kim } — aniqligi va kimniki
+  avtoInit({ renderer, TOUCH, mat, box, glow, headBeam, manzil: window.Worker && $('world').dataset.ustaxona });
+  function makeCar(id, tune = null, loaded = 0, o = {}) {
     const info = carsById[id] || catalog.cars[0];
+    if (avtoMi(info)) return avto(info, tune, { ...o, yuk: loaded, eski: () => makeSimpleCar(info, tune, loaded) });
+    return makeSimpleCar(info, tune, loaded);
+  }
+  function makeSimpleCar(info, tune, loaded) {
     if (info.id === 'kamaz') return carKamaz((tune && tune.color) || info.color, loaded);
     const byStyle = { sedan: carBMW, suv: carG, super: carLambo, hyper: carHyper, cyber: carCyber, fly: carTesla, van: carVan, plane: carPlane, bus: carBus };
     const car = (CAR_BUILDERS[info.id] || byStyle[info.style] || carBMW)((tune && tune.color) || info.color);
@@ -1498,8 +1507,9 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
   }
 
   // G'ildiraklar aylanadi; Tesla uchganda qanot va nurlar chiqadi
-  function animateCar(car, dt, speed, fly) {
+  function animateCar(car, dt, speed, fly, burilish = 0) {
     const u = car.userData;
+    if (u.old) u.old.forEach((p) => { p.rotation.y += (burilish - p.rotation.y) * Math.min(1, dt * 10); }); // oldi g'ildiraklari buriladi
     if (u.prop) u.prop.rotation.z += dt * (6 + speed * 0.12 + fly * 30); // samolyot parragi
     if (speed && (u.fly || 0) < 0.5) {
       const a = (speed * dt) / u.r;
@@ -1589,9 +1599,10 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     rig.shadow.position.y = 0.6 - height;
     rig.shadow.scale.setScalar(Math.max(0.35, 1 - height / (flies ? 700 : 110)) * (car ? 1.9 : 1));
     const target = Math.PI / 2 - (p.dir || 0);
+    const burilish = Math.atan2(Math.sin(target - rig.heading), Math.cos(target - rig.heading));
     rig.heading = lerpAngle(rig.heading, target, Math.min(1, dt * 12));
     const carId = car ? car.id : null;
-    const carKey = carId ? `${carId}|${p.tune ? `${p.tune.color || ''}|${p.tune.neon || ''}|${p.tune.rims || ''}|${p.tune.tint ? 1 : ''}` : ''}|${p.cargo || 0}` : null;
+    const carKey = carId ? `${carId}|${p.tune ? TUNE_LOOK.map((k) => p.tune[k] || '').join('|') : ''}|${p.cargo || 0}` : null;
     if (carKey !== rig.carKey) {
       if (rig.car) {
         rig.holder.remove(rig.car);
@@ -1600,7 +1611,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
         rig.taxiSign = null;
       }
       if (carId) {
-        rig.car = makeCar(carId, p.tune, p.cargo || 0);
+        rig.car = makeCar(carId, p.tune, p.cargo || 0, { kim: rig.name, aniq: carDetail(rig.isMe), muhim: rig.isMe ? 2 : 1 });
         rig.holder.add(rig.car);
       }
       rig.dirtMesh = null;
@@ -1617,12 +1628,16 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
       const taxi = Boolean(p.taxi);
       if (taxi && !rig.taxiSign) {
         rig.taxiSign = makeTaxiSign();
-        rig.taxiSign.position.y = u.roof;
         rig.car.add(rig.taxiSign);
       }
-      if (rig.taxiSign) rig.taxiSign.visible = taxi;
+      if (rig.taxiSign) {
+        rig.taxiSign.visible = taxi;
+        rig.taxiSign.position.y = u.roof;
+      }
       const fly = flies ? clamp(height / 25, 0, 1) : 0;
-      animateCar(rig.car, dt, moving ? walkSpeed * car.speed : 0, fly);
+      animateCar(rig.car, dt, moving ? walkSpeed * car.speed : 0, fly, clamp(burilish * 1.6, -0.5, 0.5));
+      if (u.tormoz) u.tormoz(moving ? 0.35 : 1.1);   // to'xtab turganda stop-chiroqlar yorqinroq
+      rig.shadow.visible = !u.haqiqiy || flies;       // haqiqiy mashinaning o'z soyasi bor
       rig.car.position.y = fly ? Math.sin(performance.now() / 280) * 1.6 * fly : 0;
       rig.car.rotation.x = fly && moving ? 0.08 : 0; // uchayotganda biroz oldinga engashadi
       rig.label.position.y = u.roof + 24;
@@ -1663,6 +1678,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
         rig.label.position.y = 96;
       } else applyDirt(rig, rig.isMe ? dirtOf(me.car) : (p.dirt || 0));
     } else {
+      rig.shadow.visible = true;
       rig.label.position.y = 82;
       if (moving) rig.walk += dt * 11;
       animateHuman(rig.human, rig.walk, moving, height > 1.5, p.act === 'wave' && !moving ? performance.now() / 150 : null, p.pose === 'sit' && !moving,
@@ -2318,7 +2334,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     scene.add(box(50, 42, 2, mat('#334155'), cx, 21, front + 1.6));
     const show = (id, x, y, z, rot, spin = 0, hover = false) => {
       if (!carsById[id]) return;
-      const model = makeCar(id);
+      const model = makeCar(id, null, 0, { kim: 'salon', aniq: carDetail(false) });
       model.position.set(x, y, z);
       model.rotation.y = rot;
       scene.add(model);
@@ -5659,8 +5675,11 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
 
   // ---------------- Garaj: rang, tezlik, neon ----------------
   let myTuning = {};
-  const tuneOf = (id) => (id && myTuning[id] && (myTuning[id].color || myTuning[id].neon)
-    ? { color: myTuning[id].color || null, neon: myTuning[id].neon || null } : null);
+  // Ko'rinadigan tyuning (server boshqalarga ham shularni yuboradi)
+  const TUNE_LOOK = ['color', 'neon', 'rims', 'tint', 'kit', 'finish', 'underglow'];
+  const tuneOf = (id) => (id && myTuning[id] && TUNE_LOOK.some((k) => myTuning[id][k]) ? myTuning[id] : null);
+  // Mashina shaklining aniqligi: o'zimizniki batafsil, boshqalarniki va telefonda yengilroq
+  const carDetail = (mine) => ({ low: 0.3, mid: mine ? 0.45 : 0.32, high: mine ? 0.8 : 0.5 })[gfx.quality()];
   const tuneSpeed = (id) => {
     const t = (id && myTuning[id]) || {};
     return (1 + 0.08 * Math.min(3, t.speed || 0)) * (1 + 0.06 * Math.min(3, t.turbo || 0)) * (t.nitro && typeof w2 !== 'undefined' && performance.now() < w2.nitroUntil ? 1.5 : 1);
@@ -6454,6 +6473,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
 
   function applyDirt(rig, level) {
     if (!rig.car) return;
+    if (rig.car.userData.kir) { rig.car.userData.kir(level > 0.04 ? level : 0); return; } // haqiqiy mashinada kir bo'yoqning o'zida
     if (!rig.dirtMesh && level > 0.04) {
       const bb = new THREE.Box3().setFromObject(rig.car);
       const size = bb.getSize(new THREE.Vector3());
@@ -11360,6 +11380,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     const want = Boolean(rig.isMe ? town.me.kit.spoiler : p.spoiler) && rig.car && !isRider(carsById[rig.carId]);
     const u = rig.car && rig.car.userData;
     if (!u) return;
+    if (u.haqiqiy) { u.haqiqiy({ spoiler: want }); return; } // spoyler kuzovga yopishgan holda yasaladi
     if (want && !u.spoiler && !u.wing) { // kuzov to'plamining o'z spoyleri bor
       const g = new THREE.Group();
       g.add(box(40, 2.5, 9, mat('#111827'), 0, 26, 0), box(3, 8, 3, mat('#111827'), -14, 21, 0), box(3, 8, 3, mat('#111827'), 14, 21, 0));
@@ -13762,6 +13783,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     }
     SKY_TOP.copy(NIGHT_TOP).lerp(DAY_TOP, day).lerp(SKY, Math.min(1, cloud * 0.85 + dusk * 0.25));
     clouds.visible = day > 0.15;
+    avtoKun(day, cloud);
     nightGlow = (1 - day) * 1.15;
     litMaterials.forEach((m) => { m.emissiveIntensity = nightGlow; });
     if (lampMat) lampMat.emissiveIntensity = 0.15 + (1 - day) * 2.6;
