@@ -60,10 +60,15 @@
 
 /* Xaritada kimning uyi qayerda */
 #map .uyxarita { cursor: default; pointer-events: none; }
-/* Butun shahar ko'ringanda (.oz) joy nomlari ixcham, tor ekranda faqat nuqtasi: yaqinlashtirsa to'liq chiqadi */
+/* Uzoqroqdan qaralganda (.oz) joy nomlari ixcham, tor ekranda faqat nuqtasi: yaqinlashtirsa to'liq chiqadi */
 #map .zm { position: absolute; left: 10px; top: 10px; z-index: 3; background: #1b2740; }
 #map .mk button.oz { font-size: 10px; padding: 3px 7px 3px 4px; gap: 5px; }
 #map .mk button.oz em { display: none; }
+/* Butun shahar: faqat nuqtalar, nomi ustiga borganda chiqadi */
+#map .mk button.nuqta { padding: 4px; gap: 0; }
+#map .mk button.nuqta span { display: none; }
+#map .mk button.nuqta:hover, #map .mk button.nuqta:focus-visible { padding: 3px 7px 3px 4px; gap: 5px; z-index: 2; }
+#map .mk button.nuqta:hover span, #map .mk button.nuqta:focus-visible span { display: inline; }
 @media (max-width: 900px) { #map .mk button.oz { padding: 5px; } #map .mk button.oz span { display: none; } }
 /* Yonboshlatilgan telefon: xarita yonma-yon tursin, yopish tugmasi doim ko'rinsin */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -95,3 +100,7 @@
 @media (max-width: 560px) {
   .touch #uynear { top: 140px; width: min(300px, 78vw); }
 }
+
+/* Bir zumda uzoq joyga o'tilganda (xarita, poyga) shahar tayyor bo'lguncha yopib turadi */
+#parda { position: fixed; inset: 0; z-index: 4; background: #070b16; opacity: 0; pointer-events: none; transition: opacity .45s; }
+#parda.yop { opacity: 1; transition: none; }

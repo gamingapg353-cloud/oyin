@@ -38,7 +38,15 @@ START = (0, 68)          # o'yin boshlanadigan joy: bepul uylar shunga yaqinidan
 NOT_CARS = {"skate", "bike", "horse", "carpet", "plane", "heli"}
 TUNE_KEYS = ("color", "neon", "rims", "tint", "kit", "finish", "underglow")
 
-HOUSES = {h["id"]: h for h in json.loads((ROOT_DIR / "static" / "shuto" / "uylar.json").read_text(encoding="utf-8"))}
+def _houses() -> dict:
+    """uylar.json (tuzilishi — py/build_shuto.mjs da): uy raqami -> manzili, joyi, narxi."""
+    data = json.loads((ROOT_DIR / "static" / "shuto" / "uylar.json").read_text(encoding="utf-8"))
+    rows = ((block, no, h) for block, *houses in data["b"] for no, h in enumerate(houses, 1))
+    return {i: {"a": f"{data['t'][h[0]]} {block}-{no}", "x": h[1] / 10, "z": h[2] / 10, "p": h[7] * 5000}
+            for i, (block, no, h) in enumerate(rows)}
+
+
+HOUSES = _houses()
 HOME_ORDER = sorted(HOUSES, key=lambda i: (math.hypot(HOUSES[i]["x"] - START[0], HOUSES[i]["z"] - START[1]), i))
 
 

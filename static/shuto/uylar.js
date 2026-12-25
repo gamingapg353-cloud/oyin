@@ -34,8 +34,19 @@
     if (game) { drawMap(); near(); }
   }
   const refresh = () => api('/api/game/shuto').then(take);
+  // uylar.json ixcham (tuzilishi — py/build_shuto.mjs da): uyning raqami — ro'yxatdagi tartibi
+  const SIDE = [null, [1, 0], [-1, 0], [0, 1], [0, -1]];
+  function unpack({ t, b }) {
+    let id = 0;
+    for (const [block, ...list] of b) {
+      list.forEach(([d, x, z, w, dep, f, s, p], i) => {
+        houses.set(id, { id, a: `${t[d]} ${block}-${i + 1}`, x: x / 10, z: z / 10, w: w / 10, d: dep / 10, f, s: [...String(s)].map((k) => SIDE[k]), p: p * 5000 });
+        id += 1;
+      });
+    }
+  }
   const ready = Promise.all([
-    fetch(listUrl).then((r) => r.json()).then((all) => { for (const h of all) houses.set(h.id, h); }),
+    fetch(listUrl).then((r) => r.json()).then(unpack),
     refresh(),
   ]);
   ready.catch(() => {}); // xatosi start() da ko'rsatiladi

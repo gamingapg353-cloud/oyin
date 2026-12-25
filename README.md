@@ -117,16 +117,22 @@ Yonidagi `2-oyin` papkasidagi shahar o'yini — dizayni o'zgarmagan holda saytga
 - **Har kimning o'z mashinasi**: Mahallada qaysi mashinasi bo'lsa, shaharda ham o'sha — modeli, rangi, tyuningi va
   tezligi bilan. G — keyingi mashinasi. Ot, velosiped, samolyot kabilar shaharga kirmaydi; mashinasi yo'q odam shaharning
   o'z mashinasida yuradi.
-- **Kattaroq shahar**: 10×10 o'rniga 20×20 kvartal (`py/shuto_katta.mjs`). Eski shahar o'rtada aynan o'z holicha turadi
-  (uylarining raqami va manzili ham o'zgarmaydi), atrofida 8 ta yangi tuman, 4 ta ko'l, daryoning davomi va 3 ta poyga.
-  Binolarning mayda qismlari faqat mashina atrofida turadi, ularni `kvartal.js` alohida oqimda yasaydi — shuning uchun
-  shahar 4 barobar katta bo'lsa ham xotira va tezlik eskisidek.
+- **Haqiqiyga o'xshash mashinalar**: 22 ta mashinaning har biri o'zining haqiqiy o'lchami va shaklida (chiroqlari, panjarasi,
+  disklari, o'zbekcha raqami bilan), yo'ldagi mashinalar va poygadagi raqiblar ham. Hammasi kod bilan yasaladi, tayyor 3D
+  fayllar yo'q (`py/shuto_mashinalar.js`).
+- **Katta shahar**: 10×10 o'rniga 50×50 kvartal — 6 × 6 km (`py/shuto_katta.mjs`). Eski shahar o'rtada aynan o'z holicha
+  turadi (uylarining raqami va manzili ham o'zgarmaydi), atrofida 48 ta tuman, 12 ta ko'l, dengiz, port, 2 ta daryo, bog'lar,
+  minoralar, charxpalaklar, stadionlar, pagodalar va 6 ta yangi poyga. Hammasi faqat mashina atrofida turadi, binolarni
+  `kvartal.js` alohida oqimda yasaydi — shuning uchun shahar katta bo'lsa ham xotira va tezlik eskisidek.
 
 Shahar nomi bitta joyda: `py/build_shuto.mjs` dagi `NOM` (sayt matnlari — `panel.html`, `static/js/game.js`, `shuto.html`).
 
-- `static/shuto/shahar.js`, `kvartal.js`, `shahar.css`, `uylar.json` — tayyor fayllar, qo'lda o'zgartirilmaydi. `2-oyin` o'zgarsa:
-  `node py/build_shuto.mjs` (u papkadan faqat o'qiydi). Mahallada mashina modellari o'zgarsa ham shu buyruq kerak.
-- `py/shuto_mashina.js` — Mahalla mashinasini shaharga moslaydigan kod (yig'ish paytida `shahar.js` ichiga kiradi).
+- `static/shuto/shahar.js`, `kvartal.js`, `ustaxona.js`, `shahar.css`, `uylar.json` — tayyor fayllar, qo'lda o'zgartirilmaydi.
+  `2-oyin` yoki quyidagi `py/shuto_*` fayllar o'zgarsa: `node py/build_shuto.mjs` (`2-oyin` dan faqat o'qiydi).
+- Mashinalar: `py/shuto_mashinalar.js` — har bir mashinaning shakli, `py/shuto_kuzov.js` — kuzov va g'ildirak yasovchi asboblar,
+  `py/shuto_ustaxona.js` — ularni alohida oqimda yasaydi (`ustaxona.js`), `py/shuto_mashina.js` — o'yinga ulaydi.
+- Shahar: `py/shuto_katta.mjs` — xaritasi (qaysi kvartalda nima), `py/shuto_oqim.js` — binolarni mashina atrofida ushlab
+  turadi, `py/shuto_yangi.js` — chekka tumanlarning ko'chasi, bog'lari va inshootlari.
 - `static/shuto/uylar.js`, `uylar.css` — uylar paneli (U va E tugmalari), ism yozuvlari va xaritadagi belgilar.
 - Diqqat: `uylar.json` da uy raqami (`id`) — egalik shunga bog'langan. Shahar binolari o'zgarsa, raqamlar ham siljiydi.
 

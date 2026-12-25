@@ -1,14 +1,14 @@
 // Shahardagi o'z mashinangiz: Mahalladagi mashina (modeli, rangi, tyuningi, tezligi) shaharda ham o'sha.
-// Bu fayl brauzerga alohida yuklanmaydi: py/build_shuto.mjs uni o'yinga qo'shib yig'adi.
-//   mahalla:kuzov — static/js/game.js dagi mashina modellari (yig'ish paytida o'sha koddan olinadi)
-//   qolgani       — shahar o'yinining o'zi (2-oyin/src)
+// Ko'rinishi — haqiqiy mashinaniki (shuto_mashinalar.js). Bu fayl brauzerga alohida yuklanmaydi: py/build_shuto.mjs
+// uni o'yinga qo'shib yig'adi. Mashinalarni alohida oqim (ustaxona.js) yasaydi, shunda o'yin qotib qolmaydi.
 import * as THREE from 'three';
 import { CarModel, CARS, PAINTS } from './cars.js';
 import { shinyMat, reg } from './mats.js';
-import { clamp } from './util.js';
-import { kuzov, BELGI } from 'mahalla:kuzov';
+import { PI, clamp, max } from './util.js';
+import { modeli, olcham } from 'mahalla:avto';
 
-const METR = 0.061;                    // Mahalla o'lchovi -> metr
+const MANZIL = globalThis.document?.currentScript?.dataset.ustaxona; // ustaxona.js manzili (shuto.html)
+const QOL = globalThis.matchMedia?.('(pointer: coarse)').matches;   // telefon: mashina sal yengilroq yasaladi
 const v = (value) => ({ value });
 const read = () => { try { return JSON.parse(document.getElementById('mashinalar').textContent) || []; } catch { return []; } };
 // Tezlik (Mahalladagi koeffitsient, tyuning bilan) -> [km/soat, tezlanish]
@@ -60,38 +60,30 @@ export function nextPaint(set) {
   return n;
 }
 
-// Mahalla modelini shahar materialiga o'giradi: rang, yaltirash va chiroqlar har uchning o'zida yoziladi
-const TURN = new THREE.Matrix4().makeRotationY(Math.PI).scale(new THREE.Vector3(METR, METR, METR)); // Mahallada old tomon +z, shaharda -z
-class Baker {
-  constructor() { this.p = []; this.n = []; this.c = []; this.a = []; }
-
-  add(geometry, group, material, matrix) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry, P = g.attributes.position, N = g.attributes.normal;
-    const nm = new THREE.Matrix3().getNormalMatrix(matrix), q = new THREE.Vector3();
-    const basic = material.isMeshBasicMaterial, color = material.color, own = color.getHex() === BELGI;
-    const light = basic ? material.opacity * 2 : (material.emissive && material.emissive.getHex() === color.getHex() ? material.emissiveIntensity * 2.4 : 0);
-    const red = light && color.r > 0.4 && color.g < color.r * 0.35 && color.b < color.r * 0.35;
-    let ro = basic ? 0.5 : material.roughness, me = basic ? 0 : material.metalness;
-    if (own && me < 1) { ro = 0.22; me = 0.25; } // shahar mashinalarining lakidek
-    const from = group ? group.start : 0, to = Math.min(P.count, from + (group ? group.count : Infinity));
-    for (let i = from; i < to; i += 1) {
-      q.fromBufferAttribute(P, i).applyMatrix4(matrix); this.p.push(q.x, q.y, q.z);
-      const back = q.z > 0; // orqadagi qizil chiroqlar tormozda yorqinlashadi
-      q.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); this.n.push(q.x * 127, q.y * 127, q.z * 127, 0);
-      if (own) this.c.push(255, 255, 255, 0); else this.c.push(Math.sqrt(color.r) * 255, Math.sqrt(color.g) * 255, Math.sqrt(color.b) * 255, 0);
-      this.a.push(own ? 255 : 0, clamp(light / 8) * 255, clamp(ro, 0.05, 1) * 255, red && back ? 0 : (clamp(me) + 1) * 127.5);
-    }
+// ---- Ustaxona: mashinalarni alohida oqimda yasatadi ----
+let oqim = null, son = 0; const kutgan = new Map();
+const yasat = (ish) => new Promise((ok, yoq) => {
+  if (!oqim) {
+    oqim = new Worker(MANZIL);
+    oqim.onmessage = ({ data }) => { const k = kutgan.get(data.n); kutgan.delete(data.n); k[0](data); };
+    oqim.onerror = (e) => { for (const k of kutgan.values()) k[1](e); kutgan.clear(); };
   }
+  ish.n = son += 1; kutgan.set(ish.n, [ok, yoq]); oqim.postMessage(ish);
+});
+const shakl = ({ p, n, c, a, i }) => {
+  const g = new THREE.BufferGeometry(), B = THREE.BufferAttribute;
+  g.setAttribute('position', new B(p, 3)); g.setAttribute('normal', new B(n, 4, true)); g.setAttribute('aC', new B(c, 4, true)); g.setAttribute('aP', new B(a, 4, true));
+  g.setIndex(new B(i, 1)); g.computeBoundingSphere(); return g;
+};
 
-  build() {
-    const g = new THREE.BufferGeometry(), r = Math.round;
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n, r), 4, true));
-    g.setAttribute('aC', new THREE.BufferAttribute(Uint8Array.from(this.c, r), 4, true));
-    g.setAttribute('aP', new THREE.BufferAttribute(Uint8Array.from(this.a, r), 4, true));
-    g.computeBoundingSphere();
-    return g;
-  }
+// ---- Raqam taxtasi: O'zbekistonniki ----
+function raqam(own) {
+  let h = 7; for (const ch of own.id + own.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const L = 'ABCDEFGHJKLMNOPQRSTUVXYZ', at = (k) => L[(h >>> k) % L.length], c = document.createElement('canvas'); c.width = 520; c.height = 112;
+  const x = c.getContext('2d'); x.fillStyle = '#f4f5f6'; x.beginPath(); x.roundRect(0, 0, 520, 112, 12); x.fill(); x.lineWidth = 5; x.strokeStyle = '#111318'; x.beginPath(); x.roundRect(5, 5, 510, 102, 9); x.stroke(); x.fillStyle = '#111318'; x.fillRect(100, 8, 4, 96);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 74px "Arial Narrow", Arial, sans-serif'; x.fillText('01', 54, 60); x.font = '700 82px "Arial Narrow", Arial, sans-serif'; x.fillText(`${at(3)} ${100 + (h % 900)} ${at(9)}${at(14)}`, 278, 61, 318);
+  for (const [y, k] of [['#1eb0e6', 0], ['#ffffff', 1], ['#1a9c4b', 2]]) { x.fillStyle = y; x.fillRect(454, 24 + k * 11, 48, 11); } x.strokeStyle = '#9aa0a8'; x.lineWidth = 1; x.strokeRect(454, 24, 48, 33); x.fillStyle = '#1eb0e6'; x.font = '700 30px Arial, sans-serif'; x.fillText('UZ', 478, 80);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
 let soft = null; // mashina tagidagi neon: chetlari yumshoq yorug'lik
@@ -104,84 +96,56 @@ const softMap = () => {
   soft = new THREE.CanvasTexture(c); return soft;
 };
 
+/** Haqiqiy mashina: own — { id, name, style, color, tune, wheels }. Shakli tayyor bo'lguncha (bir lahza) ko'rinmay turadi. */
 export class OwnCar extends CarModel {
-  constructor(type, paint, o) {
+  constructor(type, paint, o, own = CARS[type].own) {
     super(0, paint, o); // salon va rul — shaharniki, tashqi ko'rinish — o'z mashinangizniki
     this.type = type;
-    const { own } = CARS[type], car = kuzov(own), info = car.userData;
+    const id = modeli(own), D = olcham(id), front = -D.L / 2, rear = D.L / 2, tune = own.tune || {};
     this.inner = this.wheels; this.wheels = [];
     this.body.remove(this.shell, this.plate);
     this.shell = new THREE.Group(); this.body.add(this.shell);
-    const mat = shinyMat({ coat: 1, uPaint: this.uPaint, uBrakeL: this.uBrakeL, key: 'own', env: 0.5, side: THREE.DoubleSide });
-    const mesh = (baker, to) => { if (baker.p.length) to.add(new THREE.Mesh(baker.build(), mat)); };
-    car.updateMatrixWorld(true);
+    const mat = shinyMat({ coat: 1, uPaint: this.uPaint, uBrakeL: this.uBrakeL, key: 'own', env: 0.5, side: THREE.DoubleSide, drops: true });
+    const mesh = (g, to) => { const m = new THREE.Mesh(shakl(g), mat); m.layers.enable(1); to.add(m); return m; };
 
-    // Qismlarni yig'ib chiqadi: into(mesh, uning shahar o'lchovidagi o'rni)
-    const collect = (root, back, skip, baker, signs) => root.traverse((m) => {
-      if (!m.isMesh || !m.visible) return;
-      for (let p = m; p; p = p.parent) if (skip.has(p)) return;
-      const matrix = new THREE.Matrix4().multiplyMatrices(m.matrixWorld, new THREE.Matrix4());
-      if (back) matrix.premultiply(back);
-      if (Math.abs(matrix.determinant()) < 0.05) return; // yig'ilib turgan qismlar (qanotlar)
-      matrix.premultiply(TURN);
-      const list = Array.isArray(m.material) ? m.material : [m.material];
-      if (list[0].map) { signs?.push([m, matrix]); return; }
-      if (list[0].blending === THREE.AdditiveBlending || list[0].opacity === 0) return; // neon — pastda alohida
-      if (Array.isArray(m.material)) m.geometry.groups.forEach((g) => baker.add(m.geometry, g, m.material[g.materialIndex], matrix));
-      else baker.add(m.geometry, null, m.material, matrix);
-    });
-
-    const body = new Baker(), signs = [];
-    collect(car, null, new Set(info.pods), body, signs);
-    mesh(body, this.shell);
-    for (const [m, matrix] of signs) {
-      const s = new THREE.Mesh(m.geometry, reg(new THREE.MeshBasicMaterial({ map: m.material.map, color: '#b9bec8', side: m.material.side }), null, 'ownsign'));
-      s.matrixAutoUpdate = false; s.matrix.copy(matrix); this.shell.add(s);
-    }
-    info.pods.forEach((pod, i) => {
-      const spin = info.wheels[i], back = new THREE.Matrix4().makeTranslation(-pod.position.x, -pod.position.y, -pod.position.z);
-      const p = new THREE.Group(), w = new THREE.Group(), still = new Baker(), turn = new Baker();
-      p.position.copy(pod.position).applyMatrix4(TURN);
-      collect(pod, back, new Set([spin]), still); collect(spin, back, new Set(), turn);
-      mesh(still, p); mesh(turn, w); p.add(w); this.root.add(p);
-      this.wheels.push({ p, w, r: info.r * METR, front: p.position.z < -0.3 });
-    });
+    this.ready = yasat({ id, tune: { ...tune, wheels: own.wheels }, q: o.q || (QOL ? 0.62 : 1) }).then((d) => {
+      mesh(d.body, this.shell);
+      const taxta = reg(new THREE.MeshBasicMaterial({ map: raqam(own), color: '#a9aeb8' }), null, 'ownsign'), geo = new THREE.PlaneGeometry(0.52, 0.112);
+      d.plate.forEach(([y, z, tilt], i) => { const m = new THREE.Mesh(geo, taxta); m.position.set(0, y, z); m.rotation.set(i ? -tilt : tilt, i ? 0 : PI, 0, 'YXZ'); m.layers.enable(1); this.shell.add(m); });
+      for (const w of d.wheels) for (const s of [1, -1]) {
+        const p = new THREE.Group(), side = new THREE.Group(), turn = new THREE.Group();
+        p.position.set(s * w.x, w.y, w.z); side.scale.x = s; p.add(side); side.add(turn); this.root.add(p);
+        const a = mesh(w.geo, turn), b = mesh(w.still, side); if (s < 0 && this.twin) { a.geometry = this.twin[0]; b.geometry = this.twin[1]; } this.twin = [a.geometry, b.geometry];
+        this.wheels.push({ p, w: turn, r: w.r, front: w.front });
+      }
+      this.view(this.mode || 0);
+    }).catch((e) => { console.error(e); super.view(0); this.body.add(new THREE.Mesh(new CarModel(0, paint).shell.geometry, this.mat)); });
 
     // O'lchovi: kamera, kapot ko'rinishi va devorga tegish shunga moslanadi (avtobus — yengil mashina emas)
-    const P = body.p; let front = 0, rear = 0, high = 0;
-    for (let i = 0; i < P.length; i += 3) { front = Math.min(front, P[i + 2]); rear = Math.max(rear, P[i + 2]); high = Math.max(high, P[i + 1]); }
-    this.far = 1 + Math.max(0, high - 1.62) * 0.42 + Math.max(0, rear - front - 5) * 0.08;
-    this.half = Math.max(1.35, (rear - front) / 2 - 0.96);
+    this.far = 1 + max(0, D.H - 1.62) * 0.42 + max(0, D.L - 5) * 0.08;
+    this.half = max(1.35, D.L / 2 - 0.96);
     // Kapot kamerasi: tepasi tekis mashinada (avtobus) — tomning old chetida, qolganida — oyna oldida, kapot ustida
-    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
-    const top = (z) => { ray.set(from.set(0.05, 9, z), down); return ray.intersectObject(this.shell.children[0])[0]?.point.y || 0; };
     let nose = 0;
-    for (let z = front + 0.06; z < front * 0.55; z += 0.12) nose = Math.max(nose, top(z));
-    for (const [m, matrix] of signs) { // tom ustidagi yozuv (KAMAZ) ko'rinishni to'smasin
-      const b = new THREE.Box3().setFromBufferAttribute(m.geometry.attributes.position).applyMatrix4(matrix);
-      if (b.min.z < -0.5 && b.min.y > nose - 0.1) nose = Math.max(nose, b.max.y);
-    }
+    for (let z = front + 0.06; z < front * 0.55; z += 0.12) nose = max(nose, D.tepa(z));
     if (nose > 1.7) this.hood = [nose + 0.16, front + 0.5];
     else {
       let z = -0.62;
-      while (z > front * 0.6 && top(z) > nose + 0.35) z -= 0.06;
-      this.hood = [Math.max(1.2, nose + 0.16, top(z) + 0.14), z];
+      while (z > front * 0.6 && D.tepa(z) > nose + 0.35) z -= 0.06;
+      this.hood = [max(1.2, nose + 0.16, D.tepa(z) + 0.14), z];
     }
 
-    const { neon, underglow } = own.tune || {};
+    const { neon, underglow } = tune;
     if (neon || underglow) {
       const wide = underglow ? 1.5 : 1.1;
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.2 + wide, rear - front + wide), reg(new THREE.MeshBasicMaterial({ map: softMap(), color: neon || '#22d3ee', transparent: true, opacity: underglow ? 1 : 0.75, depthWrite: false, blending: THREE.AdditiveBlending }), null, 'ownglow'));
-      glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.05, (front + rear) / 2); this.root.add(glow);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.2 + wide, D.L + wide), reg(new THREE.MeshBasicMaterial({ map: softMap(), color: neon || '#22d3ee', transparent: true, opacity: underglow ? 1 : 0.75, depthWrite: false, blending: THREE.AdditiveBlending }), null, 'ownglow'));
+      glow.rotation.x = -PI / 2; glow.position.set(0, 0.05, 0); this.root.add(glow);
     }
-    this.shell.traverse((m) => m.isMesh && m.layers.enable(1));
-    for (const w of this.wheels) w.p.traverse((m) => m.isMesh && m.layers.enable(1));
     this.view(0);
   }
 
   view(mode) {
-    super.view(mode);
-    const inside = mode === 1 || mode === 2;
+    super.view(mode); this.mode = mode;
+    const inside = !!this.int && (mode === 1 || mode === 2);
     for (const w of this.wheels) w.p.visible = !inside;
     for (const w of this.inner) w.p.visible = inside;
   }
@@ -190,5 +154,17 @@ export class OwnCar extends CarModel {
     const own = this.wheels;
     for (const w of own) { w.w.rotation.x -= d * 0.355 / w.r; if (w.front) w.p.rotation.y = -steer; }
     this.wheels = this.inner; super.spin(d, steer); this.wheels = own;
+  }
+}
+
+/** Poygadagi raqiblar ham haqiqiy mashinalar. */
+const RAQIB = [['ferrari', 'super'], ['mclaren', 'hyper'], ['lambo', 'super']];
+export const raqib = (i, paint) => { const [id, style] = RAQIB[i % 3]; return new OwnCar(0, paint, { q: 0.5 }, { id, style, name: `raqib${i}`, color: paint }); };
+
+/** Ko'chadagi yo'lovchi mashinalar: turi, yaqindan va uzoqdan ko'rinishi. Tayyor bo'lguncha eski ko'rinishi turadi. */
+export const KOCHA = ['bmw', 'range', 'damas', 'tesla', 'taxi', 'jiguli', 'mercedes', 'maybach'];
+export async function kochaga(ms) {
+  for (const hi of [false, true]) for (let k = 0; k < KOCHA.length; k += 1) {
+    try { const d = await yasat({ id: KOCHA[k], q: hi ? (QOL ? 0.26 : 0.36) : 0.1, bitta: QOL ? 0.09 : 0.06 }); const m = ms[k][hi ? 0 : 1]; m.geometry.dispose(); m.geometry = shakl(d.body); } catch { return; }
   }
 }
