@@ -128,7 +128,7 @@ const MUHIM = new Set(['red', 'redl', 'drl', 'led', 'amber']);
 export class Kuzov {
   /** q — aniqligi: 1 — o'z mashinangiz, .2 — uzoqdagi yo'lovchi mashina (uchburchagi kam). */
   constructor(D, q = 1) {
-    this.D = D; this.q = q; this.t = []; this.g = kam(new G(), q); this.g.push(0, 0, -D.L / 2); this.lines = []; this.words = []; this.solo = []; this.grids = {};
+    this.D = D; this.q = q; this.t = []; this.g = kam(new G(), q); this.g.push(0, 0, -D.L / 2); this.lines = []; this.words = []; this.solo = []; this.oraliq = []; this.grids = {};
   }
 
   // ---- Kuzov: past qismi (bamperlar, eshiklar) va ustki yuzasi (kapot, yukxona) — bitta silliq to'r ----
@@ -161,8 +161,8 @@ export class Kuzov {
       for (let j = 1; j <= U; j += 1) { const u = j === U ? 0 : cos(j / U * PI / 2), X = x * u; col.push([X, yc + (y - yc) * pow(u, k) + (D.lid ? D.lid(X, s, x) : 0), s]); }
       return col;
     });
-    this.net(grid, 'k', hard);
-    this.at = { bot, sh, top, w, ins };
+    this.net(grid, 'k', hard, hard.has(V.length - 1) ? 0 : V.length - 1);
+    this.at = { bot, sh, top, w, ins }; this.butun = this.t.slice(); // hali o'yilmagan, silliq kuzov: lab shunga yopishadi
   }
 
   // ---- Salon: oyna, tom, ustunlar ----
@@ -187,7 +187,8 @@ export class Kuzov {
   }
 
   // To'rni uchburchaklarga aylantiradi, silliq yorug'lik uchun normallarini hisoblaydi
-  net(grid, part, hard) {
+  // yumshoq — ustundagi shu nuqta atrofida (kapot cheti) yorug'lik sinib, chizilgandek iz qolmasin: normallar atrofga yoyiladi
+  net(grid, part, hard, yumshoq = 0) {
     const n = grid.length, m = grid[0].length, face = [], cross = (a, b, c) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; };
     for (let i = 0; i < n - 1; i += 1) { face.push([]); for (let j = 0; j < m - 1; j += 1) { const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], d = grid[i][j + 1], p = cross(a, c, b), q = cross(a, d, c); face[i].push([p[0] + q[0], p[1] + q[1], p[2] + q[2]]); } }
     const nrm = (i, j, side) => {
@@ -197,6 +198,22 @@ export class Kuzov {
       const l = hypot(...s); return l > 1e-12 ? s.map((v) => v / l) : [0, 1, 0];
     };
     const N = grid.map((c, i) => c.map((_, j) => (hard.has(j) ? [nrm(i, j, -1), nrm(i, j, 1)] : [nrm(i, j, 0)])));
+    if (yumshoq) {
+      // har nuqtaga atrofidagi (25 sm gacha, narigi yarmi ham) yuzalar normalining o'rtachasi; chetdan uzoqlashgan sari o'z normali qoladi
+      const R = .25, katak = new Map(), key = (x, y, z) => (Math.floor(x / R) + 9) * 1e6 + (Math.floor(y / R) + 9) * 1e3 + Math.floor(z / R) + 9, chet = grid.map((c) => c[yumshoq]), ish = [];
+      for (let i = 0; i < n; i += 1) for (let j = 1; j < m; j += 1) {
+        const p = grid[i][j]; let d = 9; for (const e of chet) d = min(d, hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2])); if (d > .34 + R) continue;
+        let yuza = 0; for (const a of [i - 1, i]) for (const b of [j - 1, j]) if (a >= 0 && b >= 0 && a < n - 1 && b < m - 1) yuza += hypot(...face[a][b]);
+        const q = N[i][j][0]; if (d < .34 && !hard.has(j)) ish.push([i, j, d, p, q]);
+        for (const z of p[0] < R ? [1, -1] : [1]) { const x = p[0] * z, k = key(x, p[1], p[2]); let l = katak.get(k); if (!l) katak.set(k, l = []); l.push([x, p[1], p[2], q[0] * z, q[1], q[2], yuza]); }
+      }
+      const yangi = ish.map(([, , d, p, q]) => {
+        let x = 0, y = 0, z = 0;
+        for (let a = -1; a < 2; a += 1) for (let b = -1; b < 2; b += 1) for (let c = -1; c < 2; c += 1) for (const e of katak.get(key(p[0] + a * R, p[1] + b * R, p[2] + c * R)) || []) { const r = (e[0] - p[0]) ** 2 + (e[1] - p[1]) ** 2 + (e[2] - p[2]) ** 2; if (r > R * R) continue; const g = Math.exp(-r / .018) * e[6]; x += e[3] * g; y += e[4] * g; z += e[5] * g; }
+        const l = hypot(x, y, z); if (l < 1e-9) return q; const t = clamp((.34 - d) / .2), v = [q[0] + (x / l - q[0]) * t, q[1] + (y / l - q[1]) * t, q[2] + (z / l - q[2]) * t]; if (p[0] < 1e-6) v[0] = 0; const h = hypot(...v) || 1; return v.map((e) => e / h);
+      });
+      ish.forEach(([i, j], k) => { N[i][j] = [yangi[k]]; });
+    }
     const put = (a, b, c, na, nb, nc) => { const f = cross(a, b, c); if (hypot(...f) < 1e-9) return; this.t.push({ p: [a, b, c], n: [na, nb, nc], m: 'body', k: part }); };
     for (let i = 0; i < n - 1; i += 1) for (let j = 0; j < m - 1; j += 1) {
       const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], d = grid[i][j + 1], lo = (r) => N[r][j][N[r][j].length - 1], hi = (r) => N[r][j + 1][0];
@@ -205,26 +222,27 @@ export class Kuzov {
   }
 
   // ---- Yuzadagi nuqtani topish ----
-  grid(view, fresh) {
-    if (!fresh && this.grids[view]) return this.grids[view];
+  grid(view, fresh, butun) {
+    const nom = butun ? `${view}0` : view; if (!fresh && this.grids[nom]) return this.grids[nom];
     const { q, d } = VIEW[view], cells = new Map(), S = .09, all = [];
-    for (const t of this.t) {
+    for (const t of butun ? this.butun : this.t) {
       const f = t.n[0][0] * d[0] + t.n[0][1] * d[1] + t.n[0][2] * d[2] + t.n[1][0] * d[0] + t.n[1][1] * d[1] + t.n[1][2] * d[2]; if (f < .02) continue;
       const Q = t.p.map(q), id = all.push([t, Q]) - 1, X = Q.map((v) => v[0]), Y = Q.map((v) => v[1]);
       for (let a = Math.floor(min(...X) / S); a <= max(...X) / S; a += 1) for (let b = Math.floor(min(...Y) / S); b <= max(...Y) / S; b += 1) { const k = a * 4096 + b; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(id); }
     }
-    return (this.grids[view] = { cells, all, S });
+    return (this.grids[nom] = { cells, all, S });
   }
 
-  hit(view, a, b, on) {
-    const { cells, all, S } = this.grid(view), { d } = VIEW[view]; let best = null, far = -1e9;
+  hit(view, a, b, on, butun) {
+    const { cells, all, S } = this.grid(view, false, butun), { d } = VIEW[view]; let best = null, far = -1e9;
     for (const id of cells.get(Math.floor(a / S) * 4096 + Math.floor(b / S)) || []) {
       const [t, Q] = all[id]; if (on && t.k !== on) continue;
       const [A, B, C] = Q, D = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (abs(D) < 1e-12) continue;
       const u = ((B[1] - C[1]) * (a - C[0]) + (C[0] - B[0]) * (b - C[1])) / D, v = ((C[1] - A[1]) * (a - C[0]) + (A[0] - C[0]) * (b - C[1])) / D, w = 1 - u - v;
       if (u < -.002 || v < -.002 || w < -.002) continue;
-      const p = [0, 1, 2].map((k) => t.p[0][k] * u + t.p[1][k] * v + t.p[2][k] * w), z = p[0] * d[0] + p[1] * d[1] + p[2] * d[2];
-      if (z > far) { far = z; const n = [0, 1, 2].map((k) => t.n[0][k] * u + t.n[1][k] * v + t.n[2][k] * w), l = hypot(...n) || 1; best = { p, n: n.map((e) => e / l) }; }
+      const p = [0, 1, 2].map((k) => t.p[0][k] * u + t.p[1][k] * v + t.p[2][k] * w); if ((view === 'front' && p[2] > this.D.L * .45) || (view === 'rear' && p[2] < this.D.L * .55)) continue; // old chiroq chizig'i orqa qanotga tushmasin
+      const z = p[0] * d[0] + p[1] * d[1] + p[2] * d[2];
+      if (z > far) { far = z; const n = [0, 1, 2].map((k) => t.n[0][k] * u + t.n[1][k] * v + t.n[2][k] * w), l = hypot(...n) || 1; best = { p, n: n.map((e) => e / l), m: t.m }; }
     }
     return best;
   }
@@ -316,12 +334,17 @@ export class Kuzov {
 
   drawLine(view, pts, w, mat, o) {
     if (this.q < .3 && !MUHIM.has(mat) && (mat === 'gap' || w <= .036)) return; // uzoqdan ko'rinmaydigan mayda chiziqlar
-    const P = [], step = (o.step || .035) / this.q; if (o.closed) pts = [...pts, pts[0]];
+    if (mat === 'gap' && w <= .02) { this.seam(view, pts, w, o); return; }
+    // lab (bamper tagidagi chiqib turgan taxtacha) panjara o'yiqlariga tushib uzilmasin: butun kuzov bo'ylab, g'ildirakkacha
+    const lab = (o.up || 0) >= .03 && (view === 'front' || view === 'rear') && !!this.butun && pts[0][0] < .01 && pts[0][1] < .3, { wz, wheel } = this.D, f0 = lab ? wz[0] - wheel[0].R - .07 : 0, r0 = lab ? wz[wz.length - 1] + wheel[wheel.length - 1].R + .07 : 0;
+    const top = (a, b) => { const e = this.hit(view, a, b, lab || o.butun ? 'k' : o.on, lab || o.butun); return e && lab && (view === 'front' ? e.p[2] > f0 : e.p[2] < r0) ? null : e; };
+    if (lab) { const y0 = this.at.bot(view === 'front' ? 0 : this.D.L) + w / 2 + .004; pts = pts.map(([x, y]) => [x, max(y, y0)]); } // pastki cheti kuzovdan tushib qolmasin
+    const P = [], step = (o.step || (lab ? .014 : .035)) / this.q; if (o.closed) pts = [...pts, pts[0]];
     for (let i = 0; i < pts.length - 1; i += 1) { const a = pts[i], b = pts[i + 1], n = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k += 1) P.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]); }
     P.push(pts[pts.length - 1]);
     const W = typeof w === 'function' ? w : () => w, up = o.up || 0, off = o.off ?? .0025, R = P.map((p, i) => {
       const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, h = W(i / (P.length - 1)) / 2;
-      const m = this.hit(view, p[0], p[1], o.on), e = [1, -1].map((s) => this.hit(view, view === 'side' ? p[0] + nx * h * s : max(0, p[0] + nx * h * s), p[1] + ny * h * s, o.on) || m); return m || (e[0] && e[1]) ? e : null;
+      const m = top(p[0], p[1]), e = [1, -1].map((s) => top(view === 'side' ? p[0] + nx * h * s : max(0, p[0] + nx * h * s), p[1] + ny * h * s) || m); return m || (e[0] && e[1]) ? e : null;
     });
     const lift = (q, k) => q.p.map((e, i) => e + q.n[i] * k), T = (a, b, c, n) => this.t.push({ p: [a, b, c], n, m: mat, k: 'l' });
     for (let i = 0; i < R.length - 1; i += 1) {
@@ -329,6 +352,27 @@ export class Kuzov {
       const [a, b] = R[i], [d, c] = R[i + 1]; if (hypot(a.p[0] - d.p[0], a.p[1] - d.p[1], a.p[2] - d.p[2]) > (o.jump || .16)) continue;
       const k = off + up, A = lift(a, k), B = lift(b, k), C = lift(c, k), E = lift(d, k); T(A, B, C, [a.n, b.n, c.n]); T(A, C, E, [a.n, c.n, d.n]);
       if (up) for (const [p, q, s] of [[a, d, 1], [b, c, -1]]) { const p1 = lift(p, k), q1 = lift(q, k), p0 = lift(p, -.004), q0 = lift(q, -.004), o0 = [0, 1, 2].map((j) => (a.p[j] - b.p[j]) * s), l = hypot(...o0) || 1, n = o0.map((e) => e / l); T(p1, q1, q0, [n, n, n]); T(p1, q0, p0, [n, n, n]); }
+    }
+  }
+
+  // Eshik va kapot orasi. Bir pikseldan ingichka qora chiziq ekranda uzuq-uzuq chiqib, tirnalganga o'xshaydi; shuning
+  // uchun o'rtasi qora, ikki cheti asta-sekin kuzovning o'z rangiga o'tadigan yumshoq yo'lak chiziladi.
+  seam(view, pts, w, o) {
+    const P = [], step = (o.step || .035) / this.q, u = w * 1.9 / max(.5, min(1, this.q)), ich = w * .2, side = view === 'side';
+    if (o.closed) pts = [...pts, pts[0]];
+    for (let i = 0; i < pts.length - 1; i += 1) { const a = pts[i], b = pts[i + 1], n = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k += 1) P.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]); }
+    P.push(pts[pts.length - 1]);
+    const R = P.map((p, i) => {
+      const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, m = this.hit(view, p[0], p[1], o.on); if (!m) return null;
+      const uch = (i === 0 || i === P.length - 1) && !o.closed && (side || p[0] > .01); // ikki uchi yo'qolib boradi (o'rtada aksi bilan ulanadi)
+      return [u, ich, -ich, -u].map((h, k) => {
+        const e = this.hit(view, side ? p[0] + nx * h : max(0, p[0] + nx * h), p[1] + ny * h, o.on), v = e && hypot(e.p[0] - m.p[0], e.p[1] - m.p[1], e.p[2] - m.p[2]) < u * 4 ? e : m;
+        return { p: v.p.map((c, j) => c + v.n[j] * .0025), n: v.n, m: uch || k === 0 || k === 3 ? v.m : 'gap' };
+      });
+    });
+    for (let i = 0; i < R.length - 1; i += 1) {
+      const A = R[i], B = R[i + 1]; if (!A || !B || hypot(A[1].p[0] - B[1].p[0], A[1].p[1] - B[1].p[1], A[1].p[2] - B[1].p[2]) > max(.16, step * 3)) continue;
+      for (let k = 0; k < 3; k += 1) this.oraliq.push([A[k], A[k + 1], B[k + 1]], [A[k], B[k + 1], B[k]]);
     }
   }
 
@@ -388,6 +432,11 @@ export class Kuzov {
         if (f[0] * (n[0][0] + n[1][0]) + f[1] * (n[0][1] + n[1][1]) + f[2] * (n[0][2] + n[1][2]) < 0) g.tri(a, c, b, n[0], n[2], n[1]); else g.tri(a, b, c, n[0], n[1], n[2]);
       } });
     } };
+    // oraliq chiziqlari: har uchining o'z rangi bor, orasi silliq o'tadi
+    mirror(g, () => { for (const [a, b, c] of this.oraliq) {
+      const [A, B, C] = [a.p, b.p, c.p], u = [0, 1, 2].map((j) => B[j] - A[j]), v = [0, 1, 2].map((j) => C[j] - A[j]), f = (u[1] * v[2] - u[2] * v[1]) * a.n[0] + (u[2] * v[0] - u[0] * v[2]) * a.n[1] + (u[0] * v[1] - u[1] * v[0]) * a.n[2]; if (hypot(...u) < 1e-6 || hypot(...v) < 1e-6) continue;
+      for (const e of (f < 0) !== g.flip ? [a, c, b] : [a, b, c]) { const mt = Array.isArray(e.m) ? e.m : M[e.m]; g.set(...mt); g.vtx(...e.p, ...e.n); }
+    } });
     each(by); for (const t of this.solo) { solo = [t]; each([[t.m, solo]]); }
     return g.build();
   }

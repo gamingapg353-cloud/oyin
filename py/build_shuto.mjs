@@ -88,6 +88,11 @@ const js = await esbuild.build({
       ["import { CarModel, CARS } from './cars.js';", "import { CarModel, CARS } from './cars.js'; import { rivalPace, raqib } from 'mahalla:mashina';"],
       ['new CarModel(i % 2 ? 1 : i === 2 ? 1 : 0, cols[i])', 'raqib(i, cols[i])'],
       ['k: this.event.k + [.06, .03, .0][i],', 'k: (this.event.k + [.06, .03, .0][i]) * (show ? 1 : rivalPace(player.model.type)),']),
+    // Yomg'ir tomchilari faqat oynada: bo'yoqda ular oq nuqta va chiziqcha bo'lib, tirnalganga o'xshab qolardi.
+    // Bir pikseldan mayda bo'lib qolsa (uzoqdan) asta yo'qoladi
+    patch('mats.js',
+      ['float k = step(.58, h) * smoothstep(r, r * .55, d) * up * smoothstep(14., 5., vViewPosition.z);',
+        'float k = step(.58, h) * smoothstep(r, r * .55, d) * up * smoothstep(14., 5., vViewPosition.z) * step(vP.x, .5) * step(vP.z, .06) * smoothstep(.30, .12, max(fwidth(q.x), fwidth(q.y)));']),
     // Ko'chadagi yo'lovchi mashinalar ham haqiqiylari: 8 xil
     patch('actors.js',
       ["import { trafficGeo } from './cars.js';", "import { trafficGeo } from './cars.js'; import { KOCHA, kochaga } from 'mahalla:mashina';"],
