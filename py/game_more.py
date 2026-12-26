@@ -135,7 +135,7 @@ def _ice_hook(db, key: str, row, now: float, response: dict) -> None:
         pay = max(0, min(ICE_PAY, ICE_DAY_CAP - paid))
         if pay:
             gp._day_add(db, key, "ice", pay)
-            gs.add_money(db, key, pay)
+            gs.earn(db, key, pay)
             response["ice_pay"] = pay
     response["ice"] = {"secs": int(s[3]), "step": ICE_STEP}
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="uz" data-theme="light">
+<html lang="uz">
 
 <head>
   <meta charset="utf-8">
@@ -15,6 +15,7 @@
   <meta property="og:image" content="{{ site_url }}/static/icons/icon-512.png">
   {% if google_verify %}<meta name="google-site-verification" content="{{ google_verify }}">{% endif %}
   <script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "WebSite", "name": site_name, "alternateName": ["Uzummarket O'yin", "Uzummarket", "Oyin"], "url": site_url ~ "/", "description": site_description}|tojson }}</script>
+  <script>try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
@@ -24,7 +25,7 @@
   <link rel="icon" href="/static/icons/icon-192.png" type="image/png" sizes="192x192">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="{{ asset('icons/apple-180.png') }}">
-  <meta name="theme-color" content="#512da8">
+  <meta name="theme-color" content="#10151d">
   <meta name="apple-mobile-web-app-title" content="O'yin">
 </head>
 
@@ -126,7 +127,13 @@
       </div>
     </div>
   </main>
-  <a class="auth-foot" href="/maxfiylik">Maxfiylik</a>
+  {% if ad %}
+  <section class="auth-ad{{ ' auth-ad--tall' if ad.tall }}" aria-label="O'yin videosi">
+    <video src="/reklama/{{ ad.file }}" autoplay muted loop playsinline preload="metadata"></video>
+    <button type="button" id="ad-sound" aria-pressed="false">Ovozini yoqish</button>
+  </section>
+  {% endif %}
+  <p class="auth-foot"><a href="/buyurtma">Menga ham yasab bering</a> · <a href="/maxfiylik">Maxfiylik</a></p>
 
   <script src="{{ asset('js/common.js') }}"></script>
   <script src="{{ asset('js/login.js') }}"></script>

@@ -290,7 +290,7 @@ def owner_alert(text: str, link: str = "", kind: str | None = None) -> None:
         if not token or not chat:
             return
         kind = kind or kind_of(text, link)
-        if kind not in (get_setting("tg_owner_kinds") or DEFAULT_KINDS).split(","):
+        if kind != "buyurtma" and kind not in (get_setting("tg_owner_kinds") or DEFAULT_KINDS).split(","):
             return
         now = time.time()
         if now - _burst["t"] > 600:

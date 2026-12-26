@@ -153,7 +153,7 @@ function boyoq(rang) {
 }
 
 // Raqam taxtasi: O'zbekistonniki (01 — Toshkent)
-function raqam(kalit) {
+function raqam(kalit, tanlangan) {
   let h = 7;
   for (const ch of kalit) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const L = 'ABCDEFGHJKLMNOPQRSTUVXYZ';
@@ -173,9 +173,10 @@ function raqam(kalit) {
   x.textAlign = 'center';
   x.textBaseline = 'middle';
   shrift(700, 74);
-  x.fillText('01', 54, 60);
+  const t2 = /^(\d\d) (\S+ \S+ \S+)$/.exec(tanlangan || '');   // Garajda tanlangan raqam: «01 A 777 AA»
+  x.fillText(t2 ? t2[1] : '01', 54, 60);
   shrift(700, 82);
-  x.fillText(`${at(3)} ${100 + (h % 900)} ${at(9)}${at(14)}`, 278, 61, 318);
+  x.fillText(t2 ? t2[2] : `${at(3)} ${100 + (h % 900)} ${at(9)}${at(14)}`, 278, 61, 318);
   [['#1eb0e6', 0], ['#ffffff', 1], ['#1a9c4b', 2]].forEach(([r, k]) => { x.fillStyle = r; x.fillRect(454, 24 + k * 11, 48, 11); });
   x.fillStyle = '#1eb0e6';
   shrift(700, 30);
@@ -324,7 +325,7 @@ export function avto(info, tune = null, o = {}) {
     }
   }
   u.taxtaG = new THREE.PlaneGeometry(0.52, 0.112);
-  u.taxta = new THREE.MeshStandardMaterial({ map: raqam(`${info.id}${o.kim || ''}`), roughness: 0.6 });
+  u.taxta = new THREE.MeshStandardMaterial({ map: raqam(`${info.id}${o.kim || ''}`, t.raqam), roughness: 0.6 });
   tashla.push(u.taxta.map, u.taxta);
 
   async function yangila() {

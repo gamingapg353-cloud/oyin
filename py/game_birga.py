@@ -116,7 +116,7 @@ def _reward(db, key: str, kind: str, amount: int) -> int:
         return 0
     db.execute("INSERT INTO bg_wins (player_key, day, kind, n) VALUES (?, ?, ?, 1) "
                "ON CONFLICT(player_key, day, kind) DO UPDATE SET n = n + 1", (key, day, kind))
-    gs.add_money(db, key, amount)
+    gs.earn(db, key, amount)
     db.commit()
     return amount
 

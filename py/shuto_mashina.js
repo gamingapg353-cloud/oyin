@@ -25,10 +25,13 @@ const FEEL = { truck: [0.84, 0.8, 0.8], bus: [0.84, 0.8, 0.8], van: [0.88, 1, 0.
 
 export const OWN = read();
 const FIRST = CARS.length;             // undan oldingilari — shaharning o'z mashinalari (poygadagi raqiblar ham o'shalar)
-for (const car of OWN) {
+function royxatga(car) {
   const [top, acc] = power(car.speed), [grip, k, drift] = FEEL[car.style] || [1, 1, 1];
   CARS.push({ ...CARS[0], name: car.name.replace(/\(.*?\)|[^\p{L}\p{N} .'’-]/gu, '').trim().toUpperCase().slice(0, 24) || 'MASHINA', top, acc: acc * k, grip, drift, own: car });
 }
+OWN.forEach(royxatga);
+/** Vaqtincha mashina (sinov, portning KAMAZi): ro'yxat oxiriga qo'shiladi, G tugmasi unga o'tmaydi. */
+export function qosh(own, set) { own.vaqtincha = true; royxatga(own); set.pnt[CARS.length - 1] = 0; return CARS.length - 1; }
 const colorOf = (car) => (car.tune && car.tune.color) || car.color;
 /** V tugmasi: o'z mashinasida birinchi rang — Mahalladagi rangi. */
 export const paints = (i) => (CARS[i].own ? [["O'z rangi", colorOf(CARS[i].own)], ...PAINTS] : PAINTS);
@@ -49,7 +52,11 @@ export function startCar(set) {
 }
 export function nextCar(i) {
   if (!OWN.length) return (i + 1) % FIRST;
-  const n = i + 1 < CARS.length ? i + 1 : FIRST;
+  let n = i;
+  for (let k = 0; k < OWN.length; k++) { // muddati tugagan (sinov, do'stniki) — o'tkazib yuboriladi
+    n = n + 1 < FIRST + OWN.length ? n + 1 : FIRST;
+    if (!CARS[n].own.tugadi) break;
+  }
   remember(CARS[n].own.id);
   return n;
 }
@@ -76,12 +83,12 @@ const shakl = ({ p, n, c, a, i }) => {
   g.setIndex(new B(i, 1)); g.computeBoundingSphere(); return g;
 };
 
-// ---- Raqam taxtasi: O'zbekistonniki ----
+// ---- Raqam taxtasi: O'zbekistonniki. own.raqam — o'yinchi tanlagani ("01 A 777 AA"), bo'lmasa mashinaning o'ziniki ----
 function raqam(own) {
   let h = 7; for (const ch of own.id + own.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const L = 'ABCDEFGHJKLMNOPQRSTUVXYZ', at = (k) => L[(h >>> k) % L.length], c = document.createElement('canvas'); c.width = 520; c.height = 112;
+  const L = 'ABCDEFGHJKLMNOPQRSTUVXYZ', at = (k) => L[(h >>> k) % L.length], tan = /^(\d\d) (.+)$/.exec(own.raqam || ''), c = document.createElement('canvas'); c.width = 520; c.height = 112;
   const x = c.getContext('2d'); x.fillStyle = '#f4f5f6'; x.beginPath(); x.roundRect(0, 0, 520, 112, 12); x.fill(); x.lineWidth = 5; x.strokeStyle = '#111318'; x.beginPath(); x.roundRect(5, 5, 510, 102, 9); x.stroke(); x.fillStyle = '#111318'; x.fillRect(100, 8, 4, 96);
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 74px "Arial Narrow", Arial, sans-serif'; x.fillText('01', 54, 60); x.font = '700 82px "Arial Narrow", Arial, sans-serif'; x.fillText(`${at(3)} ${100 + (h % 900)} ${at(9)}${at(14)}`, 278, 61, 318);
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 74px "Arial Narrow", Arial, sans-serif'; x.fillText(tan ? tan[1] : '01', 54, 60); x.font = '700 82px "Arial Narrow", Arial, sans-serif'; x.fillText(tan ? tan[2] : `${at(3)} ${100 + (h % 900)} ${at(9)}${at(14)}`, 278, 61, 318);
   for (const [y, k] of [['#1eb0e6', 0], ['#ffffff', 1], ['#1a9c4b', 2]]) { x.fillStyle = y; x.fillRect(454, 24 + k * 11, 48, 11); } x.strokeStyle = '#9aa0a8'; x.lineWidth = 1; x.strokeRect(454, 24, 48, 33); x.fillStyle = '#1eb0e6'; x.font = '700 30px Arial, sans-serif'; x.fillText('UZ', 478, 80);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }

@@ -1,10 +1,11 @@
 // ------------------------------------------------------------------
 //  Kirish sahifasi: ikki tomonli, surilib almashadigan oyna.
-//  Bu sahifa doim yorug' (mavzuga bog'liq emas).
+//  Ranglari saytning o'ziniki (_polish.scss dagi o'zgaruvchilar): qorong'i va yorug' mavzuda ham panel bilan bir xil.
 // ------------------------------------------------------------------
-$auth-main: #512da8;
-$auth-soft: #5c6bc0;
-$auth-text: #333;
+$auth-main: var(--primary);
+$auth-soft: var(--primary);
+$auth-text: var(--text);
+$auth-bg: radial-gradient(70% 60% at 12% 8%, var(--glow-a), transparent 70%), radial-gradient(60% 60% at 92% 92%, var(--glow-b), transparent 70%), var(--bg);
 $auth-strip: 190px; // telefonda tepadagi rangli qism
 $auth-move: 0.6s ease-in-out;
 
@@ -16,7 +17,7 @@ $auth-move: 0.6s ease-in-out;
   min-height: 100vh;
   min-height: 100dvh;
   padding: 16px;
-  background: linear-gradient(to right, #e2e2e2, #c9d6ff);
+  background: $auth-bg;
   color: $auth-text;
   font-family: "Montserrat", sans-serif;
 
@@ -27,8 +28,9 @@ $auth-move: 0.6s ease-in-out;
     max-width: 100%;
     min-height: 500px;
     border-radius: 30px;
-    background: #fff;
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--border);
+    background: var(--surface-solid);
+    box-shadow: var(--shadow);
 
     h1,
     h2 {
@@ -46,7 +48,7 @@ $auth-move: 0.6s ease-in-out;
     }
 
     span {
-      color: #555;
+      color: var(--muted);
       font-size: 12px;
     }
 
@@ -60,8 +62,8 @@ $auth-move: 0.6s ease-in-out;
       margin: 14px 0 10px;
       padding: 10px 14px;
       border-radius: 8px;
-      background: #ede7f6;
-      color: #4527a0;
+      background: var(--primary-soft);
+      color: var(--text);
       font-size: 13px;
       text-align: center;
     }
@@ -71,12 +73,16 @@ $auth-move: 0.6s ease-in-out;
       padding: 10px 45px;
       border: 1px solid transparent;
       border-radius: 8px;
-      background: $auth-main;
-      color: #fff;
+      background: var(--grad);
+      color: var(--on-primary);
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: 0.5px;
       text-transform: uppercase;
+
+      &:hover:not(:disabled) {
+        filter: brightness(1.07);
+      }
 
       &:disabled {
         opacity: 0.55;
@@ -84,7 +90,7 @@ $auth-move: 0.6s ease-in-out;
       }
 
       &.ghost {
-        border-color: #fff;
+        border-color: currentColor;
         background: transparent;
       }
 
@@ -100,6 +106,7 @@ $auth-move: 0.6s ease-in-out;
 
         &:hover:not(:disabled) {
           color: $auth-main;
+          filter: none;
           text-decoration: underline;
         }
       }
@@ -112,26 +119,37 @@ $auth-move: 0.6s ease-in-out;
       flex-direction: column;
       height: 100%;
       padding: 0 40px;
-      background: #fff;
+      background: var(--surface-solid);
     }
 
     input {
       width: 100%;
       margin: 8px 0;
       padding: 10px 15px;
-      border: none;
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
       outline: none;
-      background: #eee;
+      background: var(--field);
       color: $auth-text;
       font-size: 14px;
 
       &::placeholder {
-        color: #6f6f6f;
+        color: var(--muted);
       }
 
       &:focus {
         box-shadow: 0 0 0 2px $auth-soft;
+      }
+
+      // Brauzer saqlagan login va parolni ko'k qilib qo'ymasin
+      &:-webkit-autofill {
+        -webkit-text-fill-color: var(--text);
+        box-shadow: 0 0 0 100px var(--field) inset;
+        caret-color: var(--text);
+      }
+
+      &:-webkit-autofill:focus {
+        box-shadow: 0 0 0 2px $auth-soft, 0 0 0 100px var(--field) inset;
       }
 
       &:disabled {
@@ -153,12 +171,12 @@ $auth-move: 0.6s ease-in-out;
     }
 
     .ghost:focus-visible {
-      outline-color: #fff;
+      outline-color: currentColor;
     }
 
     .form-error {
       margin: 4px 0;
-      color: #c62828;
+      color: var(--danger);
       font-size: 13px;
       text-align: center;
     }
@@ -186,7 +204,7 @@ $auth-move: 0.6s ease-in-out;
       margin: 0;
       padding: 8px;
       background: none;
-      color: #666;
+      color: var(--muted);
       transform: translateY(-50%);
 
       .icon--eye-off,
@@ -217,9 +235,9 @@ $auth-move: 0.6s ease-in-out;
       height: 40px;
       margin: 0;
       padding: 0;
-      border: 1px solid #ccc;
+      border: 1px solid var(--border-strong);
       border-radius: 20%;
-      background: #fff;
+      background: var(--surface-2);
       color: $auth-text;
 
       &:hover {
@@ -280,8 +298,8 @@ $auth-move: 0.6s ease-in-out;
     left: -100%;
     width: 200%;
     height: 100%;
-    background: linear-gradient(to right, $auth-soft, $auth-main);
-    color: #fff;
+    background: var(--grad);
+    color: var(--on-primary);
     transition: all $auth-move;
   }
 
@@ -399,12 +417,76 @@ $auth-move: 0.6s ease-in-out;
     bottom: 16px;
     left: 50%;
     display: block;
-    color: #4a4a5e;
+    color: var(--muted);
     font-size: 13px;
+    margin: 0;
+    white-space: nowrap;
     transform: translateX(-50%);
 
-    &:hover {
+    a {
+      color: inherit;
+    }
+
+    a:first-child {
       color: $auth-main;
+      font-weight: 600;
+    }
+
+    a:hover {
+      color: $auth-main;
+      text-decoration: underline;
+    }
+  }
+}
+
+// Reklama videosi (owner yuklasa): kirish oynasi tagida ovozsiz aylanadi
+.page-auth:has(.auth-ad) {
+  flex-direction: column;
+  gap: 28px;
+  padding: 28px 16px;
+
+  .auth-foot {
+    position: static;
+    display: block;
+    transform: none;
+  }
+}
+
+.auth-ad {
+  position: relative;
+  overflow: hidden;
+  width: 768px;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 30px;
+  background: #000;
+  box-shadow: var(--shadow);
+
+  &--tall {
+    width: 380px;
+  }
+
+  video {
+    display: block;
+    width: 100%;
+    max-height: 82vh;
+    object-fit: contain;
+  }
+
+  button {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(10, 16, 32, 0.78);
+    color: #fff;
+    font: 600 13px "Montserrat", sans-serif;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(10, 16, 32, 0.95);
     }
   }
 }
@@ -413,7 +495,7 @@ $auth-move: 0.6s ease-in-out;
 .page-doc {
   min-height: 100vh;
   padding: 32px 16px;
-  background: linear-gradient(to right, #e2e2e2, #c9d6ff);
+  background: $auth-bg;
   color: $auth-text;
   font-family: "Montserrat", sans-serif;
   line-height: 1.65;
@@ -422,9 +504,10 @@ $auth-move: 0.6s ease-in-out;
     max-width: 760px;
     margin: 0 auto;
     padding: 36px 40px;
-    background: #fff;
+    border: 1px solid var(--border);
+    background: var(--surface-solid);
     border-radius: 30px;
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow);
   }
 
   h1 {
@@ -474,4 +557,135 @@ $auth-move: 0.6s ease-in-out;
     z-index: 5;
     opacity: 1;
   }
+}
+
+// «Menga ham yasab bering» — buyurtma sahifasi
+.page-order {
+  form {
+    display: grid;
+    gap: 18px;
+    margin-top: 22px;
+  }
+
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend,
+  form > label {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  form > label {
+    display: grid;
+    gap: 7px;
+  }
+
+  input[type="text"],
+  textarea {
+    width: 100%;
+    padding: 13px 15px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--field);
+    color: inherit;
+    font: 400 15px/1.5 "Montserrat", sans-serif;
+
+    &:focus-visible {
+      border-color: $auth-main;
+      outline: 2px solid $auth-main;
+      outline-offset: 0;
+    }
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  button,
+  .order-btn {
+    justify-self: start;
+    display: inline-block;
+    padding: 14px 30px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font: 700 14px "Montserrat", sans-serif;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--primary-hover);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
+
+  small {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .form-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .order-btn { margin-top: 14px; }
+
+  #order-ok {
+    margin-top: 22px;
+    outline: 0;
+  }
+
+  @media (max-width: 560px) {
+    main {
+      padding: 26px 20px;
+    }
+  }
+}
+
+.order-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+
+  input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  span {
+    display: block;
+    padding: 10px 17px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  input:checked + span {
+    border-color: transparent;
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid $auth-main;
+    outline-offset: 2px;
+  }
+}
+
+.order-trap {
+  position: absolute;
+  left: -9999px;
 }

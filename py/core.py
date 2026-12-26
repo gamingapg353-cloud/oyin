@@ -5,7 +5,7 @@ from datetime import datetime
 from functools import wraps
 from pathlib import Path
 
-from flask import g, jsonify, session
+from flask import g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
@@ -374,6 +374,14 @@ def avatar_url(filename: str | None) -> str | None:
     return f"/avatars/{filename}" if filename else None
 
 
+def site_root() -> str:
+    """Saytning to'liq manzili. PythonAnywhere da sayt faqat https orqali ochiladi."""
+    root = request.url_root.rstrip("/")
+    if not request.host.startswith(("localhost", "127.0.0.1")):
+        root = root.replace("http://", "https://", 1)
+    return root
+
+
 def get_setting(key: str) -> str | None:
     row = get_db().execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     return row["value"] if row else None
@@ -469,6 +477,18 @@ def init_db() -> None:
         game_yol.upgrade(db)
         import game_shuto  # Neon shahar: uylarning egalari
         game_shuto.upgrade(db)
+        import game_garaj  # davlat raqami, sinab haydash, do'stga berish
+        game_garaj.upgrade(db)
+        import game_neon  # Neon jonli: poygalar, radarlar, yo'llar
+        game_neon.upgrade(db)
+        import site_tilla  # tilla yomg'iri va 2 barobar pul
+        site_tilla.upgrade(db)
+        import kod_oyin  # robot, CSS parkovka, Python rasm
+        kod_oyin.upgrade(db)
+        import josus  # Josusni top
+        josus.upgrade(db)
+        import buyurtma  # «Menga ham yasab bering» va reklama videosi
+        buyurtma.upgrade(db)
         import site_plus  # e'lon banneri, promo-kod, avtomatik zaxira
         site_plus.upgrade(db)
         import signin  # email kod, Google va GitHub bilan kirish

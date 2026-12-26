@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="uz">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menga ham yasab bering — {{ site_name }}</title>
+  <meta name="description" content="3D o'yin, sayt, Telegram bot yoki internet do'kon buyurtma qiling. Nima kerakligini yozing — javob Telegram yoki telefoningizga keladi.">
+  <link rel="canonical" href="{{ site_url }}/buyurtma">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Menga ham yasab bering — {{ site_name }}">
+  <meta property="og:description" content="3D o'yin, sayt, Telegram bot yoki internet do'kon buyurtma qiling.">
+  <meta property="og:url" content="{{ site_url }}/buyurtma">
+  <meta property="og:image" content="{{ site_url }}/static/icons/icon-512.png">
+  <script>try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ asset('css/main.css') }}">
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <meta name="theme-color" content="#10151d">
+</head>
+
+<body class="page-doc page-order">
+  <main>
+    <a class="back" href="{{ '/panel' if user else '/' }}">← {{ 'Saytga qaytish' if user else 'Kirish sahifasi' }}</a>
+    <h1>Menga ham yasab bering</h1>
+    <p>Bu sayt, undagi 3D shaharlar va Telegram bot sizga yoqdimi? Xuddi shunday narsa yoki o'zingiz o'ylagan boshqa loyihani buyurtma qiling. Nima kerakligini yozing — javob Telegram yoki telefoningizga keladi.</p>
+
+    <form id="order" novalidate>
+      <fieldset>
+        <legend>Nima kerak?</legend>
+        <div class="order-kinds">
+          {% for key, name in kinds.items() %}
+          <label><input type="radio" name="kind" value="{{ key }}" {% if loop.first %}checked{% endif %}><span>{{ name }}</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label>Ismingiz
+        <input name="name" type="text" maxlength="60" autocomplete="name" value="{{ user.name if user else '' }}" required>
+      </label>
+      <label>Telefon yoki Telegram
+        <input name="contact" type="text" maxlength="80" autocapitalize="none" spellcheck="false" placeholder="+998 90 123 45 67 yoki @username" required>
+      </label>
+      <label>Nima yasab berish kerak?
+        <textarea name="wish" rows="6" maxlength="1500" placeholder="Masalan: maktabimiz uchun sayt kerak, unda dars jadvali va o'quvchilar uchun testlar bo'lsin…" required></textarea>
+      </label>
+      <input class="order-trap" name="site" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="form-error" role="alert" hidden></p>
+      <button type="submit">Buyurtma yuborish</button>
+      <small>Narxi va muddati siz bilan gaplashib belgilanadi. Yozganlaringizni faqat sayt egasi ko'radi.</small>
+    </form>
+    <section id="order-ok" hidden tabindex="-1">
+      <h2>Buyurtmangiz yetib bordi!</h2>
+      <p>Tez orada siz yozgan raqam yoki Telegram'ga javob keladi. Kutib turguncha o'yinni sinab ko'ring.</p>
+      <a class="order-btn" href="/">O'yinga kirish</a>
+    </section>
+  </main>
+  <script>
+    const form = document.getElementById('order'), err = form.querySelector('.form-error'), send = form.querySelector('[type=submit]');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.hidden = true;
+      send.disabled = true;
+      try {
+        const res = await fetch('/api/buyurtma', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || "Yuborib bo'lmadi. Qayta urinib ko'ring");
+        form.hidden = true;
+        const ok = document.getElementById('order-ok');
+        ok.hidden = false;
+        ok.focus();
+      } catch (x) {
+        err.textContent = x instanceof TypeError ? "Internet bilan aloqa yo'q. Qayta urinib ko'ring" : x.message;
+        err.hidden = false;
+      } finally { send.disabled = false; }
+    });
+  </script>
+</body>
+
+</html>

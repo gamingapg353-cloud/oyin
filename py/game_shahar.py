@@ -148,7 +148,7 @@ def pay_taxed(db, key: str, gross: int, note: str) -> tuple[int, int]:
     """Ish haqi: soliq byudjetga, qolgani o'yinchiga. (qo'lga tegadi, soliq)"""
     tax = int(round(gross * TAX_RATE))
     net = gross - tax
-    gs.add_money(db, key, net)
+    gs.earn(db, key, net)
     budget_add(db, tax, "tax", key, note)
     return net, tax
 

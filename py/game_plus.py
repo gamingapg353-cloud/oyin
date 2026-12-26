@@ -1131,7 +1131,7 @@ def api_factory_finish():
     f["made"] += n
     _save_factory(f)
     _day_add(db, key, "work", 1)
-    gs.add_money(db, key, WORK_PAY)
+    gs.earn(db, key, WORK_PAY)
     return jsonify({**_factory_json(db, key), "done": n, "earned": WORK_PAY, "economy": _econ(db, key)})
 
 
@@ -1205,7 +1205,7 @@ def api_cargo_drop():
     f["carried"] += job["boxes"]
     _save_factory(f)
     _day_add(db, key, "cargo", pay)
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     return jsonify(pay=pay, boxes=job["boxes"], economy=_econ(db, key))
 
 

@@ -30,6 +30,7 @@
           <a class="nav__link side__link" href="#daily" data-view="daily">{{ icon('flame') }}<span>Kunlik vazifa</span></a>
           <a class="nav__link side__link" href="#kahoot" data-view="kahoot">{{ icon('zap') }}<span>Viktorina</span></a>
           <a class="nav__link side__link" href="#mini" data-view="mini">{{ icon('puzzle') }}<span>Mini-o'yinlar</span></a>
+          <a class="nav__link side__link" href="#josus" data-view="josus">{{ icon('eye') }}<span>Josusni top</span></a>
           <a class="nav__link side__link" href="#shop" data-view="shop">{{ icon('gift') }}<span>Sovg'alar</span></a>
         </div>
         <div class="side__group" id="ab-side" hidden>
@@ -89,6 +90,7 @@
         </div>
       </nav>
       <div class="side__foot">
+        <a class="side__link" href="/buyurtma">{{ icon('rocket') }}<span>Menga ham yasab bering</span></a>
         <button type="button" class="side__link side__logout" data-side-logout>{{ icon('log-out') }}<span>Chiqish</span></button>
       </div>
     </aside>
@@ -458,6 +460,7 @@
         <section class="view" data-view="certs" data-title="Sertifikatlar" hidden><div class="sx" id="sx-certs"></div></section>
         <section class="view" data-view="kahoot" data-title="Viktorina" hidden><div class="sx" id="sx-kahoot"></div></section>
         <section class="view" data-view="mini" data-title="Mini-o'yinlar" hidden><div class="sx" id="sx-mini"></div></section>
+        <section class="view" data-view="josus" data-title="Josusni top" hidden><div class="sx" id="sx-josus"></div></section>
         <section class="view" data-view="feed" data-title="Lenta" hidden><div class="sx" id="sx-feed"></div></section>
         <section class="view" data-view="clubs" data-title="Klublar" hidden><div class="sx" id="sx-clubs"></div></section>
         <section class="view" data-view="telegram" data-title="Telegram" hidden>
@@ -573,6 +576,8 @@
 
   <script>window.APP = {{ {"role": user.role, "admin": is_admin, "id": user.get('id'), "name": user.name, "avatar": user.avatar, "deco": deco, "tts": tts_on, "aiEnabled": ai_enabled, "maxScore": max_score, "minScore": min_score, "accept": accept}|tojson }};</script>
   <script src="{{ asset('js/common.js') }}"></script>
+  <script src="{{ asset('js/tilla.js') }}"></script>
+  {% if is_owner %}<script src="{{ asset('js/owner_plus.js') }}"></script>{% endif %}
   <script src="{{ asset('js/site_plus.js') }}"></script>
   <script src="{{ asset('js/codehelp.js') }}"></script>
   <script src="{{ asset('js/homework.js') }}"></script>
@@ -583,6 +588,9 @@
   <script src="{{ asset('js/school.js') }}"></script>
   <script src="{{ asset('js/extras.js') }}"></script>
   <script src="{{ asset('js/learn.js') }}"></script>
+  <script src="{{ asset('js/rasm.js') }}"></script>
+  <script src="{{ asset('js/mini_python.js') }}"></script>
+  <script src="{{ asset('js/kod_oyin.js') }}"></script>
   <script src="{{ asset('js/portal.js') }}"></script>
   <script src="{{ asset('js/telegram.js') }}"></script>
   <script src="{{ asset('js/reactions.js') }}"></script>
@@ -599,6 +607,7 @@
   <script src="{{ asset('js/growth.js') }}"></script>
   <script src="{{ asset('js/ai_builder.js') }}"></script>
   <script src="{{ asset('js/voice_rooms.js') }}"></script>
+  <script src="{{ asset('js/josus.js') }}"></script>
   <script src="{{ asset('js/panel.js') }}"></script>
   <nav class="mnav" aria-label="Tezkor menyu">
     <a class="mnav__item" href="#games" data-mnav="games">{{ icon('home', 20) }}<span>Bosh</span></a>

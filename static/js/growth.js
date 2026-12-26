@@ -171,6 +171,7 @@
     if (document.hidden) return;
     let d;
     try { d = await api('/api/pulse'); } catch { return; }
+    window.Tilla?.set(d.tilla);
     let w = $('pulse-w');
     if (APP.role === 'owner') { paintOwnerPulse(d); return; }
     if (!d.active || d.mine || pulseSeen === d.id) { w?.remove(); return; }

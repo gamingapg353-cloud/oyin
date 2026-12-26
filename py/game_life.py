@@ -334,7 +334,7 @@ def api_farm_harvest():
     if not cur.rowcount:
         return jsonify(error="Hosil yig'ilgan"), 400
     pay = CROPS[f["crop"]]["sell"]
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     game.emit(db, key, "farm")
     return jsonify(ok=True, pay=pay, economy=gf._econ(db, key), farm=farm_list(db, now))
 
@@ -399,7 +399,7 @@ def api_kitchen_serve():
     factor = 1.0 if t <= KITCHEN_FAST else max(0.4, 1 - (t - KITCHEN_FAST) / (KITCHEN_SLOW - KITCHEN_FAST) * 0.6)
     pay = int(base * factor)
     db = get_db()
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     game.emit(db, key, "kitchen")
     return jsonify(ok=True, pay=pay, time=round(t, 1), msg=f"Mazali! +{_money(pay)} so'm", economy=gf._econ(db, key))
 

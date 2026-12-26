@@ -526,7 +526,7 @@ def api_beach_sun():
     pay = 0
     if _claim_once(db, key, "sun"):
         pay = 2000
-        gs.add_money(db, key, pay)
+        gs.earn(db, key, pay)
     return jsonify(text="Quyoshda toblandingiz ☀️ Energiya +20" + (f", +{_money(pay)} so'm" if pay else ""), economy=_econ(db, key))
 
 
@@ -560,7 +560,7 @@ def api_cave():
     if not _claim_once(db, key, "cave"):
         return _err("Bugungi xazinani topdingiz — ertaga g'orda yangisi bo'ladi 🔦")
     pay = random.choice([2000, 3000, 5000, 8000, 15000])
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     gem = random.random() < 0.35
     if gem:
         gc.add_item(db, key, "olmos")
@@ -1318,7 +1318,7 @@ def api_math_answer():
         out = _math_json(key, now)
     if pay:
         db = get_db()
-        gs.add_money(db, key, pay)
+        gs.earn(db, key, pay)
         _announce("➗ Matematik poyga", f"{out['players'][0]['name']} birinchi bo'lib {MATH_GOAL} ta misolni yechdi! +{_money(pay)} so'm")
     return jsonify(math=out)
 
@@ -1407,7 +1407,7 @@ def api_arcade_finish():
         db.execute("INSERT INTO game_stats (player_key, stat, n) VALUES (?, ?, ?) "
                    "ON CONFLICT(player_key, stat) DO UPDATE SET n = n + excluded.n", (key, stat, pay))
         db.commit()
-        gs.add_money(db, key, pay)
+        gs.earn(db, key, pay)
     pearls = 0
     if st["game"] == "sub" and score:
         pearls = min(5, score // 8)

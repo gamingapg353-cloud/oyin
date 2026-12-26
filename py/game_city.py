@@ -289,7 +289,7 @@ def api_work_done(job: str):
     base = WORK[job]["pay"]
     pay = int(base * (1.5 if t <= 6 else 1.0 if t <= 15 else 0.6))
     db = get_db()
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     item = WORK[job].get("item")
     if item:
         add_item(db, key, item)
@@ -315,7 +315,7 @@ def api_rent_claim():
     if not _claim_once(db, key, "rent"):
         return jsonify(error="Bugungi ijara haqi olingan — ertaga keling"), 400
     pay = sum(h["level"] for h in homes) * RENT_PER_LEVEL
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     return jsonify(pay=pay, homes=len(homes), economy=gf._econ(db, key))
 
 
@@ -430,7 +430,7 @@ def api_dronejob_finish():
     _drone_jobs.pop(key, None)
     pay = int(1200 + j["dist"] * 0.35)
     db = get_db()
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     return jsonify(pay=pay, economy=gf._econ(db, key))
 
 
@@ -573,7 +573,7 @@ def api_maze_finish():
     db = get_db()
     best = _record(db, "maze", key, secs)
     pay = 5000 if secs < 240 else 2000
-    gs.add_money(db, key, pay)
+    gs.earn(db, key, pay)
     return jsonify(time=round(secs, 1), best=best, pay=pay, top=_top(db, "maze"), economy=gf._econ(db, key))
 
 

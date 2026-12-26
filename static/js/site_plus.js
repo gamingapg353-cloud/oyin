@@ -347,7 +347,7 @@
       const root = $('sx-boshqaruv');
       if (!root) return;
       const online = h('div.sx-card.bq-live', h('p.sx-muted', 'Yuklanmoqda…'));
-      root.replaceChildren(h('div.bq-grid', online, bannerCard(), promoCard(), backupCard()));
+      root.replaceChildren(h('div.bq-grid', online, ...(window.OwnerPlus?.({ h, btn, toast, fail }) || []), bannerCard(), promoCard(), backupCard()));
       onlineCard(online);
       clearInterval(onlineTimer);
       onlineTimer = setInterval(() => {

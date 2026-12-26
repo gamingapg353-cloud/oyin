@@ -143,7 +143,7 @@ def api_treasure_dig():
             break
         rnd = random.Random()
         pay = rnd.choice(CHEST_PAY)
-        gs.add_money(db, key, pay)
+        gs.earn(db, key, pay)
         bonus = None
         if rnd.random() < 0.3:
             bonus = rnd.choice(["olmos", "oltin_ruda", "meteorit"])

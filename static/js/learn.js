@@ -74,6 +74,8 @@
     nav.querySelector('.is-on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     VIEWS[tab](body, sub, token).catch(fail);
   }
+  // Boshqa fayl ham bo'lim qo'sha oladi (kod_oyin.js): TABS va VIEWS
+  Oyin.learn = { TABS, card, btn, area, note, alive, som, fail, onLeave: (fn) => { leave = fn; }, get VIEWS() { return VIEWS; } };
   viewLoaders.learn = () => {
     const [, t, sub] = window.location.hash.slice(1).split('/');
     open(t, sub);

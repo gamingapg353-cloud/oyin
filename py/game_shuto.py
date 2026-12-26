@@ -67,9 +67,11 @@ def _cars(db, key: str) -> list:
     row = game.ensure_player(db, key)
     tuning, wheels = game.player_tuning(row), game_transport._state(db, key).get("wheels") or {}
     wing = {"spoiler": True} if game_town.tget(db, key)["kit"].get("spoiler") else {}  # Mahallada hamma mashinasiga tushadi
-    cars = [game.CARS_BY_ID[c] for c in json.loads(row["cars"]) if c in game.CARS_BY_ID]
+    ids = game.CAR_ACCESS(db, key, json.loads(row["cars"]))      # do'st berib turgani bor, do'stga berilgani yo'q
+    cars = [game.CARS_BY_ID[c] for c in ids if c in game.CARS_BY_ID]
+    plates = game.CAR_PLATES(db, key)
     return [{"id": c["id"], "name": c["name"], "style": c["style"], "color": c["color"],
-             "speed": round(c["speed"] * game.tune_speed(tuning, c["id"]), 3), "wheels": wheels.get(c["id"]),
+             "speed": round(c["speed"] * game.tune_speed(tuning, c["id"]), 3), "wheels": wheels.get(c["id"]), "raqam": plates.get(c["id"]),
              "tune": {k: v for k, v in tuning.get(c["id"], {}).items() if k in TUNE_KEYS} | wing}
             for c in sorted(cars, key=lambda c: -c["price"]) if c["style"] not in NOT_CARS]
 
@@ -102,12 +104,19 @@ def _state(db, key: str, **extra):
         **extra)
 
 
+def game_neon_page(key: str) -> dict:
+    """Jonli qismga kerakli doimiy ma'lumot (radarlar, port, omborlar) va vaqtincha mashinalar."""
+    import game_neon
+    return {**game_neon.PAGE, "me": key, "guests": game.CAR_GUESTS(get_db(), key)}
+
+
 @bp.get("/shuto")
 def shuto_page():
     user = current_user()
     if not user:
         return redirect(url_for("login_page"))
-    return render_template("shuto.html", user=user, cars=_cars(get_db(), game.player_key(user)))
+    key = game.player_key(user)
+    return render_template("shuto.html", user=user, cars=_cars(get_db(), key), neon={**game_neon_page(key), "me": user["name"]})
 
 
 @bp.get("/api/game/shuto")

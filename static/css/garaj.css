@@ -1,0 +1,42 @@
+/* Garaj oynasi (static/js/garaj.js): Mahallada saytning, Neon shaharda shaharning ranglarini oladi */
+.garaj {
+  --g-bg: var(--surface-solid, #0a1226); --g-line: var(--border-strong, rgba(79, 245, 224, .35)); --g-text: var(--text, #f2f6ff); --g-dim: var(--muted, #b9c8df);
+  --g-btn: var(--primary, #ff8a1f); --g-on: var(--on-primary, #190b02); --g-field: var(--field, #0d1730);
+  width: min(560px, calc(100vw - 24px)); max-height: min(86vh, 760px); margin: auto; padding: 0; border: 1px solid var(--g-line); border-radius: 18px;
+  background: var(--g-bg); color: var(--g-text); overflow: hidden; font: 500 15px/1.45 "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif; user-select: none; -webkit-user-select: none;
+}
+.garaj::backdrop { background: rgba(3, 7, 18, .66); }
+.garaj * { box-sizing: border-box; }
+.garaj__in { display: flex; flex-direction: column; max-height: inherit; }
+.garaj header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 10px; }
+.garaj h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+.garaj__main { overflow: auto; padding: 0 18px 18px; scrollbar-width: thin; scrollbar-color: var(--g-line) transparent; }
+.garaj section { padding: 14px 0; border-top: 1px solid var(--border, rgba(255, 255, 255, .12)); }
+.garaj h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
+.garaj p { margin: 0 0 10px; color: var(--g-dim); font-size: 14px; }
+.garaj button { min-height: 42px; padding: 9px 15px; border: 1px solid var(--g-line); border-radius: 11px; background: transparent; color: inherit; font: 600 14.5px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.garaj button:hover { border-color: var(--g-btn); }
+.garaj button:focus-visible, .garaj select:focus-visible, .garaj input:focus-visible { outline: 2px solid var(--g-btn); outline-offset: 2px; }
+.garaj button.asos { border-color: transparent; background: var(--g-btn); color: var(--g-on); }
+.garaj button:disabled { opacity: .5; cursor: default; }
+.garaj button.x { min-width: 42px; padding: 0; font-size: 20px; }
+.garaj select, .garaj input { min-height: 42px; padding: 8px 11px; border: 1px solid var(--g-line); border-radius: 11px; background: var(--g-field); color: inherit; font: 600 15px/1.2 inherit; font-family: inherit; user-select: text; -webkit-user-select: text; }
+.garaj select { max-width: 100%; }
+.garaj__qator { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.garaj__qator select { flex: 1 1 170px; min-width: 0; }
+.garaj__taxta { display: flex; align-items: center; gap: 4px; width: min(100%, 372px); margin: 12px 0; padding: 7px 10px; border: 4px solid #111318; border-radius: 9px; background: #f4f5f6; color: #111318; }
+.garaj__taxta input, .garaj__taxta select { min-width: 0; min-height: 46px; padding: 2px; border: 0; border-radius: 6px; background: transparent; color: #111318; font: 700 31px/1 "Arial Narrow", Arial, sans-serif; text-align: center; text-transform: uppercase; }
+.garaj__taxta select { flex: 0 0 74px; border-right: 3px solid #111318; border-radius: 0; appearance: none; text-align-last: center; cursor: pointer; }
+.garaj__taxta input:focus-visible, .garaj__taxta select:focus-visible { background: #dfe8ff; outline: 0; }
+.garaj__taxta input:nth-of-type(1) { flex: 0 0 34px; }
+.garaj__taxta input:nth-of-type(2) { flex: 1 1 74px; }
+.garaj__taxta input:nth-of-type(3) { flex: 0 0 56px; }
+.garaj__taxta i { flex: 0 0 34px; font: 700 13px/1 Arial, sans-serif; text-align: center; color: #1e88c9; }
+.garaj__taxta i::before { content: ""; display: block; height: 15px; margin-bottom: 4px; background: linear-gradient(#1eb0e6 33%, #fff 33% 66%, #1a9c4b 66%); }
+.garaj li, .garaj__mashina { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+.garaj ul { margin: 0; padding: 0; list-style: none; }
+.garaj li + li { border-top: 1px solid var(--border, rgba(255, 255, 255, .1)); }
+.garaj li span { min-width: 0; }
+.garaj li small { display: block; color: var(--g-dim); font-size: 13px; }
+.garaj__xabar { margin: 0; padding: 0 18px 12px; min-height: 20px; font-weight: 600; font-size: 14px; color: var(--success, #4ff5e0); }
+.garaj__xabar.xato { color: var(--danger, #ff8a8a); }

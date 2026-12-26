@@ -348,7 +348,7 @@ def api_act():
             return _err("Noma'lum amal")
         w2._save(db, key, f"olam_{_today()}", d)
     if pay:
-        gs.add_money(db, key, pay)
+        gs.earn(db, key, pay)
     return jsonify(text=text, pay=pay, state=_state_json(db, key), economy=_econ(db, key))
 
 

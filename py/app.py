@@ -62,6 +62,12 @@ import game_olam
 import game_hodisa
 import game_yol
 import game_shuto
+import game_garaj
+import game_neon
+import site_tilla
+import kod_oyin
+import josus
+import buyurtma
 import site_plus
 import learn
 import portal
@@ -144,6 +150,12 @@ app.register_blueprint(game_olam.bp)
 app.register_blueprint(game_hodisa.bp)
 app.register_blueprint(game_yol.bp)
 app.register_blueprint(game_shuto.bp)
+app.register_blueprint(game_garaj.bp)
+app.register_blueprint(game_neon.bp)
+app.register_blueprint(site_tilla.bp)
+app.register_blueprint(kod_oyin.bp)
+app.register_blueprint(josus.bp)
+app.register_blueprint(buyurtma.bp)
 app.register_blueprint(site_plus.bp)
 app.before_request(site_plus.before_request)
 app.register_blueprint(game_social.bp)
@@ -215,7 +227,7 @@ def login_page():
         return redirect(url_for("panel"))
     return render_template("index.html", site_name=config.SITE_NAME, site_description=config.SITE_DESCRIPTION,
                            site_url=_site_root(), google_verify=config.GOOGLE_SITE_VERIFICATION,
-                           signin=signin.public_state())
+                           signin=signin.public_state(), ad=buyurtma.ad())
 
 
 @app.get("/maxfiylik")
@@ -227,12 +239,7 @@ def privacy_page():
 # --------------------------------------------------------------------------- #
 #  Qidiruv tizimlari (Google): robots.txt, sitemap.xml, favicon
 # --------------------------------------------------------------------------- #
-def _site_root() -> str:
-    """Saytning to'liq manzili. PythonAnywhere da sayt faqat https orqali ochiladi."""
-    root = request.url_root.rstrip("/")
-    if not request.host.startswith(("localhost", "127.0.0.1")):
-        root = root.replace("http://", "https://", 1)
-    return root
+_site_root = core.site_root
 
 
 @app.get("/robots.txt")
@@ -248,6 +255,7 @@ def sitemap_xml():
     root = _site_root()
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
              f"  <url><loc>{root}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>",
+             f"  <url><loc>{root}/buyurtma</loc><changefreq>monthly</changefreq></url>",
              f"  <url><loc>{root}/maxfiylik</loc><changefreq>yearly</changefreq></url>", "</urlset>"]
     return app.response_class("\n".join(lines) + "\n", mimetype="application/xml")
 

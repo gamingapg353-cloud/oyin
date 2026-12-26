@@ -1,0 +1,275 @@
+// Robot mashina, CSS parkovka, Python rasm, Josusni top, buyurtmalar, reklama va tilla yomg'iri
+
+// ---------------- Kod o'yinlari ----------------
+.ko-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ko-level {
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { border-color: var(--primary); }
+  &:disabled { opacity: 0.4; cursor: default; }
+  &.is-done { border-color: transparent; background: var(--success-soft); color: var(--success); }
+  &.is-on { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+}
+
+.ko-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 6px;
+
+  @include mq($bp-md) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.ko-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ko-board,
+.ko-pic {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+}
+
+.ko-board { max-height: 62vh; object-fit: contain; background: #0c1730; }
+.ko-pic { border: 1px solid var(--border); background: #ffffff; }
+
+.ko-print {
+  max-height: 140px;
+  margin: 0;
+  padding: 10px 14px;
+  overflow: auto;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #a7f3d0;
+  font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  &:empty { display: none; }
+}
+
+.ko-count { color: var(--muted); font-size: 13px; font-weight: 700; &.is-bad { color: var(--danger); } }
+.ko-pay { margin-left: auto; color: var(--gold); font-size: 13px; font-weight: 700; }
+
+.ko-help {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 13px;
+
+  dt { color: var(--primary); font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  dd { margin: 0; color: var(--muted); }
+
+  @include mq($bp-sm) { grid-template-columns: minmax(0, 1fr); gap: 2px; dd { margin-bottom: 6px; } }
+}
+
+.ko-lotbox {
+  display: grid;
+  place-items: center;
+  padding: 18px 10px;
+  border-radius: 16px;
+  background: #1b2436;
+}
+
+.ko-lot {
+  position: relative;
+  width: 300px;
+  height: 220px;
+  overflow: hidden;
+  outline: 4px solid #e8edf6;
+  border-radius: 4px;
+  background: #2a3448;
+  transition: outline-color 0.2s;
+
+  @media (min-width: 1300px) { zoom: 1.4; }
+
+  &.is-ok { outline-color: #34d399; }
+
+  &__row { position: absolute; inset: 0; display: flex; }
+}
+
+.ko-slot,
+.ko-car { box-sizing: border-box; flex: none; width: 52px; height: 72px; }
+
+.ko-slot {
+  border: 2px dashed var(--c);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+}
+
+.ko-car svg { display: block; width: 52px; height: 72px; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45)); }
+
+.ko-code {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #0f172a;
+
+  pre { margin: 0; padding: 10px 14px; color: #8d9ab0; font: 14px/1.6 ui-monospace, "Cascadia Code", Consolas, monospace; }
+}
+
+.ko-css {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 14px 8px 32px;
+  border: 0;
+  border-left: 3px solid var(--primary);
+  border-radius: 0;
+  background: #16213a;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.ko-py { min-height: 360px; tab-size: 4; }
+
+.ko-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.ko-item {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-2);
+
+  &.is-wall { border-color: var(--gold); }
+}
+
+.ko-thumb { display: block; width: 100%; height: auto; border-radius: 10px; }
+.ko-tag { margin-left: 8px; color: var(--gold); font-size: 12px; font-weight: 700; }
+
+// ---------------- Josusni top ----------------
+.js-hero {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+
+  h2 { margin: 0 0 6px; }
+  &__pic { font-size: 64px; line-height: 1; }
+  .js-row .input { flex: 0 1 130px; }
+
+  @include mq($bp-sm) { grid-template-columns: minmax(0, 1fr); &__pic { font-size: 44px; } }
+}
+
+.js-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.js-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; .input { flex: 1 1 180px; } }
+.js-mid { justify-content: center; text-align: center; }
+.js-line { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); &:last-child { border-bottom: 0; } }
+.js-invite { max-height: 50vh; overflow: auto; }
+.js-top, .js-rules { display: grid; gap: 8px; margin: 0; padding-left: 22px; li.is-me { color: var(--primary); } }
+.js-top li { gap: 6px; }
+.js-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.js-time { min-width: 56px; padding: 4px 12px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 800; text-align: center; &.is-hot { background: var(--danger-soft); color: var(--danger); } }
+.js-code { margin: 6px 0 0; font-size: 54px; font-weight: 800; letter-spacing: 0.2em; text-align: center; text-indent: 0.2em; }
+
+.js-people { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+.js-man {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-weight: 700;
+
+  small { color: var(--muted); font-weight: 600; }
+  .js-pay { color: var(--gold); }
+  &.is-turn { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+  &.is-out { opacity: 0.45; text-decoration: line-through; }
+  &.is-spy { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+}
+
+.js-play {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 18px;
+
+  @include mq($bp-md) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.js-left, .js-right { display: grid; gap: 14px; align-content: start; }
+
+.js-word {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 22px 16px;
+  border-radius: 18px;
+  background: var(--success-soft);
+  text-align: center;
+
+  small { color: var(--muted); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  b { font-size: 28px; filter: blur(12px); transition: filter 0.2s; user-select: none; }
+  span { color: var(--muted); font-size: 13px; visibility: hidden; }
+  &.is-open { b { filter: none; user-select: auto; } span { visibility: visible; } }
+  &.is-open.is-spy { background: var(--danger-soft); b { color: var(--danger); } }
+}
+
+.js-log {
+  min-height: 190px;
+  max-height: 320px;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-2);
+
+  p { margin: 0 0 8px; overflow-wrap: anywhere; }
+}
+
+@include mq($bp-sm) {
+  .js-log { order: 2; min-height: 110px; max-height: 200px; }
+}
+
+.js-end { text-align: center; h2 { margin: 0 0 6px; } }
+
+// ---------------- Boshqaruv: buyurtmalar va reklama videosi ----------------
+.bq-orders { display: grid; gap: 10px; max-height: 460px; overflow: auto; }
+
+.bq-order {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+
+  p { margin: 0; overflow-wrap: anywhere; }
+  a { color: var(--primary); font-weight: 700; }
+  &__top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  &__wish { white-space: pre-line; }
+  &.is-done { opacity: 0.55; }
+}
+
+.bq-ad video { display: block; width: 100%; max-height: 300px; border-radius: 14px; background: #000; }

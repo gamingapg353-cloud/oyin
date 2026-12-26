@@ -50,6 +50,16 @@ def add_money(db, key: str, amount: float) -> None:
         db.commit()
 
 
+def earn(db, key: str, amount: float) -> None:
+    """Ish yoki o'yin mukofoti: owner «2 barobar pul»ni yoqqan bo'lsa — ikki marta ko'p (site_tilla.py)."""
+    add_money(db, key, amount)
+    import site_tilla
+    if amount > 0 and site_tilla.factor(db) > 1:
+        add_money(db, key, amount)
+        import game_birga
+        game_birga._tell(key, f"💰 2 barobar pul: yana +{int(amount):,} so'm".replace(",", " "))
+
+
 def _change(db, key: str, change):
     """game.apply_change — xato bo'lsa (GameError) 400 javob."""
     try:
@@ -1408,7 +1418,7 @@ def api_bus_stop():
         job.update(next=(job["next"] + 1) % len(game.BUS_STOPS), t=now, waiting=random.randint(2, 8))
         out = _bus_json(key)
     db = get_db()
-    add_money(db, key, earned + bonus)
+    earn(db, key, earned + bonus)
     game.emit(db, key, "bus")
     return jsonify(bus=out, earned=earned, bonus=bonus, people=people, economy=game.economy_json(db, _row(db, key)))
 
@@ -1497,7 +1507,7 @@ def api_flight_land():
         _flights.pop(key)
         dest = FLIGHTS_BY_ID[f["dest"]]
     db = get_db()
-    add_money(db, key, dest["reward"])
+    earn(db, key, dest["reward"])
     game.emit(db, key, "flight")
     return jsonify(reward=dest["reward"], name=dest["name"], economy=game.economy_json(db, _row(db, key)))
 
@@ -1604,7 +1614,7 @@ def api_daily_claim():
             reward = DAILY_BY_ID[tid]["reward"]
         db.execute("UPDATE game_players SET daily = ? WHERE player_key = ?", (json.dumps(st), key))
         db.commit()
-    add_money(db, key, reward)
+    earn(db, key, reward)
     return _daily_json(db, key)
 
 

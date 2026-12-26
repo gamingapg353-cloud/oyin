@@ -42,7 +42,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
   const held = new Map();        // bosib turilgan harakatlar ('up'...)
   const touch = { up: false, down: false, left: false, right: false };
   const dirPointers = new Map(); // barmoq (pointerId) -> bosilgan yo'nalish
-  const plus = { bugs: [], bugViews: [], facades: new Map(), decree: null }; // yangi shahar qo'shimchalari
+  const plus = { bugs: [], bugViews: [], facades: new Map(), decree: null, art: new Map() }; // yangi shahar qo'shimchalari
   const north = { gondola: null, ride: null, tree: null, ornN: -1, gifts: new Map(), wall: null, wallAt: 0, nyAt: 0, ny: null, b3: null, ice: null, parties: [], partyViews: new Map(), facLoaded: false }; // qishki park
   const JUMP_SPEED = 330;
   const GRAVITY = 980;
@@ -2377,7 +2377,34 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     const r = plotsById.get(id);
     if (!r) return 'free';
     const f = r.flag ? `${r.flag.tag}:${r.flag.color}` : '';
-    return `${r.owner}|${r.kind}|${r.variant}|${r.level}|${r.name}|${r.home}|${r.owner === me.key}|${r.price}|${f}|${shopSig(id)}`;
+    return `${r.owner}|${r.kind}|${r.variant}|${r.level}|${r.name}|${r.home}|${r.owner === me.key}|${r.price}|${f}|${shopSig(id)}|${plus.art.get(id)?.id || ''}`;
+  }
+  // Python'da chizilgan rasm uyning ikki yon devorida, ramkada (Mashqlar → Python rasm)
+  function wallArt(b, art, rec) {
+    const kind = FAMILY[rec.kind] || rec.kind;
+    const wall = { uy: rec.level === 1 ? 60 : 62, magazin: 62, kafe: 52, ofis: 56 }[kind] || 62;
+    const h = kind === 'uy' && rec.level === 1 ? 34 : Math.min(30, (GROUND_H[kind] || 32) - 4);
+    if (!art.tex) {
+      const c = document.createElement('canvas');
+      c.width = 768;
+      c.height = 512;
+      window.Rasm.draw(c, art.ops);
+      art.tex = new THREE.CanvasTexture(c);
+      art.tex.colorSpace = THREE.SRGBColorSpace;
+      art.tex.anisotropy = 4;
+    }
+    [1, -1].forEach((side) => {
+      const f = box(1.6, h + 3, h * 1.5 + 3, mat('#6b4423'), side * (wall + 0.8), h / 2 + 3.5, 0);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(h * 1.5, h), new THREE.MeshBasicMaterial({ map: art.tex }));
+      p.rotation.y = side * Math.PI / 2;
+      p.position.set(side * (wall + 1.8), h / 2 + 3.5, 0);
+      b.add(f, p);
+    });
+  }
+  function setArt(list) {
+    const before = plus.art;
+    plus.art = new Map(list.map((a) => [a.plot, before.get(a.plot)?.id === a.id ? before.get(a.plot) : a]));
+    new Set([...before.keys(), ...plus.art.keys()]).forEach((id) => { if (before.get(id)?.id !== plus.art.get(id)?.id) renderPlot(id); });
   }
 
   const shopSig = (id) => { const s = town.shops.get(id); return s ? `${s.name}|${s.emoji}|${s.color}` : ''; };
@@ -2444,6 +2471,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
         const b = makeBuilding(rec.kind, rec.level, rec.variant);
         b.position.set(t.x, 0, t.z);
         b.rotation.y = t.rot;
+        if (plus.art.has(id)) wallArt(b, plus.art.get(id), rec);
         b.traverse((o) => { o.userData.plot = id; });
         group.add(b);
         pickables.push(b);
@@ -2894,7 +2922,10 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     }
     economy = next;
     economyAt = Date.now();
-    if (me && me.car && !economy.cars.includes(me.car) && !(me.car === 'bike' && me.rentBike)) me.car = null;
+    if (me && me.car && !myCars().includes(me.car) && !(me.car === 'bike' && me.rentBike)) {
+      if (guestCar(me.car)) toast('Mashinaning vaqti tugadi — egasiga qaytdi', 'warn');
+      me.car = null;
+    }
     updateRideButton();
     if (sheetState && sheetSignature() !== sheetSig) {
       // Narx yozilayotgan bo'lsa — qayta chizilgandan keyin ham yozish davom etadi
@@ -2909,10 +2940,34 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     }
   }
 
+  // Hozir hayday oladigan mashinalar: o'zinikilar (do'stga berib turganidan boshqa), do'sti bergani va Avtosalon sinovi
+  const guestLeft = (g) => g.left - (Date.now() - economyAt) / 1000;
+  function guestCar(id) { return (economy.guests || []).find((g) => g.car === id && !g.out); }
+  function myCars() {
+    const now = (economy.guests || []).filter((g) => guestLeft(g) > 0);
+    const out = now.filter((g) => g.out).map((g) => g.car);
+    return [...economy.cars.filter((c) => !out.includes(c)), ...now.filter((g) => !g.out).map((g) => g.car)].filter((c) => carsById[c]);
+  }
   function bestCar() {
-    if (!economy || !economy.cars.length) return null;
-    if (selectedCar && economy.cars.includes(selectedCar)) return selectedCar;
-    return [...economy.cars].sort((a, b) => carsById[b].price - carsById[a].price)[0];
+    const cars = economy ? myCars() : [];
+    if (!cars.length) return null;
+    if (selectedCar && cars.includes(selectedCar)) return selectedCar;
+    return [...cars].sort((a, b) => carsById[b].price - carsById[a].price)[0];
+  }
+
+  // Garaj oynasi: davlat raqami, do'stga berish (Neon shahardagi bilan bitta — garaj.js)
+  function openGaraj(car) {
+    window.Garaj.open({ car: car || me.car, onChange: (d) => { localVersion += 1; setEconomy(d.economy); renderSheet(); } });
+  }
+  async function testDrive(car) {
+    try {
+      const d = await api('/api/garaj/sinov', { method: 'POST', body: { car: car.id } });
+      localVersion += 1;
+      setEconomy(d.economy);
+      if (!setCar(car.id)) return;
+      closeSheet();
+      toast(`${car.name}: 2 daqiqa sinab ko'ring!`, 'success');
+    } catch (err) { if (!handleAuthError(err)) toast(err.message, 'warn'); }
   }
 
   function updateRideButton() {
@@ -3558,7 +3613,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     const prices = [catalog.land_price, ...catalog.buildings.map((b) => b.first.price),
       ...catalog.cars.map((c) => c.price), ...economy.plots.map((p) => p.next_price || 0)];
     const rec = sheetState.kind === 'plot' ? plotsById.get(sheetState.id) : null;
-    return [JSON.stringify({ ...sheetState, draftPrice: '' }), JSON.stringify(economy.plots), economy.cars.join(), me.car,
+    return [JSON.stringify({ ...sheetState, draftPrice: '' }), JSON.stringify(economy.plots), economy.cars.join(), myCars().join(), me.car,
       sheetState.kind === 'shop' ? nearShop() : '', rec ? `${rec.owner}|${rec.kind}|${rec.level}|${rec.price}` : '-',
       rec && rec.price ? m >= rec.price : '',
       ...prices.map((p) => m >= p)].join('|');
@@ -4013,9 +4068,12 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
       box2.append(go);
       body.append(box2);
     }
+    if (economy.cars.length) body.append(actionBtn('key', "Davlat raqami va do'stga berish", () => openGaraj(), 'btn btn--ghost btn--block'));
     const list = el('div', 'car-list');
     catalog.cars.filter((c) => !c.hidden || economy.cars.includes(c.id)).forEach((car) => {
-      const owned = economy.cars.includes(car.id);
+      const guest = guestCar(car.id);
+      const away = (economy.guests || []).find((g) => g.car === car.id && g.out && guestLeft(g) > 0);
+      const owned = myCars().includes(car.id);
       const row = el('div', owned ? 'car-row is-owned' : 'car-row');
       const swatch = el('span', 'car-row__swatch');
       swatch.style.setProperty('--car', car.color);
@@ -4023,6 +4081,8 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
       const info = el('div', 'car-row__info');
       info.append(el('strong', '', car.name),
         el('small', '', `Tezlik ×${car.speed} · Taksi haqi ×${car.fare}${car.flies ? ' · UCHADI!' : ''}`));
+      if (guest && owned) info.append(el('small', 'car-row__new', guest.test ? 'Sinovda — 2 daqiqa' : `${guest.name} berib turibdi — ${Math.ceil(guestLeft(guest) / 60)} daqiqa qoldi`));
+      if (away) info.append(el('small', 'car-row__new', `Hozir ${away.name}da — ${Math.ceil(guestLeft(away) / 60)} daqiqa qoldi`));
       if (car.custom) info.append(el('small', 'car-row__new', `Yangi! Ovoz bilan qo'shildi — ${car.author} taklifi («${car.ability}»)`));
       if (car.custom && IS_OWNER) {
         // Owner: ovoz bilan qo'shilgan mashinani olib tashlash
@@ -4068,14 +4128,20 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
         const pair = el('div', 'car-row__btns');
         pair.append(yar, btn);
         row.append(pair);
+      } else if (away) {
+        row.append(actionBtn('key', 'Garaj', () => openGaraj(car.id), 'btn btn--ghost'));
       } else if (near) {
-        row.append(priceButton('Olish', car.price, async () => {
+        const pair = el('div', 'car-row__btns');
+        const probe = actionBtn('car', 'Sinash', () => testDrive(car), 'btn btn--ghost');
+        probe.title = '2 daqiqa bepul haydab ko\'rish';
+        pair.append(probe, priceButton('Olish', car.price, async () => {
           const data = await api(`/api/game/cars/${car.id}`, { method: 'POST' });
           localVersion += 1;
           setEconomy(data.economy);
           sound.cash();
           toast(`Tabriklaymiz! ${car.name} endi sizniki. O'tirish — E`, 'success');
         }, ''));
+        row.append(pair);
       } else {
         const price = el('span', 'car-row__price');
         price.append(icon('lock'), el('span', '', `${formatNumber(car.price)} so'm`));
@@ -5676,8 +5742,12 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
   // ---------------- Garaj: rang, tezlik, neon ----------------
   let myTuning = {};
   // Ko'rinadigan tyuning (server boshqalarga ham shularni yuboradi)
-  const TUNE_LOOK = ['color', 'neon', 'rims', 'tint', 'kit', 'finish', 'underglow'];
-  const tuneOf = (id) => (id && myTuning[id] && TUNE_LOOK.some((k) => myTuning[id][k]) ? myTuning[id] : null);
+  const TUNE_LOOK = ['color', 'neon', 'rims', 'tint', 'kit', 'finish', 'underglow', 'raqam'];
+  const tuneOf = (id) => {
+    const raqam = id && economy && economy.plates && economy.plates[id];      // Garajda tanlangan davlat raqami
+    const t = id && (myTuning[id] || raqam) ? { ...myTuning[id], ...(raqam ? { raqam } : {}) } : null;
+    return t && TUNE_LOOK.some((k) => t[k]) ? t : null;
+  };
   // Mashina shaklining aniqligi: o'zimizniki batafsil, boshqalarniki va telefonda yengilroq
   const carDetail = (mine) => ({ low: 0.3, mid: mine ? 0.45 : 0.32, high: mine ? 0.8 : 0.5 })[gfx.quality()];
   const tuneSpeed = (id) => {
@@ -5799,7 +5869,10 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     tint.append(car.tint
       ? actionBtn('x', 'Olib tashlash', () => garageCall(st, { action: 'tint' }, 'Tonirovka olib tashlandi'), 'btn btn--ghost btn--sm')
       : priceButton('Qoraytirish', d.tint_price || 0, () => garageCall(st, { action: 'tint' }, 'Oynalar qoraytirildi 😎'), 'btn--sm'));
-    body.append(paint, neon, rims, tint, speed);
+    const hujjat = el('div', 'looks-row');
+    hujjat.append(el('strong', '', `Davlat raqami${economy.plates && economy.plates[st.car] ? ` — ${economy.plates[st.car]}` : ''} · do'stga berish`),
+      actionBtn('key', 'Ochish', () => openGaraj(st.car), 'btn btn--ghost btn--sm'));
+    body.append(paint, neon, rims, tint, speed, hujjat);
   }
 
   // ---------------- Avtobus ishi ----------------
@@ -11430,6 +11503,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     const tick = () => {
       api('/api/game/bughunt').then((d) => setBugs(d.spots || [])).catch(() => {});
       api('/api/game/facades').then((d) => setFacades(d.facades || [])).catch(() => {});
+      if (window.Rasm) api('/api/kod/devor').then((d) => setArt(d.rows || [])).catch(() => {});
     };
     tick();
     setInterval(tick, 60000);
@@ -15356,6 +15430,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
       toast(`Bayram sovg'asi: +${formatNumber(data.fest_paid)} so'm! 🎉`, 'success');
     }
     if (data.ball) setBall(data.ball);
+    window.Tilla?.set(data.tilla);
     tr.sync(data);
   }
 

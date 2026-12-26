@@ -243,3 +243,16 @@
 
   loginInput.focus();
 })();
+
+// Reklama videosi: ovozsiz aylanadi, tugma ovozini yoqadi
+(() => {
+  const b = document.getElementById('ad-sound'), v = b?.parentElement.querySelector('video');
+  if (!v) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { v.autoplay = false; v.pause(); v.controls = true; }
+  b.addEventListener('click', () => {
+    v.muted = !v.muted;
+    if (!v.muted) { v.currentTime = 0; v.play().catch(() => {}); }
+    b.textContent = v.muted ? 'Ovozini yoqish' : "Ovozini o'chirish";
+    b.setAttribute('aria-pressed', String(!v.muted));
+  });
+})();

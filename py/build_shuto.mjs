@@ -7,6 +7,7 @@
 //   static/shuto/kvartal.js  — uning alohida oqimi: yaqin kvartallarning mayda qismlarini yasaydi (py/shuto_kvartal.js)
 //   static/shuto/ustaxona.js — ikkinchi oqim: mashinalarni yasaydi (py/shuto_ustaxona.js)
 //   static/shuto/shahar.css  — uning ko'rinishi (style.css ning o'zi)
+//   static/shuto/poygalar.json — poygalar yo'li (server uzunligini shundan biladi)
 //   static/shuto/uylar.json  — ko'chaga qaragan binolar: joyi, manzili, narxi (server ham shundan o'qiydi)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,21 +60,36 @@ const js = await esbuild.build({
   plugins: [
     mahalla,
     patch('main.js',
-      ["import { Hud, fmt } from './hud.js';", "import { Hud, fmt } from './hud.js'; import { OwnCar, OWN, paints, startCar, nextCar, nextPaint } from 'mahalla:mashina';"],
+      ["import { Hud, fmt } from './hud.js';", "import { Hud, fmt } from './hud.js'; import { OwnCar, OWN, paints, startCar, nextCar, nextPaint, qosh } from 'mahalla:mashina';"],
+      ["import { U, makeNoise, kitMat } from './mats.js';", "import { U, makeNoise, kitMat, reg } from './mats.js'; import { G, QG } from './geo.js';"],
+      ["import { Race, EVENTS, at } from './race.js';", "import { Race, EVENTS, at, buildPath } from './race.js';"],
       [LOGO, NOM],
       ['`shuto-ryujin-${Date.now()}.png`', '`neon-shahar-${Date.now()}.png`'],
       ['const models = []; const model = i => models[i] ||= new CarModel(i, PAINTS[set.paint][1], { interior: true });',
         'startCar(set); const models = []; const model = i => models[i] ||= new (CARS[i].own ? OwnCar : CarModel)(i, paints(i)[set.pnt[i]][1], { interior: true });'],
-      ['set.car = (set.car + 1) % CARS.length; set.paint = set.pnt[set.car];', 'set.car = nextCar(set.car); set.paint = set.pnt[set.car];'],
+      ['car() { set.car = (set.car + 1) % CARS.length; set.paint = set.pnt[set.car];', 'car(n) { if (app.qulf && !(n >= 0)) return hud.toast(app.qulf, ""); set.car = n >= 0 ? n : nextCar(set.car); set.paint = set.pnt[set.car] || 0;'],
       ['player.model = model(set.car); player.model.paint(PAINTS[set.paint][1]);', 'player.model = model(set.car); player.model.paint(paints(set.car)[set.paint][1]);'],
       ["set.paint = set.pnt[set.car] = (set.paint + 1) % PAINTS.length; player.model.paint(PAINTS[set.paint][1]); save(); hud.toast(PAINTS[set.paint][0], 'Paint');",
-        "set.paint = nextPaint(set); player.model.paint(paints(set.car)[set.paint][1]); save(); hud.toast(paints(set.car)[set.paint][0], 'Paint');"],
+        "if (CARS[set.car].own?.vaqtincha) return; set.paint = nextPaint(set); player.model.paint(paints(set.car)[set.paint][1]); save(); hud.toast(paints(set.car)[set.paint][0], 'Paint');"],
       ["['Paint', PAINTS[set.paint][0], 'V'", "['Paint', paints(set.car)[set.paint][0], 'V'"],
       // Sifat avtomatik o'zgarganda ekran bir kadr qorayib qolmasin: o'lchov almashgach darrov qayta chiziladi
       ['scale = s; quality(); cool = 1.5;', 'scale = s; quality(); render(); cool = 1.5;'],
       ["await say('CALLING THE RIVALS', .9);", "await say('POLISHING THE CAR', .86); await Promise.race([player.model.ready, new Promise((r) => setTimeout(r, 8000))]); await say('CALLING THE RIVALS', .9);"],
-      [END, `window.shuto = { app, cam, cars: OWN.length, player: () => player, map: () => hud.map, edge: 2996, toast: (a, b) => hud.toast(a, b) }; dispatchEvent(new Event('shuto')); ${END}`]),
-    patch('hud.js', [`</u>${LOGO}</div>';`, `</u>${NOM}</div>';`], ['<b>SHUTO</b></div><em>', '<b>NEON</b></div><em>']),
+      // Jonli qism (static/shuto/jonli.js va boshqalar) uchun ulanish joylari. Ular bo'lmasa o'yin avvalgidek ishlaydi
+      ["touch: {}, ui: null, act: {} };", "touch: {}, ui: null, act: {}, extra: [] };"],
+      ['const step = dt => {', 'const step = dt => { app.onstep?.(dt);'],
+      ['player.walls(h, race.bars);', 'if (app.maydon) app.maydon(h); else player.walls(h, race.bars);'],
+      ['const rv = player.collide(c, c.m ? .7 : .8); if (rv > .5 && !c.m) {', 'const rv = c.yumshoq ? 0 : player.collide(c, c.m ? .7 : .8); if (rv > .5) app.ontegdi?.(c, rv); if (rv > .5 && !c.m && !c.dost) {'],
+      ['for (const c of [...race.rivals, ...(busyRoad', 'for (const c of [...race.rivals, ...app.extra, ...(busyRoad'],
+      ['player.apply(dt); if (busyRoad)', 'player.apply(dt); app.after?.(dt); if (busyRoad)'],
+      ['if (player.hit > 0) { const h = player.hit;', 'if (player.hit > 0) { const h = player.hit; app.onhit?.(h);'],
+      ["if (n === 'finish') hud.finish(race.done, race.show); };", "if (n === 'finish') hud.finish(race.done, race.show); app.onev?.(n); };"],
+      ['post.finish(cam); qEnd();', 'post.finish(cam); app.oyna?.(); qEnd();'],
+      ['if (window.__hold) return; input();', 'if (window.__hold) return; if (app.kino) return app.kino(dt, raw); input();'],
+      ["if (app.ui !== 'menu') rig.update(dt, player, inp.look, dragon);", "if (app.ui !== 'menu') rig.update(dt, app.koz || player, inp.look, dragon); if (!app.ui) app.kamera?.(dt);"],
+      [END, `window.shuto = { app, cam, cars: OWN.length, player: () => player, map: () => hud.map, edge: 2996, toast: (a, b) => hud.toast(a, b),
+        THREE, scene, renderer, render, post, U, G, QG, kitMat, reg, city, hud, rig, race, fx, sound, dragon, people, lands, air, keys, inp, set, near, ui, busy, road, models, applyCam, Vehicle, OwnCar, CARS, OWN, EVENTS, buildPath, at, qosh: (own) => qosh(own, set) }; dispatchEvent(new Event('shuto')); ${END}`]),
+    patch('hud.js', [`</u>${LOGO}</div>';`, `</u>${NOM}</div>';`], ['if (this.n % 2) this.mini.draw(a); else', 'if (this.n % 2) { this.mini.draw(a); a.onmini?.(this.mini); } else'], ['<b>SHUTO</b></div><em>', '<b>NEON</b></div><em>']),
     patch('map.js', [LOGO, NOM]),
     // Katta mashinada (avtobus, KAMAZ) kamera uzoqroqdan qaraydi, kapot ko'rinishi va devor uning o'lchovida
     patch('camera.js',
@@ -82,11 +98,19 @@ const js = await esbuild.build({
       ['P.set(0, 1.20, -.62); T.set(0 + sin(this.ox) * -6, 1.0 + this.oy * -3, -.62 - 8 * cos(this.ox));',
         'const [hy, hz] = m.hood || [1.20, -.62]; P.set(0, hy, hz); T.set(0 + sin(this.ox) * -6, hy - .2 + this.oy * -3, hz - 8 * cos(this.ox));']),
     patch('vehicle.js',
+      // Nitro (player.nitro 0..1) va shikastlangan mashinaning kuchi (player.kuch); maydon balandligi (player.y)
+      ['sp = abs(vf), top = S.top / 3.6;', 'sp = abs(vf), nit = this.nitro || 0, top = S.top / 3.6 * (1 + .2 * nit);'],
+      ['acc += inp.gas * S.acc * (1 - k * k)', 'acc += inp.gas * S.acc * (this.kuch ?? 1) * (1 + .75 * nit) * (1 - k * k)'],
+      ['m.root.position.set(this.x, 0, this.z);', 'm.root.position.set(this.x, this.y || 0, this.z);'],
       ['for (const o of [1.35, -1.35]) {', 'const half = this.model.half || 1.35; for (const o of [half, -half]) {'],
       ['for (const a of [1.3, 0, -1.3]) for', 'const len = (this.model.half || 1.35) - .05; for (const a of [len, 0, -len]) for']),
     patch('race.js',
       ["import { CarModel, CARS } from './cars.js';", "import { CarModel, CARS } from './cars.js'; import { rivalPace, raqib } from 'mahalla:mashina';"],
       ['new CarModel(i % 2 ? 1 : i === 2 ? 1 : 0, cols[i])', 'raqib(i, cols[i])'],
+      // race.solo — do'stlar bilan poyga: kompyuter raqiblari yo'q, o'rinni race.orin() aytadi
+      ['this.rivals = [[7.5, 2.5], [4.2, 6.7], [-1.4, -6.6]].map(', 'this.rivals = (this.solo ? [] : [[7.5, 2.5], [4.2, 6.7], [-1.4, -6.6]].slice(0, this.nechta ?? 3)).map('],
+      ['this.pool = this.rivals.map(r => r.m);', 'if (!this.solo && !(this.pool?.length > this.rivals.length)) this.pool = this.rivals.map(r => r.m);'],
+      ["if (this.state === 'race') this.pos = 1 + this.rivals.filter", "if (this.state === 'race') this.pos = this.orin ? this.orin() : 1 + this.rivals.filter"],
       ['k: this.event.k + [.06, .03, .0][i],', 'k: (this.event.k + [.06, .03, .0][i]) * (show ? 1 : rivalPace(player.model.type)),']),
     // Yomg'ir tomchilari faqat oynada: bo'yoqda ular oq nuqta va chiziqcha bo'lib, tirnalganga o'xshab qolardi.
     // Bir pikseldan mayda bo'lib qolsa (uzoqdan) asta yo'qoladi
@@ -123,6 +147,14 @@ const ustaxona = await esbuild.build({
   ...common, minify: true, format: 'iife', plugins: [mahalla],
   stdin: { resolveDir: src, sourcefile: 'ustaxona.js', contents: fs.readFileSync(path.join(root, 'py', 'shuto_ustaxona.js'), 'utf8') },
 });
+
+// Poygalar ro'yxati serverga ham kerak (uzunligi — mukofot va eng kam vaqt shundan): race.js dagi EVENTS
+{
+  let text = fs.readFileSync(path.join(src, 'race.js'), 'utf8').replace(/\r\n/g, '\n');
+  for (const [find, put] of KATTA['race.js']) text = text.replace(find, () => put);
+  const list = new Function(`return ${text.match(/export const EVENTS = (\[[\s\S]*?\n\]);/)[1]}`)();
+  fs.writeFileSync(path.join(out, 'poygalar.json'), `[\n${list.map((e) => JSON.stringify({ name: e.name, cls: e.cls, pts: e.pts })).join(',\n')}\n]\n`);
+}
 
 // 2. Uylar: shahar quruvchisini brauzersiz ishga tushirib, har binoning joyini yozib olamiz
 const SIG = 'const building = (F, g, q, x, z, w, d, h, r, sides, o = {}) => {';

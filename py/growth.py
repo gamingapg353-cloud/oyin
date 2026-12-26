@@ -294,10 +294,12 @@ def api_pulse():
     db = get_db()
     p = _pulse(db)
     user = current_user()
+    import site_tilla
+    tilla = site_tilla.public(db, user["key"])
     if not p:
-        return jsonify(active=False)
+        return jsonify(active=False, tilla=tilla)
     votes = json.loads(get_setting(f"pulse_votes_{p['id']}") or "{}")
-    out = {"active": True, "id": p["id"], "topic": p["topic"], "mine": votes.get(user["key"])}
+    out = {"tilla": tilla, "active": True, "id": p["id"], "topic": p["topic"], "mine": votes.get(user["key"])}
     if user["role"] == "owner":
         names = {f"u{r['id']}": r["name"] for r in db.execute("SELECT id, name FROM users")}
         out["yes"] = sorted(names.get(k, k) for k, v in votes.items() if v == "yes")

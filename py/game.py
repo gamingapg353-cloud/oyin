@@ -655,6 +655,8 @@ def economy_json(db, row) -> dict:
         "infinite": row["player_key"] == "owner",
         "rate": rate,
         "cars": json.loads(row["cars"]),
+        "guests": CAR_GUESTS(db, row["player_key"]),   # vaqtincha mashinalar: sinov, do'st bergani, do'stga berilgani
+        "plates": CAR_PLATES(db, row["player_key"]),
         "home": row["plot"],
         "plots": plots,
     }
@@ -702,6 +704,9 @@ PLAYER_EXTRA: dict = {}     # game_plus: o'yinchi haqida qo'shimcha (uy hayvoni 
 CHAT_GUARD = lambda key: None   # game_plus: chatda jim qilingan bo'lsa — xato matni
 ROOF_TOP = lambda x, y: 0   # game_plus: shu nuqtadagi osmono'par tomi balandligi (lift bilan chiqiladi)
 HERO_FLY = lambda key: False   # game_transport: superqahramon kiyimida uchyapti
+CAR_ACCESS = lambda db, key, cars: cars   # game_garaj: do'stga berilgan / do'st bergan mashinalar
+CAR_GUESTS = lambda db, key: []           # game_garaj: vaqtincha mashinalar ro'yxati
+CAR_PLATES = lambda db, key: {}           # game_garaj: tanlangan davlat raqamlari
 SYNC_HOOKS: list = []   # game_social qo'shadi: hook(db, key, row, now, response)
 LOOKS = {
     "skin": ["#f0c08a", "#e0a96d", "#c68642", "#8d5524", "#ffdbac"],
@@ -847,7 +852,7 @@ def api_sync():
 
     db = get_db()
     row = ensure_player(db, key)
-    owned = json.loads(row["cars"])
+    owned = CAR_ACCESS(db, key, json.loads(row["cars"]))
     rent = RENTALS.get(key)
     if rent and rent[1] > time.time():
         owned = owned + [rent[0]]   # ijaraga olingan velosiped
@@ -924,7 +929,8 @@ def api_sync():
                       "car": car, "t": now, "name": user["name"], "avatar": user["avatar"],
                       "looks": looks, "clan": clan, "pose": pose,
                       "drift": bool(data.get("drift")) and bool(car),
-                      "tune": {k: v for k, v in tuning.get(car, {}).items() if k in ("color", "neon", "rims", "tint", "kit", "finish", "underglow", "exhaust")} if car else None}
+                      "tune": {k: v for k, v in tuning.get(car, {}).items() if k in ("color", "neon", "rims", "tint", "kit", "finish", "underglow", "exhaust")}
+                      | ({"raqam": plate} if (plate := CAR_PLATES(db, key).get(car)) else {}) if car else None}
         passengers, players, ride = _passenger_list(), _others(key, now), _ride_json(key)
         gifts = _gifts.pop(key, [])
         chat_since, voice_since = _int(data.get("chat_since")), _int(data.get("voice_since"))

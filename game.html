@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{{ asset('css/main.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/garaj.css') }}">
   <link rel="icon" href="{{ asset('favicon.svg') }}">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="{{ asset('icons/apple-180.png') }}">
@@ -231,7 +232,7 @@
                     'volume', 'volume-x', 'navigation', 'plane', 'megaphone', 'users', 'x',
                     'mic', 'message', 'vote', 'send', 'sparkles', 'menu', 'target', 'rotate', 'download', 'upload',
                     'plus', 'log-out', 'user-plus', 'arrow-left', 'crown', 'medal', 'book', 'refresh', 'coffee',
-                    'map', 'shield', 'gift', 'camera', 'file', 'bot'] %}
+                    'map', 'shield', 'gift', 'camera', 'file', 'bot', 'key'] %}
     <span data-icon="{{ name }}">{{ icon(name, 18) }}</span>
     {% endfor %}
   </template>
@@ -282,6 +283,9 @@
   <script>window.APP = {{ {"role": user.role, "name": user.name}|tojson }};</script>
   <script src="{{ asset('js/common.js') }}"></script>
   <script src="{{ asset('js/codehelp.js') }}"></script>
+  <script src="{{ asset('js/garaj.js') }}"></script>
+  <script src="{{ asset('js/rasm.js') }}"></script>
+  <script src="{{ asset('js/tilla.js') }}"></script>
   <script type="module" src="{{ asset('js/game.js') }}"></script>
 </body>
 </html>
