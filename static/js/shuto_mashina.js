@@ -1,5 +1,5 @@
 // Shahardagi o'z mashinangiz: Mahalladagi mashina (modeli, rangi, tyuningi, tezligi) shaharda ham o'sha.
-// Ko'rinishi — haqiqiy mashinaniki (shuto_mashinalar.js). Bu fayl brauzerga alohida yuklanmaydi: py/build_shuto.mjs
+// Ko'rinishi — haqiqiy mashinaniki (shuto_mashinalar.js). Bu fayl brauzerga alohida yuklanmaydi: static/js/build_shuto.mjs
 // uni o'yinga qo'shib yig'adi. Mashinalarni alohida oqim (ustaxona.js) yasaydi, shunda o'yin qotib qolmaydi.
 import * as THREE from 'three';
 import { CarModel, CARS, PAINTS } from './cars.js';

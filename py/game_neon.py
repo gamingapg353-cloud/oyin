@@ -20,6 +20,7 @@ import game_garaj
 import game_plus as gp
 import game_shuto
 import game_social as gs
+import oylik
 from core import ROOT_DIR, current_user, get_db, login_required
 
 bp = Blueprint("game_neon", __name__)
@@ -213,6 +214,7 @@ def api_sync():
                   if k != key and now - o["t"] < GONE]
         msgs = _msgs.pop(key, [])
         reply = {"t": now, "pl": others, "ev": msgs, "room": _room_json(room, key, now) if room else None}
+    oylik.yurdi(db, key, "n", pos[0], pos[1], 0.001, 170)   # «Birga 1000 km»: bu yerda birlik — metr
     if fresh:
         reply["back"] = _invites(key)
     import site_tilla

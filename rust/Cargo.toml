@@ -1,0 +1,15 @@
+# O'yinning og'ir hisoblari — Rust'da. Yig'ish:  python py/build_rust.py
+[package]
+name = "oyin"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

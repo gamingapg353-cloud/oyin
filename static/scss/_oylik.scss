@@ -1,0 +1,345 @@
+// Oy yakuni, «Birga 1000 km» va G'oyalar (static/js/oylik.js): panelda ham, o'yin oynasida ham
+.oy {
+  display: grid;
+  gap: 14px;
+  max-width: 860px;
+
+  h3 {
+    margin: 0;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+
+.oy-karta {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border-strong, rgba(148, 163, 184, 0.25));
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.oy-izoh {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.oy-qator,
+.oy-tugmalar,
+.oy-dostlar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.oy-qator .input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.oy-bosh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+
+  strong {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.oy-taklif {
+  grid-template-columns: 1fr;
+  border-color: var(--primary);
+
+  @media (min-width: 640px) {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+}
+
+.oy-yol {
+  position: relative;
+  height: 16px;
+  margin: 26px 12px 4px 0;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.25);
+
+  &__t {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #22c55e, #facc15);
+    transition: width 0.6s ease;
+  }
+
+  &__m {
+    position: absolute;
+    top: -24px;
+    font-size: 24px;
+    line-height: 1;
+    transform: translateX(-60%) scaleX(-1);
+  }
+
+  &__b {
+    position: absolute;
+    top: 2px;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: #64748b;
+    transform: translateX(-100%);
+
+    &.is-on {
+      background: #16a34a;
+    }
+  }
+}
+
+.oy-bosqich {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+
+  span {
+    display: grid;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: rgba(100, 116, 139, 0.14);
+    font-size: 13px;
+
+    &.is-on {
+      background: rgba(34, 197, 94, 0.2);
+    }
+  }
+}
+
+.oy-azo,
+.oy-top {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oy-azo li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+
+  > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  b {
+    min-width: 72px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.oy-tasma {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.22);
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+}
+
+.oy-top li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+
+  &.is-men {
+    background: rgba(34, 197, 94, 0.16);
+  }
+}
+
+.oy-chiq {
+  justify-self: start;
+}
+
+.oy-matn {
+  width: 100%;
+  resize: vertical;
+}
+
+.oy-chiplar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.oy-ajrat {
+  width: 1px;
+  background: rgba(148, 163, 184, 0.35);
+}
+
+.oy-chip {
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong, rgba(148, 163, 184, 0.35));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+
+  &.is-on {
+    border-color: transparent;
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+}
+
+.oy-goya {
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: start;
+
+  &__m {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  p {
+    margin: 0;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.oy-ovoz {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 0;
+  border: 2px solid var(--border-strong, rgba(148, 163, 184, 0.35));
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+
+  b {
+    font-size: 17px;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--primary);
+  }
+
+  &.is-on {
+    border-color: transparent;
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.oy-holat {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.2);
+  font-size: 12px;
+  font-weight: 700;
+
+  &--reja { background: rgba(59, 130, 246, 0.24); }
+  &--ishda { background: rgba(234, 179, 8, 0.26); }
+  &--tayyor { background: rgba(34, 197, 94, 0.26); }
+  &--rad { background: rgba(239, 68, 68, 0.2); }
+}
+
+.oy-javob {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(100, 116, 139, 0.14);
+}
+
+.oy-yakun {
+  display: grid;
+  gap: 14px;
+
+  @media (min-width: 760px) {
+    grid-template-columns: 300px minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.oy-ekran {
+  justify-items: center;
+}
+
+.oy-video {
+  display: block;
+  width: 100%;
+  max-width: 264px;
+  height: auto;
+  border-radius: 18px;
+}
+
+.oy-raqamlar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+
+  @media (max-width: 480px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.oy-raqam {
+  gap: 2px;
+  padding: 14px 16px;
+
+  strong {
+    font-size: 21px;
+    overflow-wrap: anywhere;
+  }
+
+  span {
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+
+.oy-eslatma {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+  color: inherit;
+  text-decoration: none;
+
+  span {
+    color: var(--muted);
+  }
+}

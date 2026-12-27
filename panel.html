@@ -31,6 +31,8 @@
           <a class="nav__link side__link" href="#kahoot" data-view="kahoot">{{ icon('zap') }}<span>Viktorina</span></a>
           <a class="nav__link side__link" href="#mini" data-view="mini">{{ icon('puzzle') }}<span>Mini-o'yinlar</span></a>
           <a class="nav__link side__link" href="#josus" data-view="josus">{{ icon('eye') }}<span>Josusni top</span></a>
+          <a class="nav__link side__link" href="#km" data-view="km">{{ icon('car') }}<span>Birga 1000 km</span></a>
+          <a class="nav__link side__link" href="#yakun" data-view="yakun">{{ icon('video') }}<span>Oy yakuni</span></a>
           <a class="nav__link side__link" href="#shop" data-view="shop">{{ icon('gift') }}<span>Sovg'alar</span></a>
         </div>
         <div class="side__group" id="ab-side" hidden>
@@ -51,6 +53,7 @@
           <a class="nav__link side__link" href="#polls" data-view="polls">{{ icon('vote') }}<span>So'rovnoma</span></a>
           <a class="nav__link side__link" href="#feed" data-view="feed">{{ icon('rss') }}<span>Lenta</span></a>
           <a class="nav__link side__link" href="#clubs" data-view="clubs">{{ icon('tent') }}<span>Klublar</span></a>
+          <a class="nav__link side__link" href="#goyalar" data-view="goyalar">{{ icon('sparkles') }}<span>G'oyalar</span></a>
           <a class="nav__link side__link" href="#forum" data-view="forum">{{ icon('help') }}<span>Forum</span></a>
           <a class="nav__link side__link" href="#news" data-view="news">{{ icon('megaphone') }}<span>E'lonlar</span></a>
           {% if is_owner or is_admin %}
@@ -439,6 +442,9 @@
         </section>
 
         <section class="view" data-view="photos" data-title="Rasmlar" hidden><div class="sx" id="sx-photos"></div></section>
+        <section class="view" data-view="km" data-title="Birga 1000 km" hidden><div class="sx" id="sx-km"></div></section>
+        <section class="view" data-view="yakun" data-title="Oy yakuni" hidden><div class="sx" id="sx-yakun"></div></section>
+        <section class="view" data-view="goyalar" data-title="G'oyalar" hidden><div class="sx" id="sx-goyalar"></div></section>
         <section class="view" data-view="forum" data-title="Forum" hidden><div class="sx" id="sx-forum"></div></section>
         <section class="view" data-view="news" data-title="E'lonlar" hidden><div class="sx" id="sx-news"></div></section>
         <section class="view" data-view="live" data-title="Jonli efir" hidden><div class="sx" id="sx-live"></div></section>
@@ -598,6 +604,7 @@
   <script src="{{ asset('js/study.js') }}"></script>
   <script src="{{ asset('js/live.js') }}"></script>
   <script src="{{ asset('js/tools.js') }}"></script>
+  <script src="{{ asset('js/tez.js') }}" data-wasm="{{ asset('rust/oyin.wasm') }}"></script>
   <script src="{{ asset('js/play.js') }}"></script>
   <script src="{{ asset('js/people.js') }}"></script>
   <script src="{{ asset('js/social_plus.js') }}"></script>
@@ -606,6 +613,7 @@
   <script src="{{ asset('js/ai_builder.js') }}"></script>
   <script src="{{ asset('js/voice_rooms.js') }}"></script>
   <script src="{{ asset('js/josus.js') }}"></script>
+  <script src="{{ asset('js/oylik.js') }}"></script>
   <script src="{{ asset('js/panel.js') }}"></script>
   <nav class="mnav" aria-label="Tezkor menyu">
     <a class="mnav__item" href="#games" data-mnav="games">{{ icon('home', 20) }}<span>Bosh</span></a>

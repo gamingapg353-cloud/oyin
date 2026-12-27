@@ -1,5 +1,5 @@
 // Alohida oqim (Worker): shahardagi haqiqiy mashinalarni yasab beradi, shunda o'yin qotib qolmaydi.
-// py/build_shuto.mjs yig'adi -> static/shuto/ustaxona.js
+// static/js/build_shuto.mjs yig'adi -> static/shuto/ustaxona.js
 //   { n, id, tune, q }      -> o'z mashinangiz: kuzovi va g'ildiraklari alohida
 //   { ..., style }          -> Mahalla uchun: aniq modeli bo'lmasa turiga yaqini, o — o'lchamlari (uzunligi, eni, balandligi, o'rtasi)
 //   { n, id, q, bitta: e }  -> yo'lovchi mashina: hammasi bitta bo'lakda (q kichik bo'lsa e metrgacha soddalashadi)

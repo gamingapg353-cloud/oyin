@@ -12,3 +12,7 @@ data/
 .claude/
 .vscode/
 .idea/
+
+# Rust yig'ilayotgan oraliq fayllar (tayyori: rust/tayyor/ va static/rust/)
+rust/target/
+rust/tayyor/oyin.dll

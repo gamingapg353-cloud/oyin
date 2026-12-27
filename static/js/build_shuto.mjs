@@ -1,11 +1,11 @@
-// «Neon shahar» ni (yonidagi «2-oyin» papkasi) saytga tayyorlaydi:  node py/build_shuto.mjs
+// «Neon shahar» ni (yonidagi «2-oyin» papkasi) saytga tayyorlaydi:  node static/js/build_shuto.mjs
 // 2-oyin papkasidan faqat o'qiydi, unda hech narsani o'zgartirmaydi. Shahar dizayni ham o'zgarmaydi: o'yin kodi
 // o'z holicha yig'iladi. Yig'ish paytida faqat pastdagi patch() lar qo'shiladi: nomi, uylar paneliga ulanish,
-// har kimning Mahalladagi o'z mashinasi (py/shuto_mashina.js), haqiqiy mashinalarning shakli (py/shuto_mashinalar.js,
-// ularni yasaydigan zavod — py/shuto_kuzov.js) va shaharning kattalashgani (py/shuto_katta.mjs).
+// har kimning Mahalladagi o'z mashinasi (static/js/shuto_mashina.js), haqiqiy mashinalarning shakli (static/js/shuto_mashinalar.js,
+// ularni yasaydigan zavod — static/js/shuto_kuzov.js) va shaharning kattalashgani (static/js/shuto_katta.mjs).
 //   static/shuto/shahar.js   — o'yin
-//   static/shuto/kvartal.js  — uning alohida oqimi: yaqin kvartallarning mayda qismlarini yasaydi (py/shuto_kvartal.js)
-//   static/shuto/ustaxona.js — ikkinchi oqim: mashinalarni yasaydi (py/shuto_ustaxona.js)
+//   static/shuto/kvartal.js  — uning alohida oqimi: yaqin kvartallarning mayda qismlarini yasaydi (static/js/shuto_kvartal.js)
+//   static/shuto/ustaxona.js — ikkinchi oqim: mashinalarni yasaydi (static/js/shuto_ustaxona.js)
 //   static/shuto/shahar.css  — uning ko'rinishi (style.css ning o'zi)
 //   static/shuto/poygalar.json — poygalar yo'li (server uzunligini shundan biladi)
 //   static/shuto/uylar.json  — ko'chaga qaragan binolar: joyi, manzili, narxi (server ham shundan o'qiydi)
@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { KATTA } from './shuto_katta.mjs';
 
-const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const game = path.resolve(process.argv[2] || path.join(root, '..', '2-oyin'));
 const src = path.join(game, 'src');
 const out = path.join(root, 'static', 'shuto');
@@ -42,13 +42,13 @@ const patch = (file, ...own) => ({
 const bigger = (...but) => Object.keys(KATTA).filter((f) => !but.includes(f)).map((f) => patch(f));
 const common = { bundle: true, write: false, target: 'es2022', legalComments: 'none', logLevel: 'silent' };
 
-// O'zimizning qo'shimchalar (py/ papkasida), import nomi -> fayl
+// O'zimizning qo'shimchalar (static/js papkasida), import nomi -> fayl
 const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
 const mahalla = {
   name: 'mahalla',
   setup(b) {
     b.onResolve({ filter: /^mahalla:/ }, (a) => ({ path: a.path, namespace: 'mahalla' }));
-    b.onLoad({ filter: /./, namespace: 'mahalla' }, (a) => ({ contents: fs.readFileSync(path.join(root, 'py', FAYL[a.path.slice(8)]), 'utf8'), resolveDir: src, loader: 'js' }));
+    b.onLoad({ filter: /./, namespace: 'mahalla' }, (a) => ({ contents: fs.readFileSync(path.join(root, 'static', 'js', FAYL[a.path.slice(8)]), 'utf8'), resolveDir: src, loader: 'js' }));
   },
 };
 
@@ -140,12 +140,12 @@ const js = await esbuild.build({
 });
 const worker = await esbuild.build({
   ...common, minify: true, format: 'iife', plugins: [mahalla, ...bigger()],
-  stdin: { resolveDir: src, sourcefile: 'kvartal.js', contents: fs.readFileSync(path.join(root, 'py', 'shuto_kvartal.js'), 'utf8') },
+  stdin: { resolveDir: src, sourcefile: 'kvartal.js', contents: fs.readFileSync(path.join(root, 'static', 'js', 'shuto_kvartal.js'), 'utf8') },
 });
 
 const ustaxona = await esbuild.build({
   ...common, minify: true, format: 'iife', plugins: [mahalla],
-  stdin: { resolveDir: src, sourcefile: 'ustaxona.js', contents: fs.readFileSync(path.join(root, 'py', 'shuto_ustaxona.js'), 'utf8') },
+  stdin: { resolveDir: src, sourcefile: 'ustaxona.js', contents: fs.readFileSync(path.join(root, 'static', 'js', 'shuto_ustaxona.js'), 'utf8') },
 });
 
 // Poygalar ro'yxati serverga ham kerak (uzunligi — mukofot va eng kam vaqt shundan): race.js dagi EVENTS

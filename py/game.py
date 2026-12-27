@@ -1627,6 +1627,18 @@ def api_buy_car(car_id: str):
     if not near:
         return jsonify(error="Mashina faqat Avtosalonda sotiladi — Avtosalonga boring"), 400
     db = get_db()
+    try:
+        row = buy_car(db, key, car_id)
+    except GameError as err:
+        return jsonify(error=str(err)), 400
+    return jsonify(economy=economy_json(db, row))
+
+
+def buy_car(db, key: str, car_id: str):
+    """Mashina sotib olish qoidasi (Avtosalon va Telegram mini app uchun bitta). Bo'lmasa — GameError."""
+    car = CARS_BY_ID.get(car_id)
+    if car is None or car.get("hidden"):
+        raise GameError("Bunday mashina yo'q")
     ensure_player(db, key)
 
     def change(row, money):
@@ -1640,8 +1652,4 @@ def api_buy_car(car_id: str):
         return -car["price"], lambda: db.execute(
             "UPDATE game_players SET cars = ? WHERE player_key = ?", (json.dumps(cars + [car_id]), key))
 
-    try:
-        row = apply_change(db, key, change)
-    except GameError as err:
-        return jsonify(error=str(err)), 400
-    return jsonify(economy=economy_json(db, row))
+    return apply_change(db, key, change)

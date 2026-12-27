@@ -64,7 +64,12 @@ Yangi odam «Ro'yxatdan o'tish» tomonida ism, email va parol yozadi, emailiga k
   noto'g'ri, qanday tuzatish kerak). Ish AI yasaganmi — shuni ham baholaydi: AI ishlatilgan bo'lsa,
   o'quvchidan **5 ball ayiriladi** (−5).
   Owner bahoni qo'lda o'zgartira oladi.
-- **Odam qo'shish** (faqat owner) — yangi odam va **Ball berish**.
+- **Odam qo'shish** (faqat owner) — yangi odam va **Ball berish**. «Boshlash» — test kirganlarning hammasiga darhol boradi; to'g'ri javob ustoz ekranida ko'k
+  va +1 ball, xato — qizil; «Saqlash» testni tugatadi. Shu kungi ikkinchi testning ballari birinchisiga qo'shiladi.
+- **Birga 1000 km** (`py/oylik.py`, `static/js/oylik.js`) — 5 kishigacha jamoa bir haftada birga 1000 km yuradi (Mahalla, Neon shahar va
+  Telegram'dagi poyga). 250, 500, 750 va 1000 km da kamida 10 km yurgan har bir a'zoga mukofot.
+- **Oy yakuni** — «Bu oyda nima qildingiz»: raqamlar va 9:16 video. Video odamning o'z brauzerida yasaladi, serverga yuklanmaydi.
+- **G'oyalar** — hamma yozadi va ovoz beradi, owner holatini belgilaydi va javob yozadi. Tayyor bo'lgan g'oya muallifiga 20 000 so'm.
 - **Reyting** — hamma ko'radi. Profil: rasm, reytingdagi o'rni, joriy balans,
   oylik uy vazifa natijasi, o'yindagi mulki.
   - Foydalanuvchi **faqat o'z profilini** ko'radi — boshqa odamni bossa ham o'zinikiga tushadi.
@@ -121,22 +126,35 @@ Yonidagi `2-oyin` papkasidagi shahar o'yini — dizayni o'zgarmagan holda saytga
   o'z mashinasida yuradi.
 - **Haqiqiyga o'xshash mashinalar**: 22 ta mashinaning har biri o'zining haqiqiy o'lchami va shaklida (chiroqlari, panjarasi,
   disklari, o'zbekcha raqami bilan), yo'ldagi mashinalar va poygadagi raqiblar ham. Hammasi kod bilan yasaladi, tayyor 3D
-  fayllar yo'q (`py/shuto_mashinalar.js`).
-- **Katta shahar**: 10×10 o'rniga 50×50 kvartal — 6 × 6 km (`py/shuto_katta.mjs`). Eski shahar o'rtada aynan o'z holicha
+  fayllar yo'q (`static/js/shuto_mashinalar.js`).
+- **Katta shahar**: 10×10 o'rniga 50×50 kvartal — 6 × 6 km (`static/js/shuto_katta.mjs`). Eski shahar o'rtada aynan o'z holicha
   turadi (uylarining raqami va manzili ham o'zgarmaydi), atrofida 48 ta tuman, 12 ta ko'l, dengiz, port, 2 ta daryo, bog'lar,
   minoralar, charxpalaklar, stadionlar, pagodalar va 6 ta yangi poyga. Hammasi faqat mashina atrofida turadi, binolarni
   `kvartal.js` alohida oqimda yasaydi — shuning uchun shahar katta bo'lsa ham xotira va tezlik eskisidek.
 
-Shahar nomi bitta joyda: `py/build_shuto.mjs` dagi `NOM` (sayt matnlari — `panel.html`, `static/js/game.js`, `shuto.html`).
+Shahar nomi bitta joyda: `static/js/build_shuto.mjs` dagi `NOM` (sayt matnlari — `panel.html`, `static/js/game.js`, `shuto.html`).
 
 - `static/shuto/shahar.js`, `kvartal.js`, `ustaxona.js`, `shahar.css`, `uylar.json` — tayyor fayllar, qo'lda o'zgartirilmaydi.
-  `2-oyin` yoki quyidagi `py/shuto_*` fayllar o'zgarsa: `node py/build_shuto.mjs` (`2-oyin` dan faqat o'qiydi).
-- Mashinalar: `py/shuto_mashinalar.js` — har bir mashinaning shakli, `py/shuto_kuzov.js` — kuzov va g'ildirak yasovchi asboblar,
-  `py/shuto_ustaxona.js` — ularni alohida oqimda yasaydi (`ustaxona.js`), `py/shuto_mashina.js` — o'yinga ulaydi.
-- Shahar: `py/shuto_katta.mjs` — xaritasi (qaysi kvartalda nima), `py/shuto_oqim.js` — binolarni mashina atrofida ushlab
-  turadi, `py/shuto_yangi.js` — chekka tumanlarning ko'chasi, bog'lari va inshootlari.
+  `2-oyin` yoki quyidagi `static/js/shuto_*` fayllar o'zgarsa: `node static/js/build_shuto.mjs` (`2-oyin` dan faqat o'qiydi).
+- Mashinalar: `static/js/shuto_mashinalar.js` — har bir mashinaning shakli, `static/js/shuto_kuzov.js` — kuzov va g'ildirak yasovchi asboblar,
+  `static/js/shuto_ustaxona.js` — ularni alohida oqimda yasaydi (`ustaxona.js`), `static/js/shuto_mashina.js` — o'yinga ulaydi.
+- Shahar: `static/js/shuto_katta.mjs` — xaritasi (qaysi kvartalda nima), `static/js/shuto_oqim.js` — binolarni mashina atrofida ushlab
+  turadi, `static/js/shuto_yangi.js` — chekka tumanlarning ko'chasi, bog'lari va inshootlari.
 - `static/shuto/uylar.js`, `uylar.css` — uylar paneli (U va E tugmalari), ism yozuvlari va xaritadagi belgilar.
 - Diqqat: `uylar.json` da uy raqami (`id`) — egalik shunga bog'langan. Shahar binolari o'zgarsa, raqamlar ham siljiydi.
+
+## Rust (tez hisoblar)
+
+Og'ir hisoblar `rust/` papkasida, Rust tilida yozilgan. Sayt serveri — Python (Flask), u Rust kodini kutubxona qilib chaqiradi.
+
+- `rust/src/bilyard.rs` — bilyard sharlari fizikasi: serverda ham, brauzerda ham shu bitta kod (natija bir xil chiqadi).
+- `rust/src/ball.rs` — «Ball berish» testining hisobi: qaysi javob to'g'ri, kimga nechta ball. Qoida: to'g'ri — darhol +1, xato — 0,
+  bir savolga bitta javob (tugma ikki marta bosilsa ham ball bir marta). `py/ball.py` uni chaqiradi, bazaga `py/classroom.py` yozadi.
+- `rust/src/shaxmat.rs`, `rust/src/shashka.rs` — shaxmat va shashka AI'si, brauzerda (WebAssembly) alohida oqimda o'ylaydi.
+- Ulagichlar: `py/tez.py` (server), `static/js/tez.js` (brauzer). Rust fayli ochilmasa, eski Python/JS hisobi ishlayveradi.
+- Yig'ish: `python py/build_rust.py` → `static/rust/oyin.wasm` (brauzer), `rust/tayyor/liboyin.so` (server). Sinash: `cd rust`, `cargo test --release`.
+  Buning uchun Rust o'rnatilgan bo'lsin (https://rustup.rs) va nishonlar: `rustup target add wasm32-unknown-unknown x86_64-unknown-linux-gnu`.
+  Serverda Rust kerak emas: tayyor fayllar shu holicha chiqadi.
 
 ## Test bo'limi (panel)
 

@@ -50,7 +50,7 @@ AI_KEEP, AI_SEND = 40, 10    # saqlanadigan va AI'ga beriladigan xabarlar
 CODE_TTL = 30 * 60
 ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
-_runs: dict[int, tuple] = {}   # tg_id -> (poyga raqami, boshlangan vaqti)
+_runs: dict[int, tuple] = {}   # tg_id -> (poyga raqami, boshlangan vaqti, poyga turi va yo'li)
 _busy: set[int] = set()        # AI hozir javob yozayotganlar
 
 
@@ -62,6 +62,8 @@ def upgrade(db) -> None:
     if "off" not in cols:   # odam o'zi uzgan bo'lsa — qayta o'zidan o'zi ulanmaydi
         db.execute("ALTER TABLE mini_users ADD COLUMN off INTEGER NOT NULL DEFAULT 0")
     db.commit()
+    import mini_plus
+    mini_plus.upgrade(db)
 
 
 def _err(text: str, code: int = 400):
@@ -197,7 +199,8 @@ def _state(db, me) -> dict:
         cars = game_shuto._cars(db, me["user_key"])
         out.update(linked=name, money=int(game.money_now(row, game.player_rate(db, row), time.time())),
                    cars=[{"id": c["id"], "style": c["style"], "name": c["name"], "color": c["tune"].get("color") or c["color"]} for c in cars][:30])
-    return out
+    import mini_plus
+    return {**out, **mini_plus.holat(db, me)}
 
 
 def _is_owner(tg_id: int) -> bool:
@@ -212,16 +215,18 @@ def _top(db, me) -> dict:
         place = next((i for i, r in enumerate(rows, 1) if r["tg_id"] == me["tg_id"]), None)
         out[kind] = {"rows": [{"name": r["name"], "score": r["score"], "me": r["tg_id"] == me["tg_id"]} for r in rows[:20]], "n": len(rows),
                      "place": place, "score": rows[place - 1]["score"] if place else 0}
-    return out
+    import mini_plus
+    return {**out, **mini_plus.top_qosh(db, me)}
 
 
 @bp.post("/api/mini/boshla")
 def api_open():
-    db = get_db()
-    me = _me(db, _body())
+    import mini_plus
+    db, data = get_db(), _body()
+    me = _me(db, data)
     if me is None:
         return _err(NO, 401)
-    return jsonify(me=_state(db, me), top=_top(db, me), chat=json.loads(me["chat"]))
+    return jsonify(me=_state(db, me), top=_top(db, me), chat=json.loads(me["chat"]), taklif=mini_plus.boshlanish(db, me, data.get("p")))
 
 
 @bp.post("/api/mini/top")
@@ -236,16 +241,21 @@ def api_top():
 # --------------------------------------------------------------------------- #
 @bp.post("/api/mini/poyga")
 def api_run():
-    me = _me(get_db(), _body())
+    import mini_plus
+    db, data = get_db(), _body()
+    me = _me(db, data)
     if me is None:
         return _err(NO, 401)
+    yangi = mini_plus.poyga_och(db, me, data)
+    if not isinstance(yangi[1], dict):   # xato javobi: (matn, kod)
+        return yangi
     if len(_runs) > 3000:
         old = time.time() - 600
         for k in [k for k, r in _runs.items() if r[1] < old]:
             _runs.pop(k, None)
     rid = secrets.token_hex(6)
-    _runs[me["tg_id"]] = (rid, time.time())
-    return jsonify(run=rid)
+    _runs[me["tg_id"]] = (rid, time.time(), yangi[1])
+    return jsonify(run=rid, **yangi[0])
 
 
 def _int(v, hi: int) -> int:
@@ -265,7 +275,7 @@ def api_finish():
     if me is None:
         return _err(NO, 401)
     tg = me["tg_id"]
-    rid, t0 = _runs.get(tg, ("", 0))
+    rid, t0, tur = _runs.get(tg, ("", 0, {}))
     if not rid or rid != data.get("run"):
         return _err("Bu poyga yozilmadi: u boshqa oynada boshlangan yoki sayt qayta yoqilgan. Yana bir marta o'ynang.")
     _runs.pop(tg, None)
@@ -277,6 +287,7 @@ def api_finish():
     if me["paid"] < PAID_DAY:
         pay = int(round(min(PAY_MAX, score * PAY_K) * site_tilla.factor(db), -1))
     record = score > me["best"]
+    eski = db.execute("SELECT score FROM mini_week WHERE week = ? AND tg_id = ?", (_week(), tg)).fetchone()
     linked = _site_name(db, me["user_key"]) is not None
     if not linked:
         pay = min(pay, max(0, WAIT_MAX - me["wait"]))
@@ -286,11 +297,16 @@ def api_finish():
                "at = CASE WHEN excluded.score > score THEN excluded.at ELSE at END, score = MAX(score, excluded.score)", (_week(), tg, score, now))
     db.execute("DELETE FROM mini_week WHERE at < ?", (now - 60 * 86400,))
     db.commit()
+    if linked:
+        import oylik
+        oylik.km_qosh(db, me["user_key"], _int(data.get("dist"), int(secs * 92)) / 1000, majbur=True)
     if linked and pay:
         game.ensure_player(db, me["user_key"])
         gs.add_money(db, me["user_key"], pay)
+    import mini_plus
+    yana = mini_plus.poyga_tugadi(db, me, tur, data, score, eski["score"] if eski else 0)
     me = db.execute("SELECT * FROM mini_users WHERE tg_id = ?", (tg,)).fetchone()
-    return jsonify(score=score, pay=pay, record=record, me=_state(db, me), top=_top(db, me))
+    return jsonify(score=score, pay=pay, record=record, me=_state(db, me), top=_top(db, me), **yana)
 
 
 # --------------------------------------------------------------------------- #
@@ -300,8 +316,13 @@ AI_PROMPT = """You are "O'yin AI", a friendly helper inside a Telegram mini app.
 (10-17 years old) in Uzbekistan where they learn HTML, CSS, JavaScript and Python and play two 3D browser games.
 Help with any school subject, programming, and this mini app. Explain simply, step by step, with a short example.
 Facts about the app (do not invent others):
-- "Neon poyga": a 60-second race on a night highway. Drag a finger (or use arrow keys) to change lanes, overtake cars closely for
-  "xavfli o'tish" points (they grow up to x5 in a row), collect coins, and press NITRO when the bar is full. 3 crashes end the race.
+- "Neon poyga": a 60-second race through a city, bridges, mountains, the seaside and tunnels. Drag a finger (or tilt the phone, or use arrow keys)
+  to change lanes, overtake cars closely for "yaqin o'tish" points (they grow up to x5 in a row), collect coins, and press NITRO when the bar is full.
+  Ramps make the car jump; tapping in the air spins it for extra points. Pick-ups: magnet, shield, slow time. The police sometimes chase: escape with
+  nitro and close passes. 3 crashes end the race. Other kinds of race: "Kunlik yo'l" (same road for everybody, 3 tries a day, top 3 get so'm),
+  "Savolli poyga" (drive under the right answer), a challenge link for a friend, and a live 1 vs 1 race.
+- "O'qish" tab: 5-minute lessons (HTML, CSS, JavaScript, Python), code cards, "Nima chiqaradi?", reaction and tower games, homework, live quiz.
+- "Men" tab: daily gift that grows every day, 3 small daily tasks, garage (paint or buy cars, collect house rent), the parent page.
 - Score turns into so'm (game money): up to {pay} so'm for one race, {paid} paid races a day. This is game money, not real money.
 - To receive the so'm in the website account: on the race screen press "Saytdagi hisobga ulash" and type the shown code at {site}/mini-ulash.
   After that the player's own cars from the website appear in the mini app too. People who opened the bot with the personal link their
@@ -311,6 +332,8 @@ Who is writing now (facts from the server, always newer than anything said earli
 {who}
 Use these facts naturally: call the person by name, answer "who am I", "how much money do I have" or "which car do I have" from them.
 Do not recite them all unless asked, and never guess what is not written here.
+When the message has a photo of a task: explain how to solve it step by step instead of only giving the final answer.
+When the message has a voice recording: put its exact transcription on the first line as [[heard:...]], then answer it.
 Rules: keep it child-safe and refuse inappropriate topics politely. Say so when you are not sure. You cannot change anything on the
 website, see other people's accounts or draw pictures here. Never ask for passwords, codes, phone numbers or addresses.
 Reply in the language the user writes in (default Uzbek, Latin script), usually under 150 words. Put code in ``` blocks.
@@ -342,13 +365,15 @@ def _who(db, me) -> str:
 @bp.post("/api/mini/ai")
 def api_ai():
     import ai_check
+    import mini_plus
     import study
     db, data = get_db(), _body()
     me = _me(db, data)
     if me is None:
         return _err(NO, 401)
     tg, text = me["tg_id"], str(data.get("text") or "").strip()[:2000]
-    if not text:
+    rasm, ovoz = data.get("rasm"), data.get("ovoz")
+    if not text and not rasm and not ovoz:
         return _err("Savolingizni yozing")
     if mod.bad_word(text):
         return _err("Yomon so'z ishlatmang")
@@ -363,24 +388,35 @@ def api_ai():
         return _err("Oldingi savolingizga javob yozilyapti, bir oz kuting.", 429)
     chat, types = json.loads(me["chat"]), ai_check.types
     turns = [types.Content(role="model" if m["r"] == "ai" else "user", parts=[types.Part.from_text(text=m["t"][:3000])]) for m in chat[-AI_SEND:]]
-    turns.append(types.Content(role="user", parts=[types.Part.from_text(text=text)]))
+    try:
+        fayl = [mini_plus.ai_fayl(rasm, mini_plus.RASM_RE, study.AI_IMG_MAX, "Rasm")] if rasm else []
+        fayl += [mini_plus.ai_fayl(ovoz, mini_plus.OVOZ_RE, study.AI_AUDIO_MAX, "Ovozli xabar")] if ovoz else []
+    except ValueError as err:
+        return _err(str(err))
+    savol = text or ("(Ovozli xabar: tinglang va javob bering)" if ovoz else "(Rasmdagi vazifani tushuntirib bering)")
+    turns.append(types.Content(role="user", parts=[*fayl, types.Part.from_text(text=savol)]))
     system = AI_PROMPT.format(pay=PAY_MAX, paid=PAID_DAY, site=core.site_root(), who=_who(db, me))
     _busy.add(tg)
     try:
-        res = ai_check._generate(ai_check.api_key(), turns, {"system_instruction": system}, timeout_ms=30_000, attempts=1, max_models=3, models=ai_check.fast_models())
+        res = ai_check._generate(ai_check.api_key(), turns, {"system_instruction": system}, timeout_ms=60_000 if fayl else 30_000, attempts=1, max_models=3, models=ai_check.fast_models())
     except ai_check.AICheckError as err:
         return _err(str(err))
     finally:
         _busy.discard(tg)
     answer = (getattr(res, "text", "") or "").strip()[:6000]
+    eshitdi = study.HEARD_RE.search(answer) if ovoz else None
+    answer = study.HEARD_RE.sub("", answer).strip()
     if not answer:
         return _err("AI javob bermadi. Qayta yozing.")
     # AI javob yozguncha suhbat tozalangan bo'lishi mumkin — bazadagi oxirgi holatiga qo'shamiz
     chat = json.loads(db.execute("SELECT chat FROM mini_users WHERE tg_id = ?", (tg,)).fetchone()["chat"])
-    chat = (chat + [{"r": "me", "t": text}, {"r": "ai", "t": answer}])[-AI_KEEP:]
+    # rasm va ovozning o'zi saqlanmaydi: faqat matni
+    yozuv = " ".join(eshitdi.group(1).split())[:1500] if eshitdi and not text else text
+    men = {"r": "me", "t": yozuv or ("Ovozli xabar" if ovoz else "Rasm yuborildi"), **({"f": "rasm" if rasm else "ovoz"} if fayl else {})}
+    chat = (chat + [men, {"r": "ai", "t": answer}])[-AI_KEEP:]
     db.execute("UPDATE mini_users SET chat = ?, ai = ai + 1 WHERE tg_id = ?", (json.dumps(chat, ensure_ascii=False), tg))
     db.commit()
-    return jsonify(text=answer, left=None if owner else max(0, AI_DAY - me["ai"] - 1))
+    return jsonify(text=answer, savol=men, left=None if owner else max(0, AI_DAY - me["ai"] - 1))
 
 
 @bp.post("/api/mini/ai/tozala")

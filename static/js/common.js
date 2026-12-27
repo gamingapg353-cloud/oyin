@@ -229,11 +229,20 @@
           text.textContent = "📝 Ustoz sizga test yubordi!";
         }
         banner.hidden = !(data.quiz && data.quiz.status === 'sent') || (onPanel() && window.location.hash === '#lesson');
+        window.dispatchEvent(new CustomEvent('oyin:dars-testi', { detail: data.quiz }));  // «Test» bo'limi ochiq bo'lsa — o'zi yangilanadi
       } catch { /* tarmoq xatosi — keyingi safar */ }
     };
-    check();
-    setInterval(check, 6000);
-    window.addEventListener('hashchange', check);
+    // Sahifa ko'rinib turganda har 3 soniyada, orqa fonda siyrakroq: ustoz «Boshlash» ni bossa, test darhol chiqadi
+    let keyingi = 0;
+    const aylan = async () => {
+      clearTimeout(keyingi);
+      await check();
+      clearTimeout(keyingi);
+      keyingi = setTimeout(aylan, document.hidden ? 15000 : 3000);
+    };
+    aylan();
+    window.addEventListener('hashchange', aylan);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) aylan(); });
     window.Oyin.hideLessonBanner = () => { banner.hidden = true; };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', lessonBannerLoop);

@@ -26,9 +26,12 @@
         <h1>Neon poyga</h1>
         <p id="shior">60 soniya. Mashinalarga yaqin o'tsangiz, ball ko'payadi.</p>
       </div>
+      <div class="bosh-t">
+      <button class="tugma-i" id="sozla" type="button" aria-label="Poyga sozlamalari"><svg viewBox="0 0 24 24"><path d="M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9"/><circle cx="15.2" cy="7.5" r="2.3"/><circle cx="8.7" cy="16.5" r="2.3"/></svg></button>
       <button class="tugma-i" id="tovush" type="button" aria-label="Ovoz" aria-pressed="true">
         <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="yoqiq" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="ochiq" d="m16 9.5 5 5m0-5-5 5"/></svg>
       </button>
+      </div>
     </header>
 
     <div class="past">
@@ -38,15 +41,16 @@
         <button class="tugma-i" id="keyingi" type="button" aria-label="Keyingi mashina"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
       </div>
       <button class="katta" id="boshla" type="button" disabled>Poygani boshlash</button>
+      <div class="turlar">
+        <button type="button" data-tur="kunlik"><svg viewBox="0 0 24 24"><path d="M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4M9.5 15l2 2 3.5-3.5"/></svg><b>Kunlik yo'l</b><small id="t-kunlik">3 ta urinish</small></button>
+        <button type="button" data-tur="savol"><svg viewBox="0 0 24 24"><path d="M9 9.2a3 3 0 1 1 4.4 2.7c-.9.5-1.4 1.1-1.4 2.1M12 17.3v.1"/><circle cx="12" cy="12" r="8.6"/></svg><b>Savolli</b><small>to'g'ri polosa</small></button>
+        <button type="button" data-tur="dost"><svg viewBox="0 0 24 24"><circle cx="8.6" cy="8.5" r="3.1"/><circle cx="16.4" cy="9.4" r="2.5"/><path d="M3.2 19c.3-3.2 2.5-5 5.4-5s5.1 1.8 5.4 5M15.6 14.2c2.8-.3 4.8 1.4 5.2 4.3"/></svg><b>Do'st bilan</b><small>jonli yoki havola</small></button>
+      </div>
       <dl class="raqamlar">
         <div><dt>Rekordingiz</dt><dd id="rekord">0</dd></div>
         <div><dt>Shu hafta</dt><dd id="orin">–</dd></div>
         <div><dt>So'mli poyga</dt><dd id="qoldi">–</dd></div>
       </dl>
-      <button class="ulash" id="ulash" type="button" hidden>
-        <span><b id="ulash-nom">Saytdagi hisobga ulash</b><small id="ulash-izoh"></small></span>
-        <svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg>
-      </button>
     </div>
   </main>
 
@@ -57,9 +61,13 @@
       <div class="vaqt"><b id="vaqt">60</b><i id="vaqt-yoy"></i></div>
       <div class="ball"><b id="ball">0</b><span id="jonlar" aria-label="Jonlar"><i></i><i></i><i></i></span></div>
     </div>
+    <div id="kuchlar"></div>
+    <div id="savol" hidden></div>
+    <div id="raqib" hidden><b></b><span id="raqibf"></span></div>
     <div id="sana" aria-live="assertive"></div>
     <div id="xabar"></div>
     <p id="yoriq" hidden></p>
+    <p id="polis" hidden></p>
     <div class="hud-past">
       <div class="tezlik"><b id="tezlik">0</b><span>km/soat</span></div>
       <button id="nitro" type="button" aria-label="Nitro"><i></i><span>NITRO</span></button>
@@ -71,9 +79,12 @@
   <section id="jadval" class="bet" data-view="jadval" hidden>
     <h2>Jadval</h2>
     <div class="tanlov" role="tablist">
-      <button type="button" role="tab" data-top="week" aria-selected="true">Shu hafta</button>
-      <button type="button" role="tab" data-top="all" aria-selected="false">Hamma vaqt</button>
+      <button type="button" role="tab" data-top="week" aria-selected="true">Hafta</button>
+      <button type="button" role="tab" data-top="kun" aria-selected="false">Bugun</button>
+      <button type="button" role="tab" data-top="guruh" aria-selected="false">Guruhlar</button>
+      <button type="button" role="tab" data-top="all" aria-selected="false">Umumiy</button>
     </div>
+    <p id="top-izoh" class="izoh"></p>
     <ol id="top"></ol>
     <p id="top-men" class="men" hidden></p>
   </section>
@@ -85,16 +96,39 @@
       <button class="tugma-i" id="ai-tozala" type="button" aria-label="Suhbatni tozalash" hidden><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.8h4V7M7 7l.8 12.2h8.4L17 7M10.3 10.5v5.4M13.7 10.5v5.4"/></svg></button>
     </div>
     <div id="suhbat" aria-live="polite"></div>
+    <div id="ai-ilova" hidden><img alt="Yuboriladigan rasm"><button type="button" aria-label="Rasmni olib tashlash"><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
     <form id="ai-forma">
+      <button type="button" class="yon" id="ai-rasm" aria-label="Rasm yuborish"><svg viewBox="0 0 24 24"><path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20v11H4z"/><circle cx="12" cy="13.2" r="3.2"/></svg></button>
+      <input type="file" id="ai-fayl" accept="image/*" hidden>
       <textarea id="ai-matn" rows="1" maxlength="2000" placeholder="Savolingizni yozing" aria-label="AI'ga savol"></textarea>
+      <button type="button" class="yon" id="ai-ovoz" aria-label="Ovozli xabar"><svg viewBox="0 0 24 24"><rect x="9" y="3.8" width="6" height="10.4" rx="3"/><path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6V21"/></svg></button>
       <button type="submit" aria-label="Yuborish"><svg viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></svg></button>
     </form>
+  </section>
+
+  <!-- O'qish -->
+  <section id="oqish" class="bet aylanma" data-view="oqish" hidden>
+    <h2>O'qish</h2>
+    <div id="oqish-ichi"></div>
+  </section>
+
+  <!-- Hisob -->
+  <section id="hisob" class="bet aylanma" data-view="hisob" hidden>
+    <div id="hisob-ichi"></div>
+  </section>
+
+  <!-- Ichki sahifa: dars, garaj, uy vazifa... -->
+  <section id="ichki" class="bet" hidden>
+    <div class="ichki-bosh"><button class="tugma-i" id="orqaga" type="button" aria-label="Orqaga"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button><h2 id="ichki-nom"></h2></div>
+    <div id="ichki-ichi"></div>
   </section>
 
   <nav id="menyu">
     <button type="button" data-tab="poyga" aria-current="page"><svg viewBox="0 0 24 24"><path d="M6 21V4m0 .5h12.5l-3 4.2 3 4.3H6"/></svg>Poyga</button>
     <button type="button" data-tab="jadval"><svg viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5c0 3 1.3 4.6 3.7 5M16 6h3.5c0 3-1.3 4.6-3.7 5M12 14v3.5M8.5 20.5h7M12 17.5v3"/></svg>Jadval</button>
+    <button type="button" data-tab="oqish"><svg viewBox="0 0 24 24"><path d="M12 6.6C10 5.2 7.4 4.7 4 5v13c3.4-.3 6 .2 8 1.6 2-1.4 4.6-1.9 8-1.6V5c-3.4-.3-6 .2-8 1.6zM12 6.6v13"/></svg>O'qish</button>
     <button type="button" data-tab="ai"><svg viewBox="0 0 24 24"><path d="M5 5.5h14v10.5h-7.5L7 20v-4H5zM9 10.7h.01M12 10.7h.01M15 10.7h.01"/></svg>AI</button>
+    <button type="button" data-tab="hisob" id="m-hisob"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.7"/><path d="M4.8 20c.5-4 3.4-6 7.2-6s6.7 2 7.2 6"/></svg>Men<i hidden></i></button>
   </nav>
 
   <!-- Oynalar -->
@@ -103,9 +137,10 @@
       <p id="n-sarlavha"></p>
       <strong id="n-ball">0</strong>
       <ul id="n-qator"></ul>
+      <p id="n-dost" hidden></p>
       <div id="n-som"></div>
       <button class="katta" id="n-yana" type="button">Yana bir marta</button>
-      <div class="ikki"><button type="button" id="n-ulash">Do'stga yuborish</button><button type="button" id="n-uyga">Bosh sahifa</button></div>
+      <div class="ikki"><button type="button" id="n-ulash">Do'stni chaqirish</button><button type="button" id="n-uyga">Bosh sahifa</button></div>
     </div>
   </div>
   <div class="parda" id="pauza-oyna" role="dialog" aria-modal="true" aria-label="Poyga to'xtab turibdi" hidden>
@@ -126,6 +161,7 @@
 
   <noscript>Bu o'yin uchun JavaScript kerak.</noscript>
   <script src="ilova.js"></script>
+  <script src="bolim.js"></script>
   <script src="poyga.js" async></script>
 </body>
 

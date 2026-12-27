@@ -544,117 +544,161 @@
     box.replaceChildren(card);
   }
 
+  const davomatSoni = (d) => {
+    const n = (f) => d.users.filter(f).length;
+    return `✅ Keldi: ${n((u) => u.status === 'keldi')} · ⏰ Kechikdi: ${n((u) => u.status === 'kechikdi')} · ⚪ Kirmagan: ${n((u) => !u.status || u.status === 'kelmadi')}`;
+  };
+
+  // Bitta o'quvchining qatori. eski — oldingi holati: yangi kelgan javob miltillab ko'rinadi (+1 ball ko'k, xato qizil)
+  function studentRow(u, eski) {
+    const d = att.data;
+    const row = el('div', `att-row${u.status ? '' : ' is-absent'}`);
+    row.dataset.uid = u.id;
+    const who = el('div', 'att-row__who');
+    const meta = el('div', 'att-row__meta');
+    meta.append(el('strong', '', u.name));
+    const tag = u.online
+      ? el('small', 'att-presence is-online', u.status && !u.manual ? '🟢 Kirgan · avto' : '🟢 Kirgan')
+      : el('small', 'att-presence', u.status ? (u.manual ? 'Qo‘lda belgilangan' : 'Avval kirgan') : '⚪ Kirmagan');
+    meta.append(tag);
+    who.append(avatarEl(u.name, u.avatar), meta);
+
+    const st = el('div', 'att-status');
+    STATUS.forEach(([id, label, pic]) => {
+      const b = el('button', `att-status__btn att-status__btn--${id}${u.status === id ? ' is-on' : ''}`);
+      b.append(el('span', 'att-status__pic', pic), el('small', '', label));
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.type = 'button';
+      b.addEventListener('click', () => saveMark(u, u.status === id ? null : id, u.status === id ? 0 : null));  // null — ball o'zgarmaydi
+      st.append(b);
+    });
+
+    const pts = el('div', 'att-points');
+    if (u.status === 'kelmadi') {
+      pts.append(el('strong', 'att-points__minus', '−1 ball'));
+    } else {
+      const q = u.quiz;
+      const oldingi = q && eski?.quiz?.id === q.id ? eski.quiz.marks : null;
+      const yangi = q ? q.marks.map((mk, i) => mk !== null && oldingi?.[i] === null) : [];
+      if (q) {
+        const qinfo = el('div', 'att-qinfo');
+        const oxirgi = yangi.lastIndexOf(true);
+        const jami = el('strong', 'att-ball', `${u.points || 0} ball`);
+        if (oxirgi >= 0) {
+          const nechta = q.marks.filter((mk, i) => yangi[i] && mk).length;
+          jami.append(el('span', `att-ball__pop ${nechta ? 'is-plus' : 'is-zero'}`, nechta ? `+${nechta}` : '✗'));
+        }
+        const stateText = q.status === 'done' || q.saved
+          ? `${q.marks.includes(null) ? '⏹ Test yopildi' : '✅ Tugatdi'}: ${q.correct}/${q.total} to'g'ri`
+          : (q.status === 'running' ? `✏️ Yechmoqda: ${q.correct}/${q.total} to'g'ri` : '📩 Test yuborildi');
+        qinfo.append(jami, el('small', q.saved ? 'att-qstate is-saved' : 'att-qstate', stateText));
+        pts.append(qinfo);
+      }
+      const scale = el('div', 'att-pts');
+      for (let i = 0; i <= Math.max(d.max, q ? q.total : 0); i += 1) {
+        // Test bo'lsa: 1, 2, 3… tugmalar — shu raqamli savol: to'g'ri = ko'k, xato = qizil
+        const mk = q && i > 0 ? q.marks[i - 1] : undefined;
+        const qCls = mk === true ? ' is-ok' : (mk === false ? ' is-bad' : '');
+        const b = el('button', `att-pt${!q && Math.max(0, u.points || 0) === i && u.status ? ' is-selected' : ''}${!q && i > 0 && i <= (u.points || 0) && u.status ? ' is-filled' : ''}${qCls}${yangi[i - 1] ? ' is-new' : ''}`, String(i));
+        if (mk !== undefined && mk !== null) b.title = `${i}-savol: ${mk ? "to'g'ri (+1 ball)" : 'xato (ball yo\'q)'}`;
+        b.type = 'button';
+        b.disabled = !u.status;
+        if (!b.title) b.title = u.status ? `${i} ball` : "O'quvchi hali kirmagan";
+        b.addEventListener('click', () => saveMark(u, u.status, i));
+        scale.append(b);
+      }
+      pts.append(scale);
+    }
+    row.append(who, st, pts, homeworkCell(u.homework));
+    return row;
+  }
+
+  function saveBar(d) {
+    const tested = d.users.filter((u) => u.quiz);
+    if (!tested.length && !d.session?.active) return null;
+    if (d.session ? d.session.saved : tested.every((u) => u.quiz.status === 'done')) {
+      return el('div', 'notice notice--success att-saved-note', `✅ Saqlangan: ${tested.length} ta o'quvchi o'z ballini oldi.`);
+    }
+    const tugatgan = tested.filter((u) => u.quiz.status === 'done').length;
+    const save = el('button', 'btn btn--primary btn--lg att-save');
+    save.type = 'button';
+    save.append(icon('check'), el('span', '', `Saqlash va testni tugatish (${tugatgan}/${tested.length} tugatdi)`));
+    save.title = "Ballar har javobda darhol beriladi. Bu tugma testni tugatadi: tugatmaganlar boshqa javob bera olmaydi";
+    save.addEventListener('click', async () => {
+      const open = att.data.users.filter((u) => u.quiz && u.quiz.status !== 'done').length;
+      if (open && !window.confirm(`${open} ta o'quvchi hali tugatmagan. Saqlansa, ularning testi tugaydi, olgan ballari qoladi. Saqlaymizmi?`)) return;
+      save.disabled = true;
+      try {
+        const r = await api('/api/attendance/save', { method: 'POST', body: { day: att.day } });
+        await loadAttendance(att.day, { sync: false, full: true });
+        window.alert(`Test saqlandi ✅ ${r.saved} ta o'quvchi, jami ${r.total} ball.`);
+      } catch (err) {
+        save.disabled = false;
+        if (!handleAuthError(err)) window.alert(err.message);
+      }
+    });
+    return save;
+  }
+
   function renderStudentListCard() {
     const box = $('att-list-box');
     if (!box || !att.data) return;
     const d = att.data;
     const card = el('div', 'card att-table');
-    const keldi = d.users.filter((u) => u.status === 'keldi').length;
-    const kech = d.users.filter((u) => u.status === 'kechikdi').length;
-    const absent = d.users.filter((u) => !u.status || u.status === 'kelmadi').length;
-
     const isLiveDay = att.day === d.today || Boolean(d.session?.active);
     const head = el('div', 'list-card__head');
     head.append(
       el('h2', '', 'Davomat va ball'),
       el('span', 'pill att-auto-pill', isLiveDay ? '🟢 Avto-davomat faol' : '📅 Tarix'),
-      el('span', 'list-card__hint', `✅ Keldi: ${keldi} · ⏰ Kechikdi: ${kech} · ⚪ Kirmagan: ${absent}`),
+      el('span', 'list-card__hint', davomatSoni(d)),
     );
     card.append(head);
 
     if (!d.users.length) card.append(el('p', 'empty empty--inline', "Hali o'quvchi yo'q"));
-    d.users.forEach((u) => {
-      const row = el('div', `att-row${u.status ? '' : ' is-absent'}`);
-      const who = el('div', 'att-row__who');
-      const meta = el('div', 'att-row__meta');
-      meta.append(el('strong', '', u.name));
-      const tag = u.online
-        ? el('small', 'att-presence is-online', u.status && !u.manual ? '🟢 Kirgan · avto' : '🟢 Kirgan')
-        : el('small', 'att-presence', u.status ? (u.manual ? 'Qo‘lda belgilangan' : 'Avval kirgan') : '⚪ Kirmagan');
-      meta.append(tag);
-      who.append(avatarEl(u.name, u.avatar), meta);
-
-      const st = el('div', 'att-status');
-      STATUS.forEach(([id, label, pic]) => {
-        const b = el('button', `att-status__btn att-status__btn--${id}${u.status === id ? ' is-on' : ''}`);
-        b.append(el('span', 'att-status__pic', pic), el('small', '', label));
-        b.title = label;
-        b.setAttribute('aria-label', label);
-        b.type = 'button';
-        b.addEventListener('click', () => saveMark(u, u.status === id ? null : id, u.status === id ? 0 : Math.max(0, u.points || 0)));
-        st.append(b);
-      });
-
-      const pts = el('div', 'att-points');
-      if (u.status === 'kelmadi') {
-        pts.append(el('strong', 'att-points__minus', '−1 ball'));
-      } else {
-        const q = u.quiz;
-        if (q) {
-          const qinfo = el('div', 'att-qinfo');
-          const marks = el('span', 'att-marks');
-          q.marks.forEach((mk) => marks.append(el('span', mk === null ? '' : (mk ? 'is-ok' : 'is-bad'), mk === null ? '·' : (mk ? '✓' : '✗'))));
-          const stateText = q.status === 'done' || q.saved
-            ? `✅ ${q.correct}/${q.total} to'g'ri · +${q.correct} ball berildi`
-            : (q.status === 'running' ? `✏️ Yechmoqda · ${q.correct}/${q.total} to'g'ri (+${q.correct} ball)` : '📩 Test yuborildi');
-          qinfo.append(marks, el('small', q.saved ? 'att-qstate is-saved' : 'att-qstate', stateText));
-          pts.append(qinfo);
-        }
-        const scale = el('div', 'att-pts');
-        for (let i = 0; i <= d.max; i += 1) {
-          // Test bo'lsa: 1, 2, 3… tugmalar — shu raqamli savol: to'g'ri = ko'k, xato = qizil
-          const mk = q && i > 0 ? q.marks[i - 1] : undefined;
-          const qCls = mk === true ? ' is-ok' : (mk === false ? ' is-bad' : '');
-          const b = el('button', `att-pt${!q && Math.max(0, u.points || 0) === i && u.status ? ' is-selected' : ''}${!q && i > 0 && i <= (u.points || 0) && u.status ? ' is-filled' : ''}${qCls}`, String(i));
-          if (mk !== undefined && mk !== null) b.title = `${i}-savol: ${mk ? "to'g'ri (+1 ball)" : 'xato (ball yo\'q)'}`;
-          b.type = 'button';
-          b.disabled = !u.status;
-          if (!b.title) b.title = u.status ? `${i} ball` : "O'quvchi hali kirmagan";
-          b.addEventListener('click', () => saveMark(u, u.status, i));
-          scale.append(b);
-        }
-        pts.append(scale);
-      }
-      row.append(who, st, pts, homeworkCell(u.homework));
-      card.append(row);
-    });
-
-    const tested = d.users.filter((u) => u.quiz);
-    if (tested.length || d.session?.active) {
-      const open = tested.filter((u) => u.quiz.status !== 'done').length;
-      if (d.session?.saved) {
-        card.append(el('div', 'notice notice--success att-saved-note', `✅ Saqlangan — ${tested.length} ta o'quvchiga ballar berildi.`));
-      }
-      const save = el('button', 'btn btn--primary btn--lg att-save');
-      save.type = 'button';
-      save.append(icon('check'), el('span', '', d.session?.saved
-        ? `Qayta saqlash (${tested.length})`
-        : `Testni yopish (${tested.length})`));
-      save.title = "Ballar har javobda darhol beriladi. Bu tugma testni yopadi (tugatmaganlar boshqa javob bera olmaydi)";
-      save.addEventListener('click', async () => {
-        if (open && !window.confirm(`${open} ta o'quvchi hali tugatmagan. Saqlansa, ularning testi yopiladi (ballari allaqachon berilgan). Yopamizmi?`)) return;
-        save.disabled = true;
-        try {
-          const r = await api('/api/attendance/save', { method: 'POST', body: { day: att.day } });
-          await loadAttendance(att.day, { sync: false, full: true });
-          window.alert(`Test yopildi ✅ ${r.saved} ta o'quvchi, jami ${r.total} ball.`);
-        } catch (err) {
-          save.disabled = false;
-          if (!handleAuthError(err)) window.alert(err.message);
-        }
-      });
-      card.append(save);
-    }
+    d.users.forEach((u) => card.append(studentRow(u)));
+    const bar = saveBar(d);
+    if (bar) card.append(bar);
     box.replaceChildren(card);
+  }
+
+  // Jonli yangilanish: faqat o'zgargan o'quvchining qatori almashadi (ro'yxat qimirlamaydi, bosilayotgan tugma yo'qolmaydi)
+  function applyLive(fresh) {
+    const d = att.data;
+    const box = $('att-list-box');
+    const eskilar = new Map(d.users.map((u) => [u.id, { ...u }]));
+    if (!box?.firstChild || fresh.users.length !== d.users.length || fresh.users.some((u) => !eskilar.has(u.id))) return false;
+    const sessiya = JSON.stringify(fresh.session) !== JSON.stringify(d.session);
+    d.session = fresh.session;
+    const yangilar = new Map(fresh.users.map((u) => [u.id, u]));
+    d.users.forEach((u) => {
+      const eski = eskilar.get(u.id);
+      Object.assign(u, yangilar.get(u.id));  // o'sha obyektning o'zi: qatordagi tugmalar shunga bog'langan
+      if (JSON.stringify(eski) === JSON.stringify(u)) return;
+      box.querySelector(`.att-row[data-uid="${u.id}"]`)?.replaceWith(studentRow(u, eski));
+    });
+    box.querySelector('.list-card__hint').textContent = davomatSoni(d);
+    const tugma = box.querySelector('.att-save'), yangi = saveBar(d);
+    if (tugma && yangi?.matches('.att-save')) tugma.lastChild.textContent = yangi.lastChild.textContent;
+    else {
+      box.querySelectorAll('.att-save, .att-saved-note').forEach((x) => x.remove());
+      if (yangi) box.firstChild.append(yangi);
+    }
+    if (sessiya) renderTestCard();
+    boshlashMatni();
+    return true;
+  }
+
+  function boshlashMatni() {
+    const span = document.querySelector('.att-start-test span');
+    if (!span || !att.data || !draftTotal()) return;
+    const n = (att.data.users || []).filter((u) => u.online || u.status === 'keldi' || u.status === 'kechikdi').length;
+    span.textContent = `Boshlash — kirganlarga yuborish (${n} kishi · ${draftTotal()} ta savol)`;
   }
 
   function updateMarkDynamic() {
     renderStudentListCard();
-    const startBtnSpan = document.querySelector('.att-start-test span');
-    if (startBtnSpan && att.data && draftTotal()) {
-      const presentCount = (att.data.users || []).filter((u) => u.online || u.status === 'keldi' || u.status === 'kechikdi').length;
-      startBtnSpan.textContent = `Boshlash — kirganlarga yuborish (${presentCount} kishi · ${draftTotal()} ta savol)`;
-    }
+    boshlashMatni();
   }
 
   function renderAttendance() {
@@ -709,20 +753,38 @@
       loadAttendance(att.day, { sync: att.step === 'mark', full: true });
       Oyin.loadPeople?.();
     };
-    // Avto-davomat va test natijalari har 4 soniyada o'zi yangilanib turadi (test tanlovini buzmasdan)
-    setInterval(async () => {
+    // Jonli: test ketayotganda har soniyada, aks holda har 4 soniyada. O'zgarish bo'lmasa server bir necha bayt qaytaradi.
+    // Uy vazifa holati va yangi o'quvchilar uchun har 20 soniyada to'liq ro'yxat olinadi (test tanlovini buzmasdan).
+    let belgi = '', toliq = Date.now();
+    const jonli = async () => {
       const view = document.querySelector('.view[data-view="attendance"]');
-      if (!view || view.hidden || document.hidden || att.step !== 'mark' || !att.data) return;
-      try {
-        const fresh = await api(attUrl(att.day, att.day === att.data.today || Boolean(att.data.session?.active)));
-        const sessionChanged = JSON.stringify(fresh.session) !== JSON.stringify(att.data.session);
-        const usersChanged = JSON.stringify(fresh.users) !== JSON.stringify(att.data.users);
-        if (!sessionChanged && !usersChanged) return;
-        att.data = fresh;
-        if (sessionChanged) renderTestCard();
-        updateMarkDynamic();
-      } catch { /* keyingi safar */ }
-    }, 4000);
+      const kun = att.day, guruh = att.group;
+      let kut = 4000;
+      if (view && !view.hidden && !document.hidden && att.step === 'mark' && att.data) {
+        try {
+          if (Date.now() - toliq > 20000) {
+            toliq = Date.now();
+            const fresh = await api(attUrl(kun, true));
+            if (kun === att.day && guruh === att.group && att.step === 'mark' && !applyLive(fresh)) {
+              att.data = fresh;
+              renderTestCard();
+              updateMarkDynamic();
+            }
+          } else {
+            const q = new URLSearchParams({ day: kun, v: belgi });
+            if (guruh) q.set('group', String(guruh));
+            const r = await api(`/api/attendance/live?${q}`);
+            if (r.users && kun === att.day && guruh === att.group && att.step === 'mark') {
+              if (applyLive(r)) belgi = r.v;
+              else toliq = 0;
+            }
+          }
+        } catch { /* keyingi safar */ }
+        if (att.data?.session?.active) kut = 1000;
+      }
+      setTimeout(jonli, kut);
+    };
+    jonli();
   }
 
   // ---------------- Test (o'quvchi — Ball berishdan yuborilgan test) ----------------
@@ -850,7 +912,18 @@
       buttons.forEach((x) => { x.disabled = true; });
       b?.classList.add('is-chosen');
       try {
-        const r = await api(`/api/lesson-quiz/${q.id}/answer`, { method: 'POST', body: i < 0 ? { timeout: true } : { choice: i } });
+        const r = await api(`/api/lesson-quiz/${q.id}/answer`, { method: 'POST', body: i < 0 ? { timeout: true, savol: q.index } : { choice: i, savol: q.index } });
+        if (r.yopildi) {
+          lesson.busy = false;
+          lesson.quiz = r.quiz;
+          renderLesson();
+          window.alert("Ustoz testni tugatdi. Olgan ballaringiz saqlandi ✅");
+          return;
+        }
+        if (r.chosen >= 0 && buttons[r.chosen] !== b) {  // birinchi bosilgan javob hisoblanadi
+          b?.classList.remove('is-chosen');
+          b = buttons[r.chosen];
+        }
         if (r.timeout) {
           b?.classList.remove('is-chosen');
           timeBox.classList.add('is-over');
@@ -859,7 +932,7 @@
         } else {
           b.classList.remove('is-chosen');
           b.classList.add(r.correct ? 'is-right' : 'is-wrong');
-          b.append(el('span', `quiz__gain ${r.correct ? 'is-plus' : 'is-zero'}`, r.correct ? '+1 ball' : '0 ball'));
+          b.append(el('span', `quiz__gain ${r.gained ? 'is-plus' : 'is-zero'}`, r.gained ? '+1 ball' : '0 ball'));
         }
         if (!r.correct && buttons[r.right]) buttons[r.right].classList.add('is-right');
         if (progress.children[q.index]) progress.children[q.index].className = r.correct ? 'is-right' : 'is-wrong';
@@ -899,7 +972,20 @@
       : "Javobni bosing — keyingi savolga o'tasiz."));
     root.append(card);
   }
-  if (!isOwner) viewLoaders.lesson = () => { lesson.last = null; lesson.busy = false; loadLesson(); };
+  if (!isOwner) {
+    viewLoaders.lesson = () => { lesson.last = null; lesson.busy = false; loadLesson(); };
+    // «Test» bo'limi ochiq turganda ustoz test boshlasa yoki tugatsa — sahifani yangilamasdan darhol ko'rinadi
+    window.addEventListener('oyin:dars-testi', (e) => {
+      const view = document.querySelector('.view[data-view="lesson"]');
+      const yangi = e.detail, eski = lesson.quiz;
+      if (!view || view.hidden || lesson.busy) return;
+      const boshqa = (yangi?.id ?? 0) !== (eski?.id ?? 0);
+      const tugadi = yangi?.status === 'done' && (eski?.status !== 'done' || eski.saved !== yangi.saved);
+      if (!boshqa && !tugadi) return;
+      lesson.quiz = yangi;
+      renderLesson();
+    });
+  }
   // Boshqa bo'limga o'tsa — taymer to'xtaydi (server vaqtni baribir hisoblaydi)
   window.addEventListener('hashchange', () => { if (!window.location.hash.startsWith('#lesson')) stopQuizTimer(); });
 })();

@@ -1,7 +1,7 @@
 // Neon shaharning chekka tumanlari: har kvartalning ko'chasi (chiroq, daraxt, to'siq, svetofor), bog'lar, ko'llardagi
 // orol va darvozalar, dengizdagi qayiqlar, port, stadion, minora, charxpalak va pagodalar. Hammasi faqat mashina
 // yaqinlashganda yasaladi va uzoqlashganda o'chiriladi. Qaysi kvartalda nima turishi — util.js ga qo'shilgan TUR da.
-// Bu fayl brauzerga alohida yuklanmaydi: py/build_shuto.mjs uni o'yinga qo'shib yig'adi.
+// Bu fayl brauzerga alohida yuklanmaydi: static/js/build_shuto.mjs uni o'yinga qo'shib yig'adi.
 import * as THREE from 'three';
 import { G, QG } from './geo.js';
 import { A } from './atlas.js';

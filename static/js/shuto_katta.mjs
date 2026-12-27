@@ -1,10 +1,10 @@
 // Neon shaharni kattalashtirish. Eski shahar (10×10 kvartal, 1,2 km) o'rtada aynan o'z holicha turadi: binolari,
 // daraxtlari, uylarining raqami va manzili. Uning atrofida birinchi kattalashtirish (20×20, 2,4 km) — u ham o'zgarmaydi,
 // undan keyin chekka tumanlar: hammasi bo'lib 50×50 kvartal, 6 km × 6 km.
-// Bu yerda faqat 2-oyin kodining qaysi joyi nimaga almashishi yozilgan; uni py/build_shuto.mjs ishlatadi.
+// Bu yerda faqat 2-oyin kodining qaysi joyi nimaga almashishi yozilgan; uni static/js/build_shuto.mjs ishlatadi.
 //
-// Shahar qancha katta bo'lsa ham xotira va tezlik bir xil: binolar faqat mashina atrofida turadi (py/shuto_oqim.js),
-// chekka tumanlarning ko'chasi, bog'lari va inshootlari ham (py/shuto_yangi.js).
+// Shahar qancha katta bo'lsa ham xotira va tezlik bir xil: binolar faqat mashina atrofida turadi (static/js/shuto_oqim.js),
+// chekka tumanlarning ko'chasi, bog'lari va inshootlari ham (static/js/shuto_yangi.js).
 
 const E = 3000, AVE = E / 120; // shahar chegarasi: markazdan, metr va kvartal
 
@@ -120,7 +120,7 @@ const jim = names => { const o = { p: [] }; for (const n of names) o[n] = () => 
   { const s = r.s(); r.s(9001); for (const [c, w] of NEW) joy(c, w); r.s(s); } X.r = r; const mod = (a, b) => (a % b + b) % b;
   const kesish = (i, j) => { const x = (i - 5) * P, z = (j - 5) * P; for (let k = 0; k < 4; k++)`],
     ['  const lg = new THREE.BufferGeometry();', `  ;for (let i = M0; i <= M1; i++) for (let j = M0; j <= M1; j++) kesish(i, j);
-  // Chekka tumanning bitta kvartali: ko'chasidagi narsalar, belgilari va simlari (py/shuto_yangi.js chaqiradi)
+  // Chekka tumanning bitta kvartali: ko'chasidagi narsalar, belgilari va simlari (static/js/shuto_yangi.js chaqiradi)
   X.qism = (c, w) => { const Q = q, W = wires; q = new QG(); wires = []; joy(c, w); for (const i of c === C1 - 1 ? [c, C1] : [c]) for (const j of w === C1 - 1 ? [w, C1] : [w]) if (!(i >= M0 && i <= M1 && j >= M0 && j <= M1)) kesish(i, j); const o = [q, wires]; q = Q; wires = W; return o; };
   const lg = new THREE.BufferGeometry();`],
     ['if ((i * 7 + j * 3) % 4 === 1) { const k = (i + j) % 4,', 'if (mod(i * 7 + j * 3, 4) === 1) { const k = mod(i + j, 4),'],

@@ -6,8 +6,10 @@ uy sotmoqchi, pul/ball sovg'a qilmoqchi bo'lsa, himoya uni akkauntdan chiqarib y
 
 Davomat: owner sanani tanlaydi, har o'quvchiga Keldi / Kechikdi / Kelmadi va 0..5 ball qo'yadi
 (Kelmadi = -1). «Boshlash» bosilsa o'quvchiga 5 ta HTML/CSS savol boradi — nechta to'g'ri
-bo'lsa, shuncha ball o'sha kunga yoziladi.
+bo'lsa, shuncha ball o'sha kunga yoziladi: har to'g'ri javob — darhol +1 ball, xato — ball yo'q.
+Bir marta berilgan ball qaytarib olinmaydi va ikkinchi marta berilmaydi; hisobning o'zi — ball.py (Rust).
 """
+import hashlib
 import json
 import random
 import secrets
@@ -16,6 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from flask import Blueprint, g, jsonify, request, session
 
+import ball
 import config
 import quiz
 from core import avatar_url, current_user, get_db, get_setting, login_required, owner_required, set_setting
@@ -51,6 +54,11 @@ def _ensure_schema(db) -> None:
         db.execute("ALTER TABLE lesson_quiz ADD COLUMN title TEXT NOT NULL DEFAULT ''")
     if "q_at" not in cols_lq:  # joriy savol ko'rsatilgan vaqt (taymer uchun)
         db.execute("ALTER TABLE lesson_quiz ADD COLUMN q_at REAL NOT NULL DEFAULT 0")
+    if "kalit" not in cols_lq:  # to'g'ri javoblar qisqa yozuvda ("0312"): ball hisobi savol matnlarini har safar o'qimaydi
+        db.execute("ALTER TABLE lesson_quiz ADD COLUMN kalit TEXT NOT NULL DEFAULT ''")
+        for r in db.execute("SELECT id, questions FROM lesson_quiz").fetchall():
+            db.execute("UPDATE lesson_quiz SET kalit = ? WHERE id = ?", (ball.kalit(json.loads(r["questions"])), r["id"]))
+    db.execute("CREATE INDEX IF NOT EXISTS lesson_quiz_kun ON lesson_quiz (day, user_id)")
     cols_ls = {r[1] for r in db.execute("PRAGMA table_info(lesson_session)").fetchall()}
     if "group_id" not in cols_ls:
         db.execute("ALTER TABLE lesson_session ADD COLUMN group_id INTEGER")
@@ -446,21 +454,38 @@ def _shuffle_question(q: dict, rng: random.Random) -> dict:
     }
 
 
-def _assign_quiz(db, user_id: int, day: str, questions: list, title: str, late: bool = False) -> None:
-    """Tanlangan savollarni kirgan o'quvchiga yuborish."""
+def _assign_quiz(db, user_id: int, day: str, questions: list, title: str, late: bool = False, yoq_bolsa: float = 0) -> None:
+    """Tanlangan savollarni kirgan o'quvchiga yuborish. yoq_bolsa — shu vaqtdan beri test berilgan bo'lsa, ikkinchisi yaratilmaydi
+    (o'quvchi sahifasi va ustoz ekrani bir vaqtda so'raganda)."""
+    if yoq_bolsa:
+        _yozuv(db)
+        if db.execute("SELECT 1 FROM lesson_quiz WHERE user_id = ? AND day = ? AND created_at >= ?", (user_id, day, yoq_bolsa)).fetchone():
+            return
     rng = random.Random()
     shuffled = [_shuffle_question(q, rng) for q in questions]
     db.execute("DELETE FROM lesson_quiz WHERE user_id = ? AND day = ?", (user_id, day))
     db.execute(
-        "INSERT INTO lesson_quiz (user_id, day, title, questions, answers, status, created_at) "
-        "VALUES (?, ?, ?, ?, '[]', 'sent', ?)",
-        (user_id, day, title, json.dumps(shuffled, ensure_ascii=False), time.time()),
+        "INSERT INTO lesson_quiz (user_id, day, title, questions, kalit, answers, status, created_at) "
+        "VALUES (?, ?, ?, ?, ?, '[]', 'sent', ?)",
+        (user_id, day, title, json.dumps(shuffled, ensure_ascii=False), ball.kalit(shuffled), time.time()),
     )
     msg = (f"📝 Test boshlandi (kechikib kirdingiz): «{title}» — «Boshlash» ni bosing"
            if late else f"📝 Test boshlandi: «{title}» — «Boshlash» ni bosing")
     db.execute("INSERT INTO notifications (user_key, text, link, t, seen) VALUES (?, ?, ?, ?, 0)",
                (f"u{user_id}", msg[:300], "/panel#lesson", time.time()))
     _push(db, [f"u{user_id}"])
+
+
+def _yozuv(db) -> None:
+    """Shu yerdan commit'gacha bazaga faqat shu so'rov yozadi: ball o'qilib-yozilayotganda boshqa javob oraga kirmaydi."""
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+
+
+def _test_bali(db, user_id: int, day: str) -> int:
+    """O'quvchi shu kungi testda nechta to'g'ri topgan (davomat qatori yo'q bo'lib qolgan bo'lsa, ball shundan tiklanadi)."""
+    q = db.execute("SELECT kalit, answers FROM lesson_quiz WHERE user_id = ? AND day = ? ORDER BY id DESC LIMIT 1", (user_id, day)).fetchone()
+    return ball.sinf([(q["kalit"], q["answers"])])[0].togri if q else 0
 
 
 LATE_AFTER = 60 * 60  # «Boshlash» dan 1 soat o'tgach kirganlar — «Kechikdi», undan oldin — «Keldi»
@@ -492,8 +517,8 @@ def _handle_student_activity(db, user_id: int, now: float) -> None:
         # Test boshlangandan keyin kirgan: 1 soat ichida — «Keldi», 1 soatdan keyin — «Kechikdi»
         status = _late_status(sess, now)
         db.execute(
-            "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, 0, ?, 0)",
-            (day, user_id, status, now),
+            "INSERT OR IGNORE INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, ?, ?, 0)",
+            (day, user_id, status, _test_bali(db, user_id, day), now),
         )
     else:
         status = att["status"]
@@ -503,7 +528,7 @@ def _handle_student_activity(db, user_id: int, now: float) -> None:
             "SELECT 1 FROM lesson_quiz WHERE user_id = ? AND day = ? AND created_at >= ?",
             (user_id, day, sess["started_at"] - 1),
         ).fetchone():
-            _assign_quiz(db, user_id, day, questions, sess["title"] or "Dars testi", late=(status == "kechikdi"))
+            _assign_quiz(db, user_id, day, questions, sess["title"] or "Dars testi", late=(status == "kechikdi"), yoq_bolsa=sess["started_at"] - 1)
 
 
 def _sync_auto_attendance(db, day: str, group: int | None = None) -> None:
@@ -524,50 +549,57 @@ def _sync_auto_attendance(db, day: str, group: int | None = None) -> None:
     allowed = {r["id"] for r in db.execute(sql, (effective_group,) if effective_group else ())}
     existing = {r["user_id"]: r for r in db.execute("SELECT user_id, status, manual FROM attendance WHERE day = ?", (day,))}
     sess_questions = json.loads(sess["questions"] or "[]") if active_sess else []
+    olgan = {r["user_id"] for r in db.execute("SELECT user_id FROM lesson_quiz WHERE day = ? AND created_at >= ?", (day, sess["started_at"] - 1))} if sess_questions else set()
     changed = False
     for uid in sorted(online_ids & allowed):
         if uid in existing:
             st = existing[uid]["status"]
-            if active_sess and st in ("keldi", "kechikdi") and sess_questions and not db.execute(
-                "SELECT 1 FROM lesson_quiz WHERE user_id = ? AND day = ? AND created_at >= ?",
-                (uid, day, sess["started_at"] - 1),
-            ).fetchone():
-                _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=(st == "kechikdi"))
+            if sess_questions and st in ("keldi", "kechikdi") and uid not in olgan:
+                _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=(st == "kechikdi"), yoq_bolsa=sess["started_at"] - 1)
                 changed = True
             continue
         status = _late_status(sess, now) if active_sess else "keldi"
         db.execute(
-            "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, 0, ?, 0)",
-            (day, uid, status, now),
+            "INSERT OR IGNORE INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, ?, ?, 0)",
+            (day, uid, status, _test_bali(db, uid, day), now),
         )
         changed = True
-        if active_sess and sess_questions:
-            _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=(status == "kechikdi"))
+        if sess_questions and uid not in olgan:
+            _assign_quiz(db, uid, day, sess_questions, sess["title"] or "Dars testi", late=(status == "kechikdi"), yoq_bolsa=sess["started_at"] - 1)
     if changed:
         db.commit()
 
 
-def _homework_state(db, user_id: int) -> dict | None:
-    row = db.execute(
-        "SELECT s.status, s.score, s.graded_by, h.title FROM submissions s JOIN homeworks h ON h.id = s.homework_id "
-        "WHERE s.user_id = ? ORDER BY s.id DESC LIMIT 1", (user_id,)).fetchone()
-    if row is None:
-        return None
-    return {"title": row["title"], "status": row["status"], "score": row["score"], "by": row["graded_by"]}
+def _homework_states(db) -> dict:
+    """Har o'quvchining oxirgi uy vazifasi — bitta so'rovda."""
+    return {r["user_id"]: {"title": r["title"], "status": r["status"], "score": r["score"], "by": r["graded_by"]} for r in db.execute(
+        "SELECT s.user_id, s.status, s.score, s.graded_by, h.title FROM submissions s JOIN homeworks h ON h.id = s.homework_id "
+        "WHERE s.id IN (SELECT MAX(a.id) FROM submissions a JOIN homeworks b ON b.id = a.homework_id GROUP BY a.user_id)")}
 
 
-def _quiz_state(db, user_id: int, day: str, saved: bool = False) -> dict | None:
-    q = db.execute("SELECT * FROM lesson_quiz WHERE user_id = ? AND day = ? ORDER BY id DESC LIMIT 1",
-                   (user_id, day)).fetchone()
-    if q is None:
-        return None
-    questions = json.loads(q["questions"])
-    answers = json.loads(q["answers"])
-    marks = [answers[i] == questions[i]["correct"] if i < len(answers) and answers[i] is not None else None
-             for i in range(len(questions))]
-    correct = sum(1 for m in marks if m is True)
-    return {"id": q["id"], "status": q["status"], "marks": marks, "correct": correct,
-            "total": len(questions), "saved": saved}
+def _sinf_testi(db, day: str) -> dict:
+    """Shu kungi testda kim qaysi savolni topdi: butun sinf bitta so'rov va bitta hisob (Rust) bilan."""
+    rows = {r["user_id"]: r for r in db.execute("SELECT id, user_id, status, kalit, answers FROM lesson_quiz WHERE day = ? ORDER BY id", (day,))}
+    return {uid: {"id": r["id"], "status": r["status"], "marks": n.belgi, "correct": n.togri, "total": n.savol}
+            for (uid, r), n in zip(rows.items(), ball.sinf([(r["kalit"], r["answers"]) for r in rows.values()]))}
+
+
+def _davomat(db, day: str, sess, group: int | None) -> list:
+    """Ro'yxatning o'zgarib turadigan qismi: kim kirgan, holati, bali va test belgilari."""
+    jonli = day == _today() or bool(sess and sess["active"] and sess["saved_at"] is None)
+    online_ids = _online_user_ids(db) if jonli else set()
+    saved = bool(sess and sess["saved_at"] is not None)
+    test = _sinf_testi(db, day)
+    sql = ("SELECT u.id, a.status, a.manual, a.points FROM users u LEFT JOIN attendance a ON a.user_id = u.id AND a.day = ?"
+           + (" WHERE u.group_id = ?" if group else "") + " ORDER BY u.name COLLATE NOCASE, u.id")
+    return [{
+        "id": r["id"],
+        "online": r["id"] in online_ids,
+        "status": r["status"],
+        "manual": bool(r["manual"]),
+        "points": r["points"] or 0,
+        "quiz": {**test[r["id"]], "saved": saved} if r["id"] in test else None,
+    } for r in db.execute(sql, (day, group) if group else (day,))]
 
 
 def _session_public(sess) -> dict | None:
@@ -601,26 +633,10 @@ def api_attendance():
     if sync:
         _sync_auto_attendance(db, day, group=group)
     sess = db.execute("SELECT * FROM lesson_session WHERE day = ?", (day,)).fetchone()
-    is_live_day = day == today or bool(sess and sess["active"] and sess["saved_at"] is None)
-    online_ids = _online_user_ids(db) if is_live_day else set()
-    sess_saved = bool(sess and sess["saved_at"] is not None)
-    marks = {r["user_id"]: r for r in db.execute("SELECT * FROM attendance WHERE day = ?", (day,))}
-    users = []
-    sql = "SELECT id, name, avatar, group_id FROM users " + ("WHERE group_id = ? " if group else "") + "ORDER BY name COLLATE NOCASE"
-    for u in db.execute(sql, (group,) if group else ()):
-        a = marks.get(u["id"])
-        users.append({
-            "id": u["id"],
-            "name": u["name"],
-            "avatar": avatar_url(u["avatar"]),
-            "group_id": u["group_id"],
-            "online": u["id"] in online_ids,
-            "status": a["status"] if a else None,
-            "manual": bool(a["manual"]) if a else False,
-            "points": a["points"] if a else 0,
-            "quiz": _quiz_state(db, u["id"], day, saved=sess_saved),
-            "homework": _homework_state(db, u["id"]),
-        })
+    kim = {r["id"]: r for r in db.execute("SELECT id, name, avatar, group_id FROM users")}
+    vazifa = _homework_states(db)
+    users = [{"name": kim[u["id"]]["name"], "avatar": avatar_url(kim[u["id"]]["avatar"]), "group_id": kim[u["id"]]["group_id"],
+              "homework": vazifa.get(u["id"]), **u} for u in _davomat(db, day, sess, group) if u["id"] in kim]
     recorded = [r["day"] for r in db.execute("SELECT DISTINCT day FROM attendance WHERE day LIKE ?", (month + "%",))]
     groups = [{"id": r["id"], "name": r["name"]} for r in db.execute("SELECT id, name FROM groups ORDER BY name COLLATE NOCASE")]
     return jsonify(
@@ -635,6 +651,23 @@ def api_attendance():
     )
 
 
+@bp.get("/api/attendance/live")
+@owner_required
+def api_attendance_live():
+    """Test paytida ustoz ekrani har soniyada shuni so'raydi: o'zgarish bo'lmasa javob bir necha bayt."""
+    day = _day(request.args.get("day"))
+    if not day or day > _today():
+        return jsonify(error="Sanani tanlang"), 400
+    group = request.args.get("group", type=int)
+    db = get_db()
+    _ensure_schema(db)
+    _sync_auto_attendance(db, day, group=group)
+    sess = db.execute("SELECT * FROM lesson_session WHERE day = ?", (day,)).fetchone()
+    users, session_ = _davomat(db, day, sess, group), _session_public(sess)
+    v = hashlib.blake2b(json.dumps([users, session_]).encode(), digest_size=9).hexdigest()
+    return jsonify(v=v) if v == request.args.get("v") else jsonify(v=v, users=users, session=session_)
+
+
 @bp.post("/api/attendance")
 @owner_required
 def api_attendance_set():
@@ -647,16 +680,22 @@ def api_attendance_set():
         return jsonify(error="O'quvchini tanlang"), 400
     if status is not None and status not in STATUSES:
         return jsonify(error="Holat: keldi, kechikdi yoki kelmadi"), 400
-    if isinstance(points, bool) or not isinstance(points, int) or not 0 <= points <= MAX_MANUAL_POINTS:
+    # points: null — faqat holat almashadi, ball o'zgarmaydi (ustoz ekrani bir soniya eskirgan bo'lsa ham ball yo'qolmaydi)
+    if points is not None and (isinstance(points, bool) or not isinstance(points, int) or not 0 <= points <= MAX_MANUAL_POINTS):
         return jsonify(error=f"Ball 0 dan {MAX_MANUAL_POINTS} gacha"), 400
     db = get_db()
     _ensure_schema(db)
     if not db.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
         return jsonify(error="Bunday o'quvchi yo'q"), 404
+    _yozuv(db)
     if status is None:
+        value = 0
         db.execute("DELETE FROM attendance WHERE day = ? AND user_id = ?", (day, user_id))
     else:
         value = ABSENT_POINTS if status == "kelmadi" else points
+        if value is None:
+            eski = db.execute("SELECT status, points FROM attendance WHERE day = ? AND user_id = ?", (day, user_id)).fetchone()
+            value = eski["points"] if eski and eski["status"] != "kelmadi" else _test_bali(db, user_id, day)
         db.execute(
             "INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, ?, ?, 1) "
             "ON CONFLICT(day, user_id) DO UPDATE SET status = excluded.status, points = excluded.points, "
@@ -664,7 +703,7 @@ def api_attendance_set():
             (day, user_id, status, value, time.time()),
         )
     db.commit()
-    return jsonify(ok=True, points=ABSENT_POINTS if status == "kelmadi" else (points if status else 0))
+    return jsonify(ok=True, points=value)
 
 
 @bp.post("/api/attendance/settings")
@@ -858,7 +897,8 @@ def api_attendance_quiz_all():
 @bp.post("/api/attendance/save")
 @owner_required
 def api_attendance_save():
-    """«Saqlash»: shu kungi test natijalari hammaga ball bo'lib yoziladi va test yopiladi."""
+    """«Saqlash»: test tugaydi, hamma o'z ballini oladi. Ballar har javobda berib borilgan, shuning uchun bu yerda qayta
+    qo'shilmaydi: tugma necha marta bosilsa ham ball ikki marta berilmaydi va ustoz qo'lda qo'ygan ball o'zgarmaydi."""
     data = request.get_json(silent=True) or {}
     day = _day(data.get("day"))
     if not day:
@@ -866,26 +906,22 @@ def api_attendance_save():
     db = get_db()
     _ensure_schema(db)
     now = time.time()
-    saved, total = 0, 0
-    for q in db.execute("SELECT * FROM lesson_quiz WHERE day = ? ORDER BY id", (day,)).fetchall():
-        questions = json.loads(q["questions"])
-        answers = json.loads(q["answers"])
-        right = sum(1 for k, a in enumerate(answers) if k < len(questions) and a == questions[k]["correct"])
-        cur = db.execute(
-            "UPDATE attendance SET points = ?, updated_at = ? WHERE day = ? AND user_id = ? AND status != 'kelmadi'",
-            (right, now, day, q["user_id"]),
-        )
-        if q["status"] != "done":
-            db.execute("UPDATE lesson_quiz SET status = 'done' WHERE id = ?", (q["id"],))
-        if cur.rowcount:
-            saved += 1
-            total += right
-            notify(f"u{q['user_id']}", f"📝 Dars testi saqlandi: +{right} ball", "/panel#rating")
-    sess_cur = db.execute("UPDATE lesson_session SET active = 0, saved_at = ? WHERE day = ?", (now, day))
-    db.commit()
-    if not saved and not sess_cur.rowcount:
+    _yozuv(db)
+    sess = db.execute("SELECT saved_at FROM lesson_session WHERE day = ?", (day,)).fetchone()
+    birinchi = sess is None or sess["saved_at"] is None
+    kelgan = {r["user_id"] for r in db.execute("SELECT user_id FROM attendance WHERE day = ? AND status != 'kelmadi'", (day,))}
+    natija = {uid: t for uid, t in _sinf_testi(db, day).items() if uid in kelgan}
+    if not natija and sess is None:
+        db.rollback()
         return jsonify(error="Saqlanadigan test yo'q: avval savollarni tanlab «Boshlash» ni bosing"), 400
-    return jsonify(ok=True, saved=saved, total=total)
+    ochiq = db.execute("UPDATE lesson_quiz SET status = 'done' WHERE day = ? AND status != 'done'", (day,)).rowcount
+    db.execute("UPDATE lesson_session SET active = 0, saved_at = COALESCE(saved_at, ?) WHERE day = ?", (now, day))
+    if birinchi and (sess is not None or ochiq):   # qayta bosilsa — ikkinchi xabar bormaydi
+        db.executemany("INSERT INTO notifications (user_key, text, link, t, seen) VALUES (?, ?, '/panel#rating', ?, 0)",
+                       [(f"u{uid}", f"📝 Dars testi saqlandi: {t['correct']}/{t['total']} to'g'ri, +{t['correct']} ball", now) for uid, t in natija.items()])
+        _push(db, [f"u{uid}" for uid in natija])
+    db.commit()
+    return jsonify(ok=True, saved=len(natija), total=sum(t["correct"] for t in natija.values()))
 
 
 def _my_quiz(db, user_id: int):
@@ -929,9 +965,7 @@ def _quiz_review(questions: list, answers: list) -> list:
 def _quiz_public(db, q) -> dict:
     questions = json.loads(q["questions"])
     answers = json.loads(q["answers"])
-    marks = [answers[i] == questions[i]["correct"] if i < len(answers) and answers[i] is not None else None
-             for i in range(len(questions))]
-    correct = sum(1 for m in marks if m is True)
+    natija = ball.sinf([(q["kalit"], q["answers"])])[0]
     sess = db.execute("SELECT saved_at FROM lesson_session WHERE day = ?", (q["day"],)).fetchone()
     saved = bool(sess and sess["saved_at"] is not None)
     out = {
@@ -941,8 +975,8 @@ def _quiz_public(db, q) -> dict:
         "status": q["status"],
         "count": len(questions),
         "index": len(answers),
-        "marks": marks,
-        "score": correct,
+        "marks": natija.belgi,
+        "score": natija.togri,
         "saved": saved,
         "seconds": QUIZ_SECONDS,
         "left": _quiz_left(q),
@@ -985,53 +1019,80 @@ def api_lesson_quiz_begin(qid: int):
     return jsonify(quiz=_quiz_public(db, db.execute("SELECT * FROM lesson_quiz WHERE id = ?", (qid,)).fetchone()))
 
 
+def _ball_ber(db, user_id: int, day: str, r: ball.Javob) -> int:
+    """To'g'ri javobga darhol +1 ball. Bor ballga qo'shiladi: ustoz qo'lda qo'ygani ham, shu kungi oldingi testniki ham saqlanadi."""
+    now = time.time()
+    a = db.execute("SELECT status FROM attendance WHERE day = ? AND user_id = ?", (day, user_id)).fetchone()
+    if a is None:   # ustoz belgini olib tashlagan bo'lsa ham o'quvchi testda — ball yo'qolmaydi
+        sess = db.execute("SELECT started_at FROM lesson_session WHERE day = ?", (day,)).fetchone()
+        db.execute("INSERT INTO attendance (day, user_id, status, points, updated_at, manual) VALUES (?, ?, ?, ?, ?, 0)",
+                   (day, user_id, _late_status(sess, now) if sess else "keldi", r.jami, now))
+    elif a["status"] == "kelmadi" or not r.togri:
+        return 0
+    else:
+        db.execute("UPDATE attendance SET points = points + 1, updated_at = ? WHERE day = ? AND user_id = ?", (now, day, user_id))
+    return int(r.togri)
+
+
 @bp.post("/api/lesson-quiz/<int:qid>/answer")
 @login_required
 def api_lesson_quiz_answer(qid: int):
     user = current_user()
     body = request.get_json(silent=True) or {}
-    choice = body.get("choice")
+    choice, savol = body.get("choice"), body.get("savol")
+    savol = savol if isinstance(savol, int) and not isinstance(savol, bool) and savol >= 0 else -1  # o'quvchi ko'rib turgan savol
     db = get_db()
     _ensure_schema(db)
+    _yozuv(db)   # bir vaqtda kelgan ikki javob navbat bilan hisoblanadi
     q = db.execute("SELECT * FROM lesson_quiz WHERE id = ? AND user_id = ?", (qid, user.get("id"))).fetchone()
-    if q is None or q["status"] != "running":
+    if q is None or q["status"] == "sent":
+        db.rollback()
         return jsonify(error="Avval «Boshlash» ni bosing"), 400
     late = bool(q["q_at"]) and time.time() - q["q_at"] > QUIZ_SECONDS + QUIZ_GRACE
     if body.get("timeout") is True or late:
         choice = -1  # vaqt tugadi — javob berilmagan (0 ball)
     elif isinstance(choice, bool) or not isinstance(choice, int) or not 0 <= choice < 4:
+        db.rollback()
         return jsonify(error="Javobni tanlang"), 400
+    r = ball.javob(q["kalit"], q["answers"], savol, choice)
+    if r.holat == ball.YANGI and q["status"] == "done":   # ustoz «Saqlash» ni bosib bo'lgan
+        db.rollback()
+        return jsonify(yopildi=True, quiz=_quiz_public(db, q))
+    if r.holat == ball.TUGAGAN or r.holat == ball.SAKRASH:
+        db.rollback()
+        return jsonify(error="Test allaqachon tugagan" if r.holat == ball.TUGAGAN else "Savol almashib ketdi, sahifani yangilang", quiz=_quiz_public(db, q)), 400
     questions = json.loads(q["questions"])
     answers = json.loads(q["answers"])
-    i = len(answers)
-    if i >= len(questions):
-        return jsonify(error="Test allaqachon tugagan"), 400
+    gained = 0
+    if r.holat == ball.YANGI:
+        i = len(answers)
+        answers.append(choice)
+        gained = _ball_ber(db, user["id"], q["day"], r)
+        db.execute("UPDATE lesson_quiz SET answers = ?, status = ?, q_at = ? WHERE id = ?",
+                   (json.dumps(answers), "done" if r.oxirgi else "running", time.time(), qid))
+        import learn
+        learn.note(db, user["key"], questions[i], r.togri)  # xato bo'lsa — xatolar daftariga
+        if r.oxirgi:
+            notify("owner", f"📝 {user['name']} testni tugatdi: {r.jami}/{len(questions)} to'g'ri (+{r.jami} ball berildi)", "/panel#attendance")
+        db.commit()
+    else:   # shu savolga javob bor edi (tugma ikki marta bosilgan yoki internet qayta yuborgan): birinchi javob ko'rsatiladi
+        i, gained = savol, int(r.togri)
+        choice = answers[i]
+        db.rollback()
     cur = questions[i]
-    answers.append(choice)
-    import learn
-    learn.note(db, user["key"], cur, choice == cur["correct"])  # xato bo'lsa — xatolar daftariga
-    done = len(answers) >= len(questions)
-    correct_count = sum(1 for k, a in enumerate(answers) if a == questions[k]["correct"])
-    # Ball darhol beriladi: har to'g'ri javob = +1 ball (xato — ball yo'q)
-    db.execute("UPDATE lesson_quiz SET answers = ?, status = ?, q_at = ? WHERE id = ?",
-               (json.dumps(answers), "done" if done else "running", time.time(), qid))
-    db.execute("UPDATE attendance SET points = ?, updated_at = ? WHERE day = ? AND user_id = ? AND status != 'kelmadi'",
-               (correct_count, time.time(), q["day"], user["id"]))
-    db.commit()
-    if done:
-        notify("owner", f"📝 {user['name']} testni tugatdi: {correct_count}/{len(questions)} to'g'ri (+{correct_count} ball berildi)",
-               "/panel#attendance")
+    done = r.oxirgi
     fresh = db.execute("SELECT * FROM lesson_quiz WHERE id = ?", (qid,)).fetchone()
     return jsonify(
-        correct=choice == cur["correct"],
+        correct=r.togri,
+        chosen=choice,
         timeout=choice == -1,
         right=cur["correct"],
         explain=cur["explain"],
         done=done,
-        score=correct_count,
+        score=r.jami,
         total=len(questions),
         saved=True,
-        gained=1 if choice == cur["correct"] else 0,
+        gained=gained,
         review=_quiz_review(questions, answers) if done else None,
         quiz=_quiz_public(db, fresh),
     )

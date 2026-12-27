@@ -1,5 +1,5 @@
 // Alohida oqim (Worker): bitta kvartalning binolarini yasab beradi (devorlari va yozuvlari yoki mayda qismlari),
-// haydash paytida kadrlar tushmasin deb asosiy oqimdan chiqarilgan. py/build_shuto.mjs yig'adi, chaqiruvchisi — shuto_oqim.js
+// haydash paytida kadrlar tushmasin deb asosiy oqimdan chiqarilgan. static/js/build_shuto.mjs yig'adi, chaqiruvchisi — shuto_oqim.js
 import * as THREE from 'three';
 import { A } from './atlas.js';
 import { buildCity } from './city.js';

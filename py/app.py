@@ -61,6 +61,9 @@ import game_uy
 import game_olam
 import game_hodisa
 import game_yol
+import game_maydon
+import game_kod
+import oylik
 import game_shuto
 import game_garaj
 import game_neon
@@ -69,6 +72,7 @@ import kod_oyin
 import josus
 import buyurtma
 import mini
+import mini_plus  # noqa: F401 — manzillari mini.bp ga qo'shiladi
 import site_plus
 import learn
 import portal
@@ -150,6 +154,9 @@ app.register_blueprint(game_uy.bp)
 app.register_blueprint(game_olam.bp)
 app.register_blueprint(game_hodisa.bp)
 app.register_blueprint(game_yol.bp)
+app.register_blueprint(game_maydon.bp)
+app.register_blueprint(game_kod.bp)
+app.register_blueprint(oylik.bp)
 app.register_blueprint(game_shuto.bp)
 app.register_blueprint(game_garaj.bp)
 app.register_blueprint(game_neon.bp)

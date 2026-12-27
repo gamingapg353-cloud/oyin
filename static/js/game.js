@@ -10,6 +10,9 @@ import { initTransport } from 'game_transport';
 import { avto, avtoInit, avtoKun, avtoMi } from 'game-avto';   // haqiqiy mashinalar (Neon shahardagilar bilan bir xil)
 import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from 'game-uy'; // uy, hovli, ijara, kod maktabi
 import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK } from 'game-yol'; // radio, shikast, parkovka, sandiqlar, piyodalar
+import * as kod from 'game-kod'; // Kod zindoni va Python robot (game_kod.js)
+import * as tugmalar from 'tugmalar'; // ekrandagi tugmalar joyini o'zi sozlash (tugmalar.js)
+import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, rassom devori, bayramlar (game_maydon.js)
 
 (() => {
   const { api, handleAuthError, el, icon, avatarColor, formatNumber } = window.Oyin;
@@ -198,6 +201,9 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
 
     return {
       unlock,
+      audio: () => (ctx && !muted && ctx.state === 'running' ? { ctx, out: master } : null),
+      hit() { tone(210, 0, 0.12, { type: 'triangle', vol: 0.22, slide: 0.55 }); },
+      tok(v) { tone(1500, 0, 0.05, { type: 'triangle', vol: Math.min(0.2, 0.03 + v / 1400), slide: 0.7 }); },
       isMuted: () => muted,
       setMuted(value) {
         muted = value;
@@ -2530,7 +2536,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     });
     const t = world.airport.terminal;
     solids.push({ ...t, top: 70 }, { x: t.x + 110, y: t.y + 560, w: 60, h: 60, top: 150 }, ...placeSolids(), ...riverSolids(), ...citySolids(), ...townSolids(), ...tr.solids());
-    solids.push(...uySolids());
+    solids.push(...uySolids(), ...maydon.solids(), ...kod.solids());
   }
 
   const inside = (x, y, s, r = 0) => x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h;
@@ -6446,7 +6452,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     const cz = camera.position.z;
     const base = Math.max(0, camera.position.y - BOX.h * 0.75);
     // Yomg'ir
-    const rainOn = (weather.kind === 'rain' || weather.kind === 'storm') && weather.level > 0.02;
+    const rainOn = (weather.kind === 'rain' || weather.kind === 'storm') && weather.level > 0.02 && !kod.ichida();
     rainView.visible = rainOn;
     if (rainOn) {
       rainView.material.opacity = 0.55 * weather.level;
@@ -6475,7 +6481,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     sound.rain(rainOn ? weather.level : 0);
     // Qor
     const snowOn = weather.kind === 'snow' && weather.level > 0.02;
-    snowView.visible = snowOn;
+    snowView.visible = snowOn && !kod.ichida(); // zindon ichida qor yog'maydi
     if (snowOn) {
       snowView.material.opacity = 0.9 * weather.level;
       snowView.position.set(cx, base, cz);
@@ -7623,6 +7629,10 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     if (uyF) return uyF;
     const yolF = yolSpot(car); // yashirin sandiqlar
     if (yolF) return yolF;
+    const kdF = kod.spot(car); // Kod zindoni, Python robot
+    if (kdF) return kdF;
+    const mdF = maydon.spot(car); // voleybol, bilyard, karaoke, ralli, devor, hayitlik
+    if (mdF) return mdF;
     const cityF = citySpot(car);
     if (cityF) return cityF;
     if (!car && nearRocket()) return { kind: 'fun', d: 1, text: `Oyga uchish 🚀 — ${formatNumber(world.rocket.price)} so'm`, act: flyToMoon };
@@ -10844,7 +10854,7 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
   }
   const townAreas = () => {
     const T = TW();
-    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.east ? [T.east.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : []), ...(T.world2.shokolad ? [T.world2.shokolad] : [])] : []), ...tr.areas(), ...uyAreas()] : [];
+    return T ? [T.park, T.mount, T.beach, T.island, ...(T.city ? [T.city.rect] : []), ...(T.east ? [T.east.rect] : []), ...(T.north ? [T.north.rect] : []), ...(T.world2 ? [T.world2.space, T.world2.desert, T.world2.under, T.world2.volcano, ...(T.world2.temur ? [T.world2.temur] : []), ...(T.world2.qasr ? [T.world2.qasr] : []), ...(T.world2.shokolad ? [T.world2.shokolad] : [])] : []), ...tr.areas(), ...uyAreas(), ...(world.kod ? [world.kod.zin] : [])] : [];
   };
 
   // ---- Shahar holati (haykal, reyting, klan uylari, bezaklar, hududlar) — har daqiqada ----
@@ -11653,6 +11663,8 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     ...sarguzasht.TW_LOAD,
     ...gfx.TW_LOAD,
     ...shahar.TW_LOAD,
+    ...maydon.TW_LOAD,
+    ...kod.TW_LOAD,
     temur: (st) => twLoad(st, '/api/game/temur', (d) => d.temur),
     alochi: (st) => twLoad(st, '/api/game/alochi', (d) => d.alochi),
     show: (st) => twLoad(st, `/api/game/show/${st.k}`, (d) => d.show),
@@ -11739,6 +11751,15 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     ...sarguzasht.TW_VIEWS,
     ...gfx.TW_VIEWS,
     ...shahar.TW_VIEWS,
+    ...maydon.TW_VIEWS,
+    ...kod.TW_VIEWS,
+    // Birga 1000 km va g'oyalar (oylik.js)
+    oyJamoa(body) { setHead('car', 'Birga 1000 km', "Do'stlar bilan jamoa vazifasi"); window.Oylik.toast = toast; window.Oylik.jamoa(body); },
+    oyGoya(body) { setHead('sparkles', "G'oyalar", "O'yinga nima qo'shilsin?"); window.Oylik.toast = toast; window.Oylik.goyalar(body); },
+    mdJoy(body) {
+      setHead('map-pin', 'Yangi joylar', "Voleybol, bilyard, Kod zindoni, Python robot va boshqalar");
+      [...maydon.joylar(), ...kod.joylar()].forEach(([nom, izoh, fn]) => body.append(row2(nom, izoh, sm('navigation', 'Ochish', fn))));
+    },
     temur(body, st) {
       const d = st.data;
       setHead('book', '📜 Tarixchi', d ? `Temur davri savollari · ${d.n}/${d.total}` : '');
@@ -14284,8 +14305,12 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     tile('sparkles', 'Yangi shahar ✨', "Joylar, o'yinlar, do'stlar, dars, transport", openTownHub);
     tile('car', 'Neon shahar 🌃', "O'z mashinangizda poyga, ajdaho va o'yinchilarning uylari", () => { window.location.href = '/shuto'; });
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
+    tile('car', 'Birga 1000 km 🚗', "Do'stlar bilan jamoa vazifasi, haftalik mukofot", () => openTw('oyJamoa'));
+    tile('sparkles', "G'oyalar 💡", "O'yinga nima qo'shilsin? Yozing va ovoz bering", () => openTw('oyGoya'));
+    tile('gamepad', 'Tugmalar joyi 🎮', "Ekrandagi tugmalarni o'zingizga moslab suring", () => { closeSheet(); tugmalar.tahrir({ el, toast }); });
     tile('sparkles', 'Grafika ✨', "Past / O'rta / Yuqori sifat", () => openTw('gfx'));
     tile('map', 'Sarguzashtlar 🗺️', "Xazina, meteor, kon, qasr va ajdarho", () => openTw('sgHub'));
+    tile('map-pin', 'Yangi joylar 🏐', "Voleybol, bilyard, karaoke, ralli, rassom devori", () => openTw('mdJoy'));
     tile('building', 'Shahar 🏙️', "Oshxona, byudjet, savdo, sovg'a, Qorbobo", () => openTw('shHub'));
     tile('message', 'Pochta qutisi', "Xat va sovg'a 📮", openMail);
     tile('coins', 'Sarmoya', "Biznesga pul tiking 💼", openInvest);
@@ -15416,6 +15441,8 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     setFlag(data.flag || null);
     setComet(data.comet || null);
     shahar.sync(data.shahar, data);
+    maydon.sync(data.md);
+    kod.sync(data.kd);
     townSync(data, fresh);
     weddings = data.weddings || [];
     onPm(data.pm);
@@ -15493,6 +15520,8 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
     tr.frame(dt, now);
     uyFrame(dt); // game_uy.js / game_olam.js: yangi olamlar
     yolFrame(dt); // game_yol.js: radio, parkovka, sandiqlar, piyodalar
+    maydon.step(dt);
+    kod.step(dt);
     stepCity(performance.now());
     stepTown(dt);
     updateStageUi();
@@ -15611,6 +15640,18 @@ import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK
         TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
       });
       tr.build();
+      maydon.init({
+        THREE, scene, mesh, box, cyl, mat, glow, flat, placeSign, makeHuman, animateHuman, dispose: disposeTree, makeBeacon, dropBeacon, buildSolids,
+        world: () => world, me: () => me, car: () => carInfo(), plots: () => plotsById, myKey: () => me.key, owner: () => IS_OWNER, sheetState: () => sheetState,
+        el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, sm, twPost, twRe, twLoad, twPoll, twNear, openTw, closeSheet, setGuide,
+        setEconomy: (e) => { localVersion += 1; setEconomy(e); }, TW_LOAD_RE: (st) => TW_LOAD[st.view](st), TW_LOAD, TW_VIEWS,
+      });
+      tugmalar.init();
+      kod.init({
+        THREE, scene, mesh, box, cyl, mat, glow, placeSign, world: () => world, me: () => me, sheetState: () => sheetState,
+        el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, twRe, twNear, openTw, closeSheet, setGuide,
+        setEconomy: (e) => { localVersion += 1; setEconomy(e); },
+      });
       plusStart();
       loadPet();
       initPhone();

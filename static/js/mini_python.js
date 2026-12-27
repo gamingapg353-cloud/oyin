@@ -246,7 +246,8 @@ window.MiniPython = (() => {
   }
 
   // ------------------------------------------------------------------ Bajarish
-  function run(src) {
+  // kit — qo'shimcha buyruqlar (masalan, robotniki): kit({ bad, son }) -> { nom: funksiya }
+  function run(src, kit = null) {
     const ops = { bg: '#ffffff', items: [] }, out = [];
     let line = 1, steps = 0, depth = 0;
     const bad = (msg) => { throw new PyError(msg, line); };
@@ -276,6 +277,7 @@ window.MiniPython = (() => {
       round: (v, n = 0) => { const k = 10 ** n; return Math.round(int(v) * k) / k; }, list: (v = []) => [...iter(v)], tuple: (v = []) => [...iter(v)], enumerate: (v, s = 0) => iter(v).map((x, i) => [i + s, x]), zip: (...a) => iter(a[0]).map((_, i) => a.map((q) => q[i])).slice(0, Math.min(...a.map((q) => q.length))),
       reversed: (v) => [...iter(v)].reverse(), sorted: (v) => [...iter(v)].sort((a, b) => (a > b ? 1 : a < b ? -1 : 0)), randint, input: () => bad("input() bu yerda yo'q — qiymatni kodga yozing"),
     };
+    if (kit) { const q = kit({ bad, son: int }); Object.assign(BUILT, q); MOD.robot = q; }
     const top = new Map(Object.entries(BUILT));
     const find = (env, n) => { for (let e = env; e; e = e.up) if (e.v.has(n)) return e; return null; };
     const LISTS = { append: (a) => (v) => { a.push(v); if (a.length > 50000) bad("Ro'yxat juda katta"); return null; }, pop: (a) => (i = -1) => (a.length ? a.splice(i < 0 ? a.length + i : i, 1)[0] : bad("Ro'yxat bo'sh")), insert: (a) => (i, v) => { a.splice(i, 0, v); return null; }, reverse: (a) => () => { a.reverse(); return null; }, sort: (a) => () => { a.sort((x, y) => (x > y ? 1 : x < y ? -1 : 0)); return null; }, index: (a) => (v) => a.indexOf(v), count: (a) => (v) => a.filter((x) => eq(x, v)).length, extend: (a) => (b) => { a.push(...b); return null; }, clear: (a) => () => { a.length = 0; return null; }, remove: (a) => (v) => { const i = a.indexOf(v); if (i < 0) bad("Ro'yxatda bunday narsa yo'q"); a.splice(i, 1); return null; } };

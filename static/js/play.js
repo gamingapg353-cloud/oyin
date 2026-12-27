@@ -727,8 +727,9 @@
       }
     };
     const aiTurn = () => {
-      setTimeout(() => {
-        const t = ckBestTurn(state, 1, aiLevel);
+      setTimeout(async () => {
+        const t = await ckTurnFast(state, aiLevel);
+        if (winner != null || !area.isConnected) return; // o'ylab turganda taslim bo'lgan yoki sahifadan chiqqan
         if (!t) { ckEnd(); draw(); return; }
         let k = 0;
         const step = () => {
@@ -871,6 +872,20 @@
       if (v > bestV) { bestV = v; best = t; }
     });
     return best;
+  }
+
+  // Rust'dagi AI (tez.js): chuqurroq va tezroq o'ylaydi. Brauzer ochmasa — yuqoridagi JS nusxasi yuradi.
+  async function ckTurnFast(b, level) {
+    if (window.Tez) {
+      try { const path = await window.Tez.shashka(b, 1, level); return path.length ? { path } : null; } catch { /* JS nusxasi */ }
+    }
+    return ckBestTurn(b, 1, level);
+  }
+  async function csMoveFast(st, level) {
+    if (window.Tez) {
+      try { const m = await window.Tez.shaxmat(st, level), mv = m && csLegal(st).find((x) => x.from === m.from && x.to === m.to); if (mv) return mv; } catch { /* JS nusxasi */ }
+    }
+    return csBestMove(st, level);
   }
 
   // ---------------- Shaxmat ----------------
@@ -1046,8 +1061,10 @@
     };
     let best = moves[0];
     let bestV = -Infinity;
+    // Tasodif bestV dan oshirib yubormasligi uchun chegara shu miqdorga pastroq olinadi (aks holda yomon yurish ham «yaxshi» bo'lib qolardi)
+    const noise = level < 8 ? 12 : 3;
     order(moves).forEach((m) => {
-      const v = -search(csMake(st, m), depth - 1, -Infinity, -bestV) + Math.random() * (level < 8 ? 12 : 3);
+      const v = -search(csMake(st, m), depth - 1, -Infinity, noise - bestV) + Math.random() * noise;
       if (v > bestV) { bestV = v; best = m; }
     });
     return best;
@@ -1286,9 +1303,10 @@
       if (!ai || over || st.turn === mySide) return;
       thinking = true;
       paint();
-      setTimeout(() => {
+      setTimeout(async () => {
         if (over || !boardBox.isConnected) return;
-        const mv = csBestMove(st, level);
+        const mv = await csMoveFast(st, level);
+        if (over || !boardBox.isConnected) return;
         thinking = false;
         if (mv) { move(mv); after(); }
         paint();

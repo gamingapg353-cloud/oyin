@@ -1,5 +1,5 @@
-// Telegram mini app'ni (miniapp/ papkasi) yig'adi:  node py/build_mini.mjs
-//   miniapp/poyga.js    — neon poyga: py/mini_poyga.js + three.js (kutubxonalar 2-oyin/node_modules dan, u yerda hech narsa o'zgarmaydi)
+// Telegram mini app'ni (miniapp/ papkasi) yig'adi:  node static/js/build_mini.mjs
+//   miniapp/poyga.js    — neon poyga: static/js/mini_poyga.js + mini_muhit.js + mini_ovoz.js + three.js (kutubxonalar 2-oyin/node_modules dan, u yerda hech narsa o'zgarmaydi)
 //   miniapp/avto/*.bin  — mashinalar: Neon shahardagi haqiqiy modellarning yengil nusxasi (static/shuto/ustaxona.js yasaydi)
 // Qolgan fayllar (index.html, ilova.js, uslub.css) qo'lda yozilgan, yig'ilmaydi. Mashina shakli o'zgarsa: avval build_shuto.mjs, keyin shu.
 import fs from 'node:fs';
@@ -8,8 +8,9 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const game = path.resolve(process.argv[2] || path.join(root, '..', '2-oyin'));
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const faqatJs = process.argv.includes('--js'); // mashinalar o'zgarmagan bo'lsa: faqat poyga.js
+const game = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(root, '..', '2-oyin'));
 const out = path.join(root, 'miniapp'), avto = path.join(out, 'avto');
 const need = createRequire(path.join(game, 'package.json'));
 const esbuild = need('esbuild');
@@ -17,7 +18,7 @@ const esbuild = need('esbuild');
 // 1. Mashinalar
 globalThis.self = globalThis;
 let javob = null; globalThis.postMessage = (m) => { javob = m; };
-(0, eval)(fs.readFileSync(path.join(root, 'static', 'shuto', 'ustaxona.js'), 'utf8'));
+if (!faqatJs) (0, eval)(fs.readFileSync(path.join(root, 'static', 'shuto', 'ustaxona.js'), 'utf8'));
 const yasa = (ish) => { javob = null; globalThis.onmessage({ data: { n: 1, tune: {}, ...ish } }); return javob; };
 
 const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
@@ -26,7 +27,7 @@ const royxat = await esbuild.build({
   stdin: { resolveDir: path.join(game, 'src'), contents: "export { HAQIQIY, modeli, olcham } from 'mahalla:avto';" },
   plugins: [{ name: 'mahalla', setup(b) {
     b.onResolve({ filter: /^mahalla:/ }, (a) => ({ path: a.path, namespace: 'mahalla' }));
-    b.onLoad({ filter: /./, namespace: 'mahalla' }, (a) => ({ contents: fs.readFileSync(path.join(root, 'py', FAYL[a.path.slice(8)]), 'utf8'), resolveDir: path.join(game, 'src'), loader: 'js' }));
+    b.onLoad({ filter: /./, namespace: 'mahalla' }, (a) => ({ contents: fs.readFileSync(path.join(root, 'static', 'js', FAYL[a.path.slice(8)]), 'utf8'), resolveDir: path.join(game, 'src'), loader: 'js' }));
   } }],
 });
 const tmp = path.join(fs.mkdtempSync(path.join(need('node:os').tmpdir(), 'mini-')), 'avto.mjs');
@@ -50,8 +51,9 @@ function joyla(head, parts) {
   const len = Buffer.alloc(4); len.writeUInt32LE(text.length);
   return zlib.gzipSync(Buffer.concat([len, Buffer.from(text, 'latin1'), ...bufs]), { level: 9 });
 }
+let jami = 0, oqim = Buffer.alloc(0);
+if (!faqatJs) {
 fs.rmSync(avto, { recursive: true, force: true }); fs.mkdirSync(avto, { recursive: true });
-let jami = 0;
 for (const id of HAQIQIY) {
   if (id === 'taxi') continue;
   const d = yasa({ id, q: .5 }), D = olcham(id);
@@ -61,13 +63,14 @@ for (const id of HAQIQIY) {
 }
 // Yo'ldagi mashinalar: hammasi bitta faylda, har biri bitta bo'lak
 const OQIM = ['jiguli', 'damas', 'taxi', 'tesla', 'range', 'bmw', 'kamaz', 'bus'];
-const oqim = joyla({}, OQIM.map((id) => { const D = olcham(id); return { id, o: [D.L, D.W, D.H], color: D.color, g: yasa({ id, q: .16, bitta: .05 }).body }; }));
+oqim = joyla({}, OQIM.map((id) => { const D = olcham(id); return { id, o: [D.L, D.W, D.H], color: D.color, g: yasa({ id, q: .16, bitta: .05 }).body }; }));
 fs.writeFileSync(path.join(avto, 'oqim.bin'), oqim);
+}
 
 // 2. Poyga
 const TUR = Object.fromEntries(['sedan', 'suv', 'super', 'hyper', 'van', 'truck', 'bus', 'cyber', 'fly'].map((style) => [style, modeli({ id: '-', style })]));
 const js = await esbuild.build({
-  entryPoints: [path.join(root, 'py', 'mini_poyga.js')], bundle: true, write: false, minify: true, format: 'iife', target: 'es2020', legalComments: 'none', logLevel: 'error',
+  entryPoints: [path.join(root, 'static', 'js', 'mini_poyga.js')], bundle: true, write: false, minify: true, format: 'iife', target: 'es2020', legalComments: 'none', logLevel: 'error',
   nodePaths: [path.join(game, 'node_modules')], define: { MODEL: JSON.stringify([...HAQIQIY].filter((id) => id !== 'taxi')), TUR: JSON.stringify(TUR) },
 });
 fs.writeFileSync(path.join(out, 'poyga.js'), js.outputFiles[0].text);

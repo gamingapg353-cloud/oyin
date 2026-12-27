@@ -1,0 +1,647 @@
+// Mahalladagi yangi joylar (game_maydon.js): voleybol, bilyard, karaoke, ralli, rassom devori
+.md-hisob {
+  margin: 4px 0 10px;
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.md-jamoalar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.md-jamoa {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(37, 99, 235, 0.12);
+
+  strong {
+    font-size: 15px;
+  }
+
+  span {
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .md-bot {
+    opacity: 0.6;
+  }
+
+  .btn {
+    margin-top: 4px;
+  }
+}
+
+.md-jamoa--B {
+  background: rgba(220, 38, 38, 0.12);
+}
+
+.md-vhud {
+  background: rgba(29, 78, 216, 0.88);
+}
+
+.md-bil {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.md-bil__hisob {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.md-bil__kim {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: rgba(100, 116, 139, 0.14);
+  font-weight: 700;
+
+  &.is-on {
+    border-color: #16a34a;
+  }
+}
+
+.md-bil__holat {
+  min-height: 20px;
+  margin: 8px 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+.md-bil__kuch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 700;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    accent-color: #16a34a;
+  }
+}
+
+.md-kar {
+  position: fixed;
+  top: 104px;
+  left: 50%;
+  z-index: 31;
+  width: calc(100vw - 24px);
+  max-width: 620px;
+  padding: 10px 16px 12px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.95);
+  color: #f8fafc;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  p {
+    margin: 4px 0 0;
+  }
+}
+
+.md-kar__bosh {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.md-kar__misra {
+  --k: 0%;
+
+  display: inline-block;
+  background: linear-gradient(90deg, #f472b6 var(--k), #f8fafc var(--k));
+  background-clip: text;
+  color: transparent;
+  font-size: clamp(17px, 4.4vw, 26px);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.md-kar__keyin {
+  min-height: 18px;
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+.md-kar__baho {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+  pointer-events: auto;
+
+  &[hidden] {
+    display: none;
+  }
+
+  button {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: #64748b;
+    font-size: 30px;
+    line-height: 1;
+    cursor: pointer;
+
+    &.is-on {
+      color: #facc15;
+    }
+  }
+}
+
+.md-ralli {
+  position: fixed;
+  top: 100px;
+  left: 50%;
+  z-index: 30;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 32px);
+  padding: 8px 18px 10px;
+  border-radius: 16px;
+  background: rgba(69, 26, 3, 0.85);
+  color: #fff7ed;
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &.is-yon {
+    right: 12px;
+    bottom: 150px;
+    left: auto;
+    top: auto;
+    transform: none;
+
+    @media (max-height: 520px) {
+      top: 60px;
+      bottom: auto;
+    }
+
+    // Tik telefonda joy uzatma ostida
+    @media (max-width: 600px) {
+      top: 236px;
+      right: auto;
+      bottom: auto;
+      left: 12px;
+    }
+  }
+
+  b {
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  span {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  small {
+    font-size: 12px;
+    opacity: 0.8;
+  }
+}
+
+.md-rasmlar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.md-rasm {
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(100, 116, 139, 0.14);
+
+  canvas {
+    display: block;
+    width: 100%;
+    image-rendering: pixelated;
+  }
+}
+
+.md-rasm__past {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 10px 8px;
+  font-size: 13px;
+
+  > span:first-child {
+    flex: 1 1 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
+.md-yurak {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(100, 116, 139, 0.18);
+  color: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &.is-on {
+    color: #db2777;
+  }
+}
+
+.md-tuval {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  cursor: crosshair;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+.md-palitra {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+
+  button {
+    min-width: 0;
+    height: 36px;
+    padding: 0;
+    border: 2px solid rgba(100, 116, 139, 0.35);
+    border-radius: 8px;
+    cursor: pointer;
+
+    &.is-on {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px #2563eb;
+    }
+  }
+}
+
+// ---------------- Kod zindoni va Python robot (game_kod.js) ----------------
+.kd-hud {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  z-index: 11;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  @media (max-width: 600px) {
+    top: 262px;
+  }
+}
+
+.kd-yurak {
+  margin: 0 0 8px;
+  font-size: 20px;
+  letter-spacing: 4px;
+}
+
+.kd-xato {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.14);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.kd-til {
+  display: inline-block;
+  justify-self: start;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.kd-kod {
+  margin: 10px 0;
+  padding: 14px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font: 14px/1.55 ui-monospace, Consolas, monospace;
+}
+
+.kd-savol {
+  margin: 10px 0 12px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.kd-javob {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+
+  @include mq($bp-sm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kd-tugma {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 2px solid var(--border, #334155);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--primary);
+  }
+}
+
+.kd-bosqich {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.kd-raqam {
+  width: 38px;
+  height: 38px;
+  border: 2px solid var(--border, #334155);
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+
+  &.is-done {
+    border-color: #16a34a;
+    color: #16a34a;
+  }
+
+  &.is-on {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.kd-ikki {
+  display: grid;
+  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+
+  @include mq($bp-sm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.kd-doska {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  margin: 0 auto;
+  border-radius: 12px;
+}
+
+.kd-matn {
+  width: 100%;
+  min-height: 176px;
+  padding: 12px;
+  border: 2px solid var(--border, #334155);
+  border-radius: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font: 16px/1.5 ui-monospace, Consolas, monospace;
+  resize: vertical;
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+}
+
+.kd-buyruq {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.kd-chip {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--border, #334155);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: 13px ui-monospace, Consolas, monospace;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--primary);
+  }
+}
+
+.kd-natija {
+  flex: 1 0 100%;
+  max-height: 110px;
+  margin: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(100, 116, 139, 0.16);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  &.is-xato {
+    background: rgba(239, 68, 68, 0.16);
+  }
+
+  &.is-zor {
+    background: rgba(34, 197, 94, 0.18);
+    font-weight: 700;
+  }
+}
+
+.kd-tugmalar {
+  position: sticky;
+  bottom: -22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 -24px -22px;
+  padding: 12px 24px 16px;
+  background: var(--surface-solid);
+}
+
+// ---------------- Tugmalar joyi (tugmalar.js) ----------------
+.tg-parda {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 6, 23, 0.28);
+  touch-action: none;
+}
+
+.tg-oyna {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  width: 300px;
+  max-width: calc(100% - 32px);
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface-solid);
+  color: var(--text);
+  box-shadow: 0 16px 40px rgba(2, 6, 23, 0.4);
+}
+
+.tg-nom {
+  font-size: 16px;
+}
+
+.tg-izoh {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tg-qator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.tg-foiz {
+  min-width: 56px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tg-kichik {
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 13px;
+  background: rgba(100, 116, 139, 0.22);
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tg-tahrir {
+  .hud-actions .action-btn,
+  #dpad,
+  #prompt,
+  #btn-drift {
+    outline: 2px dashed #38bdf8;
+    outline-offset: 3px;
+  }
+
+  // Hozir ko'rinmayotganlari ham joylansin
+  .hud-actions #btn-horn[hidden],
+  #prompt[hidden] {
+    display: inline-flex !important;
+  }
+
+  .tg-tanlangan {
+    outline: 3px solid #facc15 !important;
+  }
+}
+
+// Telefon yotiq turganda hikoya kartasi yurish tugmalarini yopmasin: pastga, ularning yoniga
+@media (orientation: landscape) and (max-height: 500px) {
+  .page-game .sh-yol {
+    top: auto !important;
+    bottom: 10px !important;
+    left: 212px !important;
+    max-width: 230px !important;
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+
+    > div:nth-child(2) {
+      display: none;
+    }
+
+    button {
+      min-height: 0;
+    }
+
+    .btn {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+  }
+
+  .kd-hud {
+    top: 60px;
+  }
+}
+
+// Telefonda haydayotganda hikoya kartasi spidometr va uzatmani yopmasin (mashinadan tushsa qaytadi)
+@media (max-width: 600px), (max-height: 520px) {
+  .page-game:has(.speedo:not([hidden])) .sh-yol {
+    display: none;
+  }
+}

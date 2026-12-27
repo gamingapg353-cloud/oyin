@@ -1,6 +1,6 @@
 // Binolarni mashina atrofida ushlab turadi: yaqinlashganda alohida oqim (kvartal.js) yasab beradi, uzoqlashganda
 // o'chiriladi. Shuning uchun shahar qanchalik katta bo'lsa ham xotira va tezlik bir xil qoladi.
-// Bu fayl brauzerga alohida yuklanmaydi: py/build_shuto.mjs uni o'yinga qo'shib yig'adi (city.js ichidan chaqiriladi).
+// Bu fayl brauzerga alohida yuklanmaydi: static/js/build_shuto.mjs uni o'yinga qo'shib yig'adi (city.js ichidan chaqiriladi).
 import * as THREE from 'three';
 import { A } from './atlas.js';
 import { P, C0, C1, abs, max, floor, hypot } from './util.js';

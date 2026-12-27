@@ -1515,6 +1515,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+
+  @media (min-width: 901px) {  // 0–5 tugmalar bitta qatorga sig'adi
+    gap: 3px;
+
+    .att-pt { width: 34px; }
+  }
 }
 
 .att-pt {
@@ -1551,6 +1557,55 @@
     background: #dc2626;
     color: #ffffff;
   }
+
+  // Hozirgina kelgan javob
+  &.is-new {
+    animation: att-yangi 1s ease-out;
+  }
+}
+
+@keyframes att-yangi {
+  0% { transform: scale(0.6); box-shadow: 0 0 0 0 currentColor; }
+  35% { transform: scale(1.25); box-shadow: 0 0 0 6px var(--gold); }
+  100% { transform: none; box-shadow: 0 0 0 14px transparent; }
+}
+
+// Test paytida o'quvchining bali va «+1» / «✗» belgisi
+.att-ball {
+  position: relative;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+
+  &__pop {
+    position: absolute;
+    left: 50%;
+    top: -4px;
+    padding: 1px 9px;
+    border-radius: 999px;
+    color: #ffffff;
+    font-size: 14px;
+    pointer-events: none;
+    opacity: 0;
+    animation: att-pop 1.6s ease-out;
+
+    &.is-plus { background: #2563eb; }
+    &.is-zero { background: #dc2626; }
+  }
+}
+
+@keyframes att-pop {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.6); }
+  20% { opacity: 1; transform: translate(-50%, -10px) scale(1.1); }
+  70% { opacity: 1; transform: translate(-50%, -16px); }
+  100% { opacity: 0; transform: translate(-50%, -26px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .att-pt.is-new,
+  .att-ball__pop { animation-duration: 0.01s; }
 }
 
 .quiz__gain {
@@ -2177,6 +2232,7 @@
   background: var(--success-soft);
   color: var(--success);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .att-row {

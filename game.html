@@ -16,7 +16,7 @@
   <meta name="theme-color" content="#0a1020">
   <meta name="apple-mobile-web-app-title" content="O'yin">
   <script type="importmap">
-    { "imports": { "three": "{{ asset('vendor/three/three.module.js') }}", "grafika": "{{ asset('js/game_grafika.js') }}", "sarguzasht": "{{ asset('js/game_sarguzasht.js') }}", "shahar": "{{ asset('js/game_shahar.js') }}", "game_transport": "{{ asset('js/game_transport.js') }}", "game-uy": "{{ asset('js/game_uy.js') }}", "game-yol": "{{ asset('js/game_yol.js') }}", "game-olam": "{{ asset('js/game_olam.js') }}", "game-hodisa": "{{ asset('js/game_hodisa.js') }}", "game_birga": "{{ asset('js/game_birga.js') }}", "game-avto": "{{ asset('js/game_avto.js') }}" } }
+    { "imports": { "three": "{{ asset('vendor/three/three.module.js') }}", "grafika": "{{ asset('js/game_grafika.js') }}", "sarguzasht": "{{ asset('js/game_sarguzasht.js') }}", "shahar": "{{ asset('js/game_shahar.js') }}", "game_transport": "{{ asset('js/game_transport.js') }}", "game-uy": "{{ asset('js/game_uy.js') }}", "game-yol": "{{ asset('js/game_yol.js') }}", "game-kod": "{{ asset('js/game_kod.js') }}", "tugmalar": "{{ asset('js/tugmalar.js') }}", "game-maydon": "{{ asset('js/game_maydon.js') }}", "game-olam": "{{ asset('js/game_olam.js') }}", "game-hodisa": "{{ asset('js/game_hodisa.js') }}", "game_birga": "{{ asset('js/game_birga.js') }}", "game-avto": "{{ asset('js/game_avto.js') }}" } }
   </script>
 </head>
 <body class="page-game">
@@ -286,6 +286,9 @@
   <script src="{{ asset('js/garaj.js') }}"></script>
   <script src="{{ asset('js/rasm.js') }}"></script>
   <script src="{{ asset('js/tilla.js') }}"></script>
+  <script src="{{ asset('js/mini_python.js') }}"></script>
+  <script src="{{ asset('js/oylik.js') }}"></script>
+  <script src="{{ asset('js/tez.js') }}" data-wasm="{{ asset('rust/oyin.wasm') }}"></script>
   <script type="module" src="{{ asset('js/game.js') }}"></script>
 </body>
 </html>

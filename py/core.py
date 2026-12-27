@@ -475,6 +475,10 @@ def init_db() -> None:
         game_hodisa.upgrade(db)
         import game_yol  # shikast, parkovka, 20 ta sandiq
         game_yol.upgrade(db)
+        import game_maydon  # voleybol, bilyard, karaoke, ralli, rassom devori, bayramlar
+        game_maydon.upgrade(db)
+        import oylik  # oy yakuni, birga 1000 km, g'oyalar
+        oylik.upgrade(db)
         import game_shuto  # Neon shahar: uylarning egalari
         game_shuto.upgrade(db)
         import game_garaj  # davlat raqami, sinab haydash, do'stga berish

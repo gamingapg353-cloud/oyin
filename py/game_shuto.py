@@ -3,7 +3,7 @@ Mahalladagi o'z mashinasi.
 
 Ko'chaga qaragan har bir bino — uy. Har o'yinchiga bitta uy bepul beriladi, qolganini Mahalladagi so'mga
 sotib oladi yoki boshqa o'yinchidan oladi. Uylar ro'yxati va narxi serverda: static/shuto/uylar.json
-(uni py/build_shuto.mjs yasaydi) — brauzer faqat uy raqamini yuboradi.
+(uni static/js/build_shuto.mjs yasaydi) — brauzer faqat uy raqamini yuboradi.
 """
 import json
 import math
@@ -39,7 +39,7 @@ NOT_CARS = {"skate", "bike", "horse", "carpet", "plane", "heli"}
 TUNE_KEYS = ("color", "neon", "rims", "tint", "kit", "finish", "underglow")
 
 def _houses() -> dict:
-    """uylar.json (tuzilishi — py/build_shuto.mjs da): uy raqami -> manzili, joyi, narxi."""
+    """uylar.json (tuzilishi — static/js/build_shuto.mjs da): uy raqami -> manzili, joyi, narxi."""
     data = json.loads((ROOT_DIR / "static" / "shuto" / "uylar.json").read_text(encoding="utf-8"))
     rows = ((block, no, h) for block, *houses in data["b"] for no, h in enumerate(houses, 1))
     return {i: {"a": f"{data['t'][h[0]]} {block}-{no}", "x": h[1] / 10, "z": h[2] / 10, "p": h[7] * 5000}

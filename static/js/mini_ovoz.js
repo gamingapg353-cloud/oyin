@@ -29,6 +29,13 @@ export function motor(v, nitro, run) {
   if (playing) kuy();
 }
 
+let sir = null; // politsiya sirenasi: ikki ohang orasida suriladi
+export function sirena(k) {
+  if (!ctx) return; const t = ctx.currentTime;
+  if (!sir) { if (!k) return; const o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = 'square'; o.frequency.value = 820; l.type = 'triangle'; l.frequency.value = 1.5; lg.gain.value = 260; l.connect(lg); lg.connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 1500; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(out); o.start(); l.start(); sir = g; }
+  sir.gain.setTargetAtTime(k * 0.055, t, 0.15);
+}
+
 function tone(f, t, len, vol, type = 'square', to = 0, cut = 0) {
   const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len);
@@ -47,6 +54,12 @@ export function ovoz(name, k = 1) {
   if (name === 'yaqin') { hiss(t, 0.32, 0.5, 2600, 500); tone(392 * 2 ** (k / 6), t, 0.12, 0.06, 'triangle'); }
   if (name === 'zarba') { hiss(t, 0.45, 1.1, 900, 120, 0.4); tone(120, t, 0.3, 0.5, 'sine', 38); hiss(t + 0.05, 0.5, 0.35, 5200, 2600, 3); }
   if (name === 'nitro') { hiss(t, 1.1, 0.55, 500, 3400); tone(90, t, 0.6, 0.25, 'sawtooth', 220, 900); }
+  if (name === 'sakra') { hiss(t, 0.7, 0.4, 400, 2600); tone(180, t, 0.5, 0.16, 'triangle', 620); }
+  if (name === 'aylan') hiss(t, 0.45, 0.4, 700, 3000, 1.4);
+  if (name === 'qondi') { tone(95, t, 0.22, 0.4, 'sine', 45); hiss(t, 0.25, 0.4, 1200, 300, 0.6); tone(784, t + 0.08, 0.2, 0.07, 'triangle'); }
+  if (name === 'kuch') [523, 784, 1175].forEach((f, i) => tone(f, t + i * 0.06, 0.2, 0.08, 'triangle'));
+  if (name === 'qalqon') { hiss(t, 0.5, 0.6, 5200, 1400, 2); tone(1400, t, 0.4, 0.08, 'triangle', 300); }
+  if (name === 'xato') { tone(196, t, 0.18, 0.12, 'square', 0, 900); tone(147, t + 0.16, 0.3, 0.12, 'square', 0, 900); }
   if (name === 'balon') { tone(660, t, 0.1, 0.08, 'triangle'); tone(990, t + 0.08, 0.18, 0.08, 'triangle'); }
   if (name === 'sana') tone(523, t, 0.16, 0.14, 'square', 0, 2400);
   if (name === 'ketdik') tone(1046, t, 0.45, 0.16, 'square', 0, 3200);

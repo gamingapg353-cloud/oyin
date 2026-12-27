@@ -34,7 +34,7 @@
     if (game) { drawMap(); near(); }
   }
   const refresh = () => api('/api/game/shuto').then(take);
-  // uylar.json ixcham (tuzilishi — py/build_shuto.mjs da): uyning raqami — ro'yxatdagi tartibi
+  // uylar.json ixcham (tuzilishi — static/js/build_shuto.mjs da): uyning raqami — ro'yxatdagi tartibi
   const SIDE = [null, [1, 0], [-1, 0], [0, 1], [0, -1]];
   function unpack({ t, b }) {
     let id = 0;
