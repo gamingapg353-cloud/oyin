@@ -68,6 +68,7 @@ import site_tilla
 import kod_oyin
 import josus
 import buyurtma
+import mini
 import site_plus
 import learn
 import portal
@@ -156,6 +157,7 @@ app.register_blueprint(site_tilla.bp)
 app.register_blueprint(kod_oyin.bp)
 app.register_blueprint(josus.bp)
 app.register_blueprint(buyurtma.bp)
+app.register_blueprint(mini.bp)
 app.register_blueprint(site_plus.bp)
 app.before_request(site_plus.before_request)
 app.register_blueprint(game_social.bp)

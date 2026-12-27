@@ -56,7 +56,6 @@ STAFF_SECTIONS = {
     "attendance": ("Ball berish", "Avto-davomat, test savollarini tanlab boshlash va ball berish."),
     "reports": ("Shikoyatlar", "Shikoyatlarni ko'rish, AI qarori, ban."),
     "stats": ("Statistika", "Kim saytda qancha vaqt, nima qilgan."),
-    "backup": ("Zaxira nusxa", "Bazani yuklab olish."),
     "settings": ("Sozlamalar", "Sayt sozlamalari."),
     "admin": ("Admin", "Admin paneli."),
 }

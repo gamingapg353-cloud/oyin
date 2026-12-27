@@ -1,20 +1,16 @@
-"""Qulay asboblar: Eslatmalar daftari, Fayl almashish (papkalar), Doska (birga chizish) va owner uchun zaxira nusxa."""
-import io
+"""Qulay asboblar: Eslatmalar daftari, Fayl almashish (papkalar), Doska (birga chizish)."""
 import json
 import re
-import sqlite3
-import tempfile
 import threading
 import time
 import uuid
-import zipfile
 from pathlib import Path
 
 from flask import Blueprint, jsonify, request, send_file
 
 import core
 import game_social as gs
-from core import current_user, get_db, login_required, owner_required
+from core import current_user, get_db, login_required
 
 bp = Blueprint("tools", __name__)
 
@@ -467,55 +463,3 @@ def api_board_delete(bid: int):
     db.execute("DELETE FROM bd_board WHERE id = ?", (bid,))
     db.commit()
     return jsonify(ok=True)
-
-
-# --------------------------------------------------------------------------- #
-#  Zaxira nusxa (faqat owner): baza yoki hamma fayllar bilan zip
-# --------------------------------------------------------------------------- #
-def _db_copy(target: Path) -> None:
-    src = sqlite3.connect(core.DB_PATH, timeout=30)
-    dst = sqlite3.connect(target)
-    try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
-
-
-@bp.get("/api/backup/info")
-@owner_required
-def api_backup_info():
-    total = 0
-    files = 0
-    for p in core.DATA_DIR.rglob("*"):
-        if p.is_file():
-            total += p.stat().st_size
-            files += 1
-    return jsonify(db=_size_txt(core.DB_PATH.stat().st_size), all=_size_txt(total), files=files,
-                   last=core.get_setting("last_backup"))
-
-
-@bp.get("/api/backup/<kind>")
-@owner_required
-def api_backup(kind: str):
-    stamp = time.strftime("%Y-%m-%d_%H-%M")
-    tmp = Path(tempfile.mkdtemp())
-    db_file = tmp / "oyin.db"
-    _db_copy(db_file)
-    core.set_setting("last_backup", time.strftime("%Y-%m-%d %H:%M"))
-    if kind == "db":
-        data = db_file.read_bytes()
-        db_file.unlink(missing_ok=True)
-        return send_file(io.BytesIO(data), mimetype="application/octet-stream", as_attachment=True,
-                         download_name=f"oyin_baza_{stamp}.db")
-    if kind != "all":
-        return _err("Noma'lum tur", 404)
-    zpath = tmp / "backup.zip"
-    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(db_file, "data/oyin.db")
-        for p in core.DATA_DIR.rglob("*"):
-            if (p.is_file() and p.resolve() != core.DB_PATH.resolve() and not p.name.startswith("oyin.db")
-                    and "backups" not in p.relative_to(core.DATA_DIR).parts):  # kunlik avtomatik nusxalar zipga kirmaydi
-                z.write(p, f"data/{p.relative_to(core.DATA_DIR).as_posix()}")
-    db_file.unlink(missing_ok=True)
-    return send_file(zpath, mimetype="application/zip", as_attachment=True, download_name=f"oyin_hammasi_{stamp}.zip")

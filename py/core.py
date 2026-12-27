@@ -489,6 +489,8 @@ def init_db() -> None:
         josus.upgrade(db)
         import buyurtma  # «Menga ham yasab bering» va reklama videosi
         buyurtma.upgrade(db)
+        import mini  # Telegram mini app: neon poyga va AI
+        mini.upgrade(db)
         import site_plus  # e'lon banneri, promo-kod, avtomatik zaxira
         site_plus.upgrade(db)
         import signin  # email kod, Google va GitHub bilan kirish

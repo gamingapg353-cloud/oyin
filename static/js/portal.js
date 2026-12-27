@@ -393,6 +393,22 @@
     const root = $('settings-root');
     if (!root || !isOwner) return;
     root.replaceChildren();
+    // Mini app (neon poyga va AI): Vercel'dagi havolani shu yerga qo'ysa, botdagi tugmalar o'shani ochadi
+    const miniLink = (m) => {
+      const w = el('div', 'tg-own');
+      if (!m) return w;
+      const inp = el('input', 'input-plain'), out = el('div', 'muted', m.url ? '' : "Hozir botdagi «O'yinni ochish» tugmasi saytdagi nusxasini ochadi. Vercel havolasini qo'ysangiz, o'shani ochadi.");
+      inp.type = 'url'; inp.value = m.url; inp.placeholder = 'https://neon-poyga.vercel.app'; inp.setAttribute('aria-label', 'Mini app havolasi');
+      const line = el('div', 'btn-line');
+      const save = btn('Saqlash', 'btn--primary', () => {
+        save.disabled = true;
+        api('/api/telegram/mini', { method: 'POST', body: { url: inp.value.trim() } }).then((r) => { out.textContent = r.note || 'Saqlandi'; inp.value = r.mini.url; }).catch(fail).finally(() => { save.disabled = false; });
+      });
+      line.append(save);
+      if (m.own) { const a = el('a', 'btn btn--ghost', "O'yinni ko'rish"); a.href = m.url || m.own; a.target = '_blank'; a.rel = 'noopener'; line.append(a); }
+      w.append(el('h4', '', `Mini app: neon poyga va AI${m.users ? ` — ${m.users} kishi o'ynagan` : ''}`), inp, line, out);
+      return w;
+    };
     const c = card('Telegram bot: ota-onaga hisobot, viktorina kodi, sizga AI xabarlari', 'send');
     const draw = (d) => {
       [...c.children].slice(1).forEach((x) => x.remove());
@@ -420,7 +436,7 @@
           fixOut.replaceChildren(...r.lines.map((t) => el('div', '', t)), el('div', 'muted', r.hint));
         }).catch((err) => { fixOut.textContent = ''; fail(err); }).finally(() => { e.target.disabled = false; });
       }));
-      c.append(fix, fixOut);
+      c.append(fix, fixOut, miniLink(d.owner?.mini));
       // Owner'ning o'z Telegrami: AI xabarlari, shikoyatlar va «Ustozga xabar»lar keladi
       const o = d.owner || { linked: false, kinds: [] };
       // Havola bir martalik: birinchi bo'lib ochib «Start»ni bosgan Telegram botda owner bo'ladi

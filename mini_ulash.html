@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="uz">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Telegram mini app'ni ulash — {{ site_name }}</title>
+  <script>try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ asset('css/main.css') }}">
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <meta name="theme-color" content="#10151d">
+</head>
+
+<body class="page-doc page-order">
+  <main>
+    <a class="back" href="{{ '/panel' if user else '/' }}">← {{ 'Saytga qaytish' if user else 'Kirish sahifasi' }}</a>
+    <h1>Telegram mini app'ni ulash</h1>
+    {% if user %}
+    <p>«Neon poyga» mini o'yinida yutgan so'mingiz <b>{{ user.name }}</b> hisobiga tushadi va u yerda o'z mashinangizda poyga qilasiz.</p>
+    {% if linked %}<p id="bor">Hozir ulangan Telegram: <b>{{ linked }}</b>. Yangi kod yozsangiz, o'rniga yangisi ulanadi.</p>{% endif %}
+    <form id="kod" novalidate>
+      <label>Mini app ko'rsatgan kod
+        <input name="code" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" value="{{ code }}" required>
+      </label>
+      <p class="form-error" role="alert" hidden></p>
+      <button type="submit">Ulash</button>
+      <small>Kodni mini app beradi: {% if bot %}<a href="https://t.me/{{ bot }}" target="_blank" rel="noopener">@{{ bot }}</a> → {% endif %}Neon poyga → «Saytdagi hisobga ulash». Boshqa odam bergan kodni yozmang.</small>
+    </form>
+    {% if linked %}<p><button type="button" class="order-btn" id="uz">Telegramni uzish</button></p>{% endif %}
+    <section id="tayyor" hidden tabindex="-1" style="outline: 0">
+      <h2>Ulandi!</h2>
+      <p id="tayyor-matn"></p>
+      <a class="order-btn" href="/panel">Saytga qaytish</a>
+    </section>
+    {% else %}
+    <p>Avval saytga kiring, keyin shu sahifani qayta oching. Mini app bergan kod 30 daqiqa ishlaydi.</p>
+    <p><a class="order-btn" href="/">Saytga kirish</a></p>
+    {% endif %}
+  </main>
+  {% if user %}
+  <script>
+    (function () {
+      var f = document.getElementById('kod'), err = f.querySelector('.form-error'), b = f.querySelector('button');
+      function post(body) {
+        return fetch('/api/mini-ulash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+          .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Xato bo\'ldi'); return d; }); });
+      }
+      f.addEventListener('submit', function (e) {
+        e.preventDefault(); err.hidden = true; b.disabled = true;
+        post({ code: f.code.value }).then(function (d) {
+          var t = document.getElementById('tayyor'); f.hidden = true;
+          ['bor', 'uz'].forEach(function (id) { var x = document.getElementById(id); if (x) x.hidden = true; });
+          document.getElementById('tayyor-matn').textContent = d.name + ' ismli Telegram hisobi ulandi.' + (d.pay ? ' Yig\'ilib turgan ' + String(d.pay).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' so\'m hisobingizga tushdi.' : '') + ' Mini app\'ga qaytib, oynani yoping: mashinalaringiz chiqadi.';
+          t.hidden = false; t.focus();
+        }).catch(function (x) { err.textContent = x.message; err.hidden = false; b.disabled = false; });
+      });
+      var uz = document.getElementById('uz');
+      if (uz) uz.addEventListener('click', function () { uz.disabled = true; post({ uz: 1 }).then(function () { location.reload(); }).catch(function (x) { err.textContent = x.message; err.hidden = false; uz.disabled = false; }); });
+    })();
+  </script>
+  {% endif %}
+</body>
+
+</html>

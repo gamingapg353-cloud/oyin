@@ -28,24 +28,25 @@ LINK_TTL = 15 * 60        # owner ulash havolasi
 WAIT_TTL = 10 * 60        # «Ustozga xabar» bosilgandan keyin matn kutiladi
 MSG_DAY = 3               # bir odam kuniga ustozga nechta xabar yubora oladi
 ALERT_BURST = 30          # 10 daqiqada owner'ga ko'pi bilan
-CMDS_VER = "4"
+CMDS_VER = "5"
 RETRY = 300               # yo'l yopiq bo'lsa, soniyada bir qayta urinish
 KEEP_SECS = 3 * 86400     # navbatdagi xabar shuncha turadi
 KEEP_MAX = 200
 PAGE = 20                 # owner «Hisobot»ida bir xabarga nechta odam sig'adi
 PIN_TRIES = 8             # 10 daqiqada noto'g'ri PIN ko'pi bilan (PIN taxmin qilib kod olmasin)
 
+BTN_GAME = "🏁 Neon poyga va AI"
 BTN_QUIZ = "🎯 Viktorina"
 BTN_MSG = "✍️ Ustozga xabar"
 BTN_REPORT = "📊 Hisobot"
 BTN_HELP = "ℹ️ Yordam"
-KEYBOARD = {"keyboard": [[{"text": BTN_QUIZ}, {"text": BTN_MSG}], [{"text": BTN_REPORT}, {"text": BTN_HELP}]],
+KEYBOARD = {"keyboard": [[{"text": BTN_GAME}], [{"text": BTN_QUIZ}, {"text": BTN_MSG}], [{"text": BTN_REPORT}, {"text": BTN_HELP}]],
             "resize_keyboard": True, "is_persistent": True}
-BUTTONS = {BTN_QUIZ.lower(): "viktorina", BTN_MSG.lower(): "xabar", BTN_REPORT.lower(): "hisobot", BTN_HELP.lower(): "yordam"}
-WORDS = {"viktorina": "viktorina", "викторина": "viktorina", "quiz": "viktorina", "kahoot": "viktorina", "kod": "viktorina",
+BUTTONS = {BTN_GAME.lower(): "oyin", BTN_QUIZ.lower(): "viktorina", BTN_MSG.lower(): "xabar", BTN_REPORT.lower(): "hisobot", BTN_HELP.lower(): "yordam"}
+WORDS = {"oyin": "oyin", "o'yin": "oyin", "poyga": "oyin", "game": "oyin", "ai": "oyin", "viktorina": "viktorina", "викторина": "viktorina", "quiz": "viktorina", "kahoot": "viktorina", "kod": "viktorina",
          "pin": "viktorina", "hisobot": "hisobot", "hisob": "hisobot", "hisoblar": "hisobot", "hisobim": "hisobot", "yordam": "yordam", "help": "yordam", "menu": "yordam", "salom": "start",
          "assalomu alaykum": "start", "bekor": "bekor", "stop": "stop"}
-COMMANDS = [("viktorinapin", "🎯 Viktorina: PIN yozing → kirish kodini olasiz"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
+COMMANDS = [("oyin", "🏁 Neon mini poyga va AI"), ("viktorinapin", "🎯 Viktorina: PIN yozing → kirish kodini olasiz"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
             ("hisobot", "📊 Ota-ona: haftalik hisobot"), ("obuna", "🔔 Viktorina boshlansa xabar berish"),
             ("stop", "🔕 Xabarlarni to'xtatish"), ("yordam", "ℹ️ Yordam")]
 
@@ -200,10 +201,17 @@ def setup(token: str) -> dict:
             main_ok = main_ok or (scope == "all_private_chats" and not lang)
         else:
             errors.append(str(res.get("description") or res.get("error_code") or "?"))
-    _post(token, "setChatMenuButton", {"menu_button": {"type": "commands"}}, timeout=15)
+    if get_setting("mini_url"):   # havola shu yerda qo'yilmagan bo'lsa — tugmaga tegilmaydi: owner uni BotFather'da o'zi sozlaydi
+        _post(token, "setChatMenuButton", menu_button(), timeout=15)
     if main_ok:
         set_setting("tg_cmds", CMDS_VER)
     return {"ok": main_ok, "description": errors[0] if errors else "", "failed": len(errors)}
+
+
+def menu_button() -> dict:
+    """Chatning chap pastidagi tugma: mini app havolasi qo'yilgan bo'lsa — o'yinni ochadi, bo'lmasa — buyruqlar."""
+    link = get_setting("mini_url")
+    return {"menu_button": {"type": "web_app", "text": "O'yin", "web_app": {"url": link}} if link else {"type": "commands"}}
 
 
 def check_hook(token: str, site: str) -> list | None:
@@ -357,6 +365,7 @@ def _is_owner(chat_id: int) -> bool:
 def _help(owner: bool) -> str:
     lines = ["Nima qila olaman:", "",
              "/viktorinapin 123456 — ustoz ko'rsatgan PIN'ni yozing, men viktorinaga kirish kodini (harflar) beraman",
+             f"{BTN_GAME} — 60 soniyalik poyga: ball yig'ing, so'm yuting, AI'ga savol bering",
              f"{BTN_MSG} — ustozga savol, taklif yoki shikoyat yozish (javobi shu yerga keladi)",
              f"{BTN_REPORT} — " + ("hamma o'quvchilarning hisobi" if owner else "ota-onalar uchun farzandining haftalik hisoboti"),
              "/obuna — viktorina boshlanganda xabar beraman", "/stop — xabarlarni to'xtatish"]
@@ -392,6 +401,7 @@ def _quiz_pin(chat_id: int, pin: str) -> None:
 
 
 def _status() -> str:
+    import mini
     import play
     db = get_db()
     one = lambda sql, *a: db.execute(sql, a).fetchone()[0]  # noqa: E731
@@ -400,7 +410,8 @@ def _status() -> str:
              f"🚩 Ko'rilmagan shikoyatlar: {one('SELECT COUNT(*) FROM mod_report WHERE status = ?', 'new')}",
              f"⛔ Hozir bandagilar: {one('SELECT COUNT(*) FROM mod_ban WHERE until > ?', time.time())}",
              f"🎯 Jonli viktorina: {len(play.live_games())} ta",
-             f"📲 Bot foydalanuvchilari: {one('SELECT COUNT(*) FROM tg_chats')}"]
+             f"📲 Bot foydalanuvchilari: {one('SELECT COUNT(*) FROM tg_chats')}",
+             "🏁 Mini app: {} kishi, bugun kirganlar {}".format(*mini.stats(db))]
     try:
         r = db.execute("SELECT t, text FROM ai_watch ORDER BY id DESC LIMIT 1").fetchone()
     except Exception:  # noqa: BLE001
@@ -583,6 +594,12 @@ def on_message(db, msg: dict) -> None:
             _send(chat_id, _link_parent(db, chat_id, name, arg), keyboard=True)
         else:
             _send(chat_id, f"Assalomu alaykum, {name}! 👋\n\n" + _help(owner), keyboard=True)
+    elif cmd in ("oyin", "poyga", "ai"):
+        import mini
+        link = mini.url()
+        _send(chat_id, "🏁 60 soniyalik neon poyga: mashinalar orasidan o'ting, ball va so'm yig'ing.\n🤖 Shu yerning o'zida AI'ga ham savol yozsangiz bo'ladi." if link else
+              "Mini o'yin hozircha ochilmayapti. Keyinroq urinib ko'ring.",
+              [[{"text": "🏁 O'yinni ochish", "web_app": {"url": link}}]] if link else None, keyboard=not link)
     elif cmd and cmd.startswith("viktorina"):
         pin = re.sub(r"\D", "", cmd + arg)   # /viktorinapin 123456, /viktorinaPIN123456, /viktorina 123456
         if pin:
@@ -634,7 +651,8 @@ def on_message(db, msg: dict) -> None:
 def owner_state() -> dict:
     kinds = (get_setting("tg_owner_kinds") or DEFAULT_KINDS).split(",")
     users = get_db().execute("SELECT COUNT(*) FROM tg_chats").fetchone()[0]
-    return {"linked": bool(get_setting("tg_owner_chat")), "name": get_setting("tg_owner_name") or "",
+    import mini
+    return {"mini": {"url": get_setting("mini_url") or "", "own": _url("/mini/") or "", "users": mini.stats(get_db())[0]}, "linked": bool(get_setting("tg_owner_chat")), "name": get_setting("tg_owner_name") or "",
             "kinds": [{"id": k, "label": v, "on": k in kinds} for k, v in KINDS.items()], "users": users, "queued": queued(get_db())}
 
 
@@ -679,6 +697,28 @@ def api_owner_test():
     if not res.get("ok"):
         return jsonify(error="Yuborilmadi — Telegram'da botni ochib «Start»ni bosganmisiz?"), 400
     return jsonify(ok=True)
+
+
+@bp.post("/api/telegram/mini")
+@owner_required
+def api_mini():
+    """Mini app havolasi (masalan, Vercel): botdagi «O'yinni ochish» va chap pastdagi tugma shu manzilni ochadi."""
+    link = str((request.get_json(silent=True) or {}).get("url") or "").strip()
+    if link and not re.fullmatch(r"https://[\w.-]+\.[a-z]{2,}(/[\w./~-]*)?", link, re.I):
+        return jsonify(error="Havola https:// bilan boshlansin, masalan: https://neon-poyga.vercel.app"), 400
+    set_setting("mini_url", link or None)
+    token, note = get_setting("tg_token"), ""
+    if token:
+        res = _post(token, "setChatMenuButton", menu_button(), timeout=15)
+        if res.get("down"):
+            set_setting("tg_cmds", None)   # yo'l ochilganda setup() tugmani o'zi qo'yadi
+            _setup_try["t"] = time.time()
+            note = "Havola saqlandi. Telegram'ga yo'l hozir yopiq — chap pastdagi tugma yo'l ochilganda o'zi yangilanadi."
+        elif not res.get("ok"):
+            note = f"Havola saqlandi, lekin Telegram tugmani qabul qilmadi: {str(res.get('description') or '')[:120]}"
+        else:
+            note = "Saqlandi. Botda chap pastdagi tugma endi shu o'yinni ochadi." if link else "Havola olib tashlandi."
+    return jsonify(note=note, **owner_state())
 
 
 @bp.post("/api/telegram/refresh")

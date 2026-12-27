@@ -14876,10 +14876,6 @@ label.btn input[type='file'] {
   cursor: crosshair;
 }
 
-.bk {
-  max-width: 760px;
-}
-
 .vc {
   display: flex;
   gap: 4px;

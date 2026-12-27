@@ -339,8 +339,8 @@
           h('a.btn.btn--ghost.btn--sm', { href: `/api/site/backups/${b.name}` }, 'Yuklab olish'))));
       }).catch(fail);
       return h('div.sx-card', h('h3', '💾 Avtomatik zaxira (har kuni)'),
-        h('p.sx-muted', "Sayt har kuni bazaning nusxasini serverda saqlaydi (oxirgi 5 kun). Rasm va videolar bilan to'liq nusxa — «Zaxira nusxa» bo'limida."),
-        list, h('a.btn.btn--ghost.btn--sm', { href: '#backup' }, "Zaxira nusxa bo'limi →"));
+        h('p.sx-muted', "Sayt har kuni bazaning nusxasini serverda saqlaydi (oxirgi 5 kun)."),
+        list);
     }
 
     viewLoaders.boshqaruv = () => {

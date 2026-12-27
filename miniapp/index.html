@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="uz" data-api="https://uzummarket.pythonanywhere.com">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Neon poyga</title>
+  <meta name="description" content="60 soniyalik neon poyga va AI yordamchi — Telegram mini app.">
+  <meta name="theme-color" content="#070b18">
+  <link rel="icon" href="belgi.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="uslub.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+
+<body data-tab="poyga">
+  <canvas id="maydon" aria-label="Neon poyga maydoni"></canvas>
+  <div id="yukla" role="status"><i></i><span>Shahar chiroqlari yonyapti…</span></div>
+
+  <!-- Bosh sahifa -->
+  <main id="uy" data-view="poyga">
+    <header>
+      <div>
+        <h1>Neon poyga</h1>
+        <p id="shior">60 soniya. Mashinalarga yaqin o'tsangiz, ball ko'payadi.</p>
+      </div>
+      <button class="tugma-i" id="tovush" type="button" aria-label="Ovoz" aria-pressed="true">
+        <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="yoqiq" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="ochiq" d="m16 9.5 5 5m0-5-5 5"/></svg>
+      </button>
+    </header>
+
+    <div class="past">
+      <div class="garaj">
+        <button class="tugma-i" id="oldingi" type="button" aria-label="Oldingi mashina"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+        <div><b id="mashina-nomi">Porsche 911</b><small id="mashina-izoh"></small></div>
+        <button class="tugma-i" id="keyingi" type="button" aria-label="Keyingi mashina"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+      </div>
+      <button class="katta" id="boshla" type="button" disabled>Poygani boshlash</button>
+      <dl class="raqamlar">
+        <div><dt>Rekordingiz</dt><dd id="rekord">0</dd></div>
+        <div><dt>Shu hafta</dt><dd id="orin">–</dd></div>
+        <div><dt>So'mli poyga</dt><dd id="qoldi">–</dd></div>
+      </dl>
+      <button class="ulash" id="ulash" type="button" hidden>
+        <span><b id="ulash-nom">Saytdagi hisobga ulash</b><small id="ulash-izoh"></small></span>
+        <svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg>
+      </button>
+    </div>
+  </main>
+
+  <!-- Poyga paytida -->
+  <div id="hud" hidden>
+    <div class="hud-tepa">
+      <button class="tugma-i" id="pauza" type="button" aria-label="To'xtatib turish"><svg viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12"/></svg></button>
+      <div class="vaqt"><b id="vaqt">60</b><i id="vaqt-yoy"></i></div>
+      <div class="ball"><b id="ball">0</b><span id="jonlar" aria-label="Jonlar"><i></i><i></i><i></i></span></div>
+    </div>
+    <div id="sana" aria-live="assertive"></div>
+    <div id="xabar"></div>
+    <p id="yoriq" hidden></p>
+    <div class="hud-past">
+      <div class="tezlik"><b id="tezlik">0</b><span>km/soat</span></div>
+      <button id="nitro" type="button" aria-label="Nitro"><i></i><span>NITRO</span></button>
+    </div>
+    <div id="chet"></div>
+  </div>
+
+  <!-- Jadval -->
+  <section id="jadval" class="bet" data-view="jadval" hidden>
+    <h2>Jadval</h2>
+    <div class="tanlov" role="tablist">
+      <button type="button" role="tab" data-top="week" aria-selected="true">Shu hafta</button>
+      <button type="button" role="tab" data-top="all" aria-selected="false">Hamma vaqt</button>
+    </div>
+    <ol id="top"></ol>
+    <p id="top-men" class="men" hidden></p>
+  </section>
+
+  <!-- AI -->
+  <section id="ai" class="bet" data-view="ai" hidden>
+    <div class="ai-bosh">
+      <div><h2>O'yin AI</h2><small id="ai-qoldi"></small></div>
+      <button class="tugma-i" id="ai-tozala" type="button" aria-label="Suhbatni tozalash" hidden><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.8h4V7M7 7l.8 12.2h8.4L17 7M10.3 10.5v5.4M13.7 10.5v5.4"/></svg></button>
+    </div>
+    <div id="suhbat" aria-live="polite"></div>
+    <form id="ai-forma">
+      <textarea id="ai-matn" rows="1" maxlength="2000" placeholder="Savolingizni yozing" aria-label="AI'ga savol"></textarea>
+      <button type="submit" aria-label="Yuborish"><svg viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></svg></button>
+    </form>
+  </section>
+
+  <nav id="menyu">
+    <button type="button" data-tab="poyga" aria-current="page"><svg viewBox="0 0 24 24"><path d="M6 21V4m0 .5h12.5l-3 4.2 3 4.3H6"/></svg>Poyga</button>
+    <button type="button" data-tab="jadval"><svg viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5c0 3 1.3 4.6 3.7 5M16 6h3.5c0 3-1.3 4.6-3.7 5M12 14v3.5M8.5 20.5h7M12 17.5v3"/></svg>Jadval</button>
+    <button type="button" data-tab="ai"><svg viewBox="0 0 24 24"><path d="M5 5.5h14v10.5h-7.5L7 20v-4H5zM9 10.7h.01M12 10.7h.01M15 10.7h.01"/></svg>AI</button>
+  </nav>
+
+  <!-- Oynalar -->
+  <div class="parda" id="natija" role="dialog" aria-modal="true" aria-labelledby="n-ball" hidden>
+    <div class="oyna">
+      <p id="n-sarlavha"></p>
+      <strong id="n-ball">0</strong>
+      <ul id="n-qator"></ul>
+      <div id="n-som"></div>
+      <button class="katta" id="n-yana" type="button">Yana bir marta</button>
+      <div class="ikki"><button type="button" id="n-ulash">Do'stga yuborish</button><button type="button" id="n-uyga">Bosh sahifa</button></div>
+    </div>
+  </div>
+  <div class="parda" id="pauza-oyna" role="dialog" aria-modal="true" aria-label="Poyga to'xtab turibdi" hidden>
+    <div class="oyna">
+      <p>Poyga to'xtab turibdi</p>
+      <button class="katta" id="p-davom" type="button">Davom etish</button>
+      <div class="ikki bitta"><button type="button" id="p-chiq">Poygadan chiqish</button></div>
+    </div>
+  </div>
+  <div class="parda" id="kod-oyna" role="dialog" aria-modal="true" aria-labelledby="k-sarlavha" hidden>
+    <div class="oyna">
+      <p id="k-sarlavha">Saytdagi hisobga ulash</p>
+      <div id="k-ichi"></div>
+      <div class="ikki bitta"><button type="button" id="k-yop">Yopish</button></div>
+    </div>
+  </div>
+  <div id="tost" role="status"></div>
+
+  <noscript>Bu o'yin uchun JavaScript kerak.</noscript>
+  <script src="ilova.js"></script>
+  <script src="poyga.js" async></script>
+</body>
+
+</html>

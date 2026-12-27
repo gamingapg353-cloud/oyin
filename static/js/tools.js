@@ -1,4 +1,4 @@
-// Asboblar: Eslatmalar daftari, Fayllar (papkalar), Doska (birga chizish), Zaxira nusxa (owner) va Ovoz bilan boshqarish
+// Asboblar: Eslatmalar daftari, Fayllar (papkalar), Doska (birga chizish) va Ovoz bilan boshqarish
 (() => {
   const Oyin = window.Oyin;
   const { api, el, icon, avatarEl, viewLoaders } = Oyin;
@@ -420,29 +420,6 @@
     );
   }
   viewLoaders.board = loadBoards;
-
-  // =====================================================================
-  //  Zaxira nusxa (owner)
-  // =====================================================================
-  async function loadBackup() {
-    const root = $('sx-backup');
-    if (!root) return;
-    let d;
-    try { d = await api('/api/backup/info'); } catch (err) { fail(err); return; }
-    root.replaceChildren(h('div.sx-card.bk',
-      h('h2', '💾 Zaxira nusxa'),
-      h('p.sx-muted', "Server buzilsa yoki xato bo'lsa — saytni shu fayldan tiklash mumkin. Haftada bir marta yuklab olib, kompyuter yoki fleshkada saqlang."),
-      h('div.sx-tiles',
-        h('div.sx-tile', h('b', d.db), h('span', 'Baza')),
-        h('div.sx-tile', h('b', d.all), h('span', `Hammasi (${d.files} fayl)`)),
-        h('div.sx-tile', h('b', d.last || '—'), h('span', 'Oxirgi nusxa'))),
-      h('div.sx-row',
-        h('a.btn.btn--primary', { href: '/api/backup/db', onclick: () => setTimeout(loadBackup, 3000) }, icon('download'), ' Faqat baza (.db)'),
-        h('a.btn.btn--ghost', { href: '/api/backup/all', onclick: () => setTimeout(loadBackup, 3000) }, icon('download'), ' Hammasi: baza + rasmlar, videolar (.zip)')),
-      h('p.sx-muted', "⚠️ Faylda hamma o'quvchilarning ma'lumoti va maxfiy kalit bor — hech kimga bermang."),
-    ));
-  }
-  viewLoaders.backup = loadBackup;
 
   // =====================================================================
   //  Ovoz bilan boshqarish
