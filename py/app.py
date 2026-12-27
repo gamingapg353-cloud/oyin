@@ -8,6 +8,7 @@ HTML sahifalar loyiha papkasining o'zida turadi: index.html (kirish), panel.html
 """
 import hmac
 import os
+import sys
 import secrets
 import sqlite3
 import threading
@@ -86,6 +87,7 @@ import classroom
 import school
 import homework
 import poll
+import tez
 from build_css import build_css
 from core import (DATA_DIR, RATING_SQL, ROOT_DIR, avatar_url, close_db, current_user, get_db,
                   hash_password, init_db, now_iso, owner_required, text_field, verify_password)
@@ -508,6 +510,7 @@ def load_custom_cars() -> None:
 
 init_db()
 load_custom_cars()
+print("[tez] Rust:", tez.holat(), file=sys.stderr)  # sayt yonayotganda bir marta tekshiriladi, dars paytida emas
 
 if __name__ == "__main__":
     build_css()
