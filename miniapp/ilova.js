@@ -45,12 +45,14 @@
     const best = men ? men.best : xotira.get('mini_rekord', 0), w = top && top.week; $('rekord').textContent = son(best);
     $('orin').textContent = w && w.place ? `${w.place}-o'rin` : '–'; $('qoldi').textContent = men ? `${men.paid} ta` : '–';
     const u = $('ulash'); u.hidden = !men; if (!men) return;
-    if (men.linked) { $('ulash-nom').textContent = men.linked; $('ulash-izoh').textContent = `Saytdagi hisob: ${son(men.money)} so'm${men.x2 ? ' · hozir 2 barobar pul' : ''}`; } else { $('ulash-nom').textContent = 'Saytdagi hisobga ulash'; $('ulash-izoh').textContent = men.wait ? `${son(men.wait)} so'm sizni kutib turibdi` : 'So\'m hisobingizga tushadi, o\'z mashinangizda poyga qilasiz'; }
+    if (men.linked) { $('ulash-nom').textContent = men.linked; $('ulash-izoh').textContent = `Saytdagi hisob: ${men.money > 1e15 ? 'cheksiz' : son(men.money)} so'm${men.x2 ? ' · hozir 2 barobar pul' : ''}`; } else { $('ulash-nom').textContent = 'Saytdagi hisobga ulash'; $('ulash-izoh').textContent = men.wait ? `${son(men.wait)} so'm sizni kutib turibdi` : 'So\'m hisobingizga tushadi, o\'z mashinangizda poyga qilasiz'; }
   }
+
+  const ism = () => (men && (men.linked || men.name)) || '';
 
   async function kir() {
     if (!init) { $('shior').textContent = 'Sinov rejimi: ball va so\'m yozilishi uchun o\'yinni Telegram botdan oching.'; chizAI(); return; }
-    try { const d = await so('boshla'); men = d.me; top = d.top; chat = d.chat; garajni(); mashinani(); uyni(); chizTop(); chizAI(); } catch (e) { tost(e.message); setTimeout(() => { if (!men) kir(); }, 8000); }
+    try { const d = await so('boshla'); men = d.me; top = d.top; chat = d.chat; garajni(); mashinani(); uyni(); chizTop(); chizAI(); $('shior').textContent = `Salom, ${ism()}! 60 soniya: mashinalarga yaqin o'tsangiz, ball ko'payadi.`; } catch (e) { tost(e.message); setTimeout(() => { if (!men) kir(); }, 8000); }
   }
 
   // ---------------------------------------------------------------- Sahifalar
@@ -200,13 +202,13 @@
     });
     return out;
   }
-  const MISOL = ['Poygada ko\'p ball yig\'ish siri nima?', 'Flexbox nima? Sodda qilib tushuntir', 'Menga Python\'dan bitta savol ber', 'Kasrlar qanday qo\'shiladi?'];
+  const MISOL = ['Men kimman va nechta so\'mim bor?', 'Poygada ko\'p ball yig\'ish siri nima?', 'Flexbox nima? Sodda qilib tushuntir', 'Menga Python\'dan bitta savol ber'];
   const pastga = () => { const s = $('suhbat'); s.scrollTop = s.scrollHeight; };
   function pufak(m) { const d = el('div', `gap ${m.r === 'me' ? 'men' : 'u'}`); if (m.r === 'me') d.textContent = m.t; else d.append(matn(m.t)); return d; }
   function chizAI() {
     const s = $('suhbat'); s.replaceChildren(...chat.map(pufak)); $('ai-tozala').hidden = !chat.length; $('ai-qoldi').textContent = !init ? '' : men && men.ai === null ? 'Savollar cheklanmagan' : men ? `Bugun yana ${men.ai} ta savol` : '';
     if (!chat.length) {
-      const w = el('div', 'salom'); w.append(el('p', '', init ? 'Dars, kod yoki o\'yin haqida so\'rang — sodda qilib tushuntiraman.' : 'AI bilan yozishish uchun o\'yinni Telegram botdan oching.'));
+      const w = el('div', 'salom'); w.append(el('p', '', init ? `${ism() ? `Salom, ${ism()}! ` : ''}Dars, kod yoki o'yin haqida so'rang — sodda qilib tushuntiraman.` : 'AI bilan yozishish uchun o\'yinni Telegram botdan oching.'));
       if (init) MISOL.forEach((t) => { const b = el('button', '', t); b.type = 'button'; b.addEventListener('click', () => yubor(t)); w.append(b); }); s.append(w);
     }
     pastga();

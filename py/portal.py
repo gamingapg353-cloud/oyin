@@ -300,9 +300,11 @@ def api_tg_send_now():
 @owner_required
 def api_tg_parent_delete(pid: int):
     db = get_db()
-    row = db.execute("SELECT chat_id FROM tg_parents WHERE id = ?", (pid,)).fetchone()
+    row = db.execute("SELECT chat_id, user_id FROM tg_parents WHERE id = ?", (pid,)).fetchone()
     if row:
         db.execute("DELETE FROM tg_parents WHERE id = ?", (pid,))
+        import mini
+        mini.forget_link(db, row["chat_id"], row["user_id"])
         tg_bot.drop(db, row["chat_id"])
     return jsonify(_tg_state(db))
 
