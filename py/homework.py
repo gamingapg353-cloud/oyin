@@ -38,6 +38,17 @@ def _is_locked_code_file(name: str) -> bool:
     return Path(name).suffix.lower() in CODE_LOCKED_EXT
 
 
+def _graded(sub) -> bool:
+    """Ish kamida bir marta baholanganmi (AI yoki owner). Ustoz kodi faqat shundan keyin ochiladi: AI band bo'lib
+    ish navbatda turganda ochilsa, o'quvchi kodni ko'chirib, qaytadan topshirib yuborishi mumkin."""
+    return sub is not None and (sub["status"] == "checked" or bool(sub["graded_by"]))
+
+
+def _my_graded(db, hw_id: int, user_id: int) -> bool:
+    return _graded(db.execute("SELECT status, graded_by FROM submissions WHERE homework_id = ? AND user_id = ?",
+                              (hw_id, user_id)).fetchone())
+
+
 def _load_task_files(hw_id: int, names: list[str]) -> list[tuple[str, bytes]]:
     folder = homework_dir(hw_id)
     return [(name, (folder / name).read_bytes()) for name in names if (folder / name).is_file()]
@@ -225,7 +236,7 @@ def run_check(sub_id: int, secs: int = 60) -> None:
     db.commit()
     if not saved:  # AI o'ylayotganda owner o'zi baholab qo'ydi — uning bahosi qoladi
         return
-    # Agar ustoz rasm/PDF yuklagan bo'lsa, o'quvchi topshirgandan keyin ko'rishi uchun HTML/CSS/JS kodni tayyorlab qo'yamiz
+    # Agar ustoz rasm/PDF yuklagan bo'lsa, o'quvchi baholangandan keyin ko'rishi uchun HTML/CSS/JS kodni tayyorlab qo'yamiz
     hw_row = db.execute("SELECT * FROM homeworks WHERE id = ?", (row["hw_id"],)).fetchone()
     if hw_row is not None and json.loads(hw_row["files"] or "[]"):
         get_reference_code(db, hw_row, allow_ai=True)
@@ -259,12 +270,12 @@ def list_homeworks():
             "SELECT s.*, '' AS user_name, NULL AS user_avatar FROM submissions s WHERE s.user_id = ?", (user["id"],))}
         for row in rows:
             sub = mine.get(row["id"])
-            submitted = sub is not None
+            graded = _graded(sub)
             all_names = json.loads(row["files"] or "[]")
-            ref = get_reference_code(db, row, allow_ai=False) if submitted else None
+            ref = get_reference_code(db, row, allow_ai=False) if graded else None
             has_ref = bool(all_names)
             result.append({
-                **homework_json(row, include_locked=submitted, ref_code=ref, has_ref_code=has_ref),
+                **homework_json(row, include_locked=graded, ref_code=ref, has_ref_code=has_ref),
                 "submission": submission_json(sub, for_owner=False) if sub else None,
             })
 
@@ -275,18 +286,15 @@ def list_homeworks():
 @bp.post("/api/homeworks/<int:hw_id>/ref-code")
 @login_required
 def api_homework_ref_code(hw_id: int):
-    """Ustoz yuklagan vazifa faylidan HTML/CSS/JS kodni chiqarish (o'quvchi faqat topshirgandan keyin ko'ra oladi)."""
+    """Ustoz yuklagan vazifa faylidan HTML/CSS/JS kodni chiqarish (o'quvchi faqat ishi baholangandan keyin ko'ra oladi)."""
     user = current_user()
     db = get_db()
     _ensure_hw_schema(db)
     row = db.execute("SELECT * FROM homeworks WHERE id = ?", (hw_id,)).fetchone()
     if row is None:
         return jsonify(error="Vazifa topilmadi"), 404
-    if user["role"] != "owner":
-        sub = db.execute("SELECT 1 FROM submissions WHERE homework_id = ? AND user_id = ?",
-                         (hw_id, user["id"])).fetchone()
-        if sub is None:
-            return jsonify(error="Avval uy vazifani topshiring, keyin ustoz kodi ochiladi"), 403
+    if user["role"] != "owner" and not _my_graded(db, hw_id, user["id"]):
+        return jsonify(error="Ustoz kodi ishingiz tekshirilib, ball qo'yilgandan keyin ochiladi"), 403
     ref = get_reference_code(db, row, allow_ai=True)
     if ref is None:
         return jsonify(error="Bu vazifada kod ajratib bo'ladigan fayl topilmadi"), 404
@@ -347,11 +355,8 @@ def download_task_file(hw_id: int, index: int):
     if not 0 <= index < len(names) or not (homework_dir(hw_id) / names[index]).is_file():
         return jsonify(error="Fayl topilmadi"), 404
     user = current_user()
-    if user["role"] != "owner" and _is_locked_code_file(names[index]):
-        sub = db.execute("SELECT 1 FROM submissions WHERE homework_id = ? AND user_id = ?",
-                         (hw_id, user["id"])).fetchone()
-        if sub is None:
-            return jsonify(error="Avval uy vazifani topshiring, keyin ustozning fayli ochiladi"), 403
+    if user["role"] != "owner" and _is_locked_code_file(names[index]) and not _my_graded(db, hw_id, user["id"]):
+        return jsonify(error="Ustozning fayli ishingiz tekshirilib, ball qo'yilgandan keyin ochiladi"), 403
     return send_file(homework_dir(hw_id) / names[index], as_attachment=True, download_name=names[index])
 
 
@@ -394,10 +399,12 @@ def submit(hw_id: int):
         return jsonify(error="Vazifa topilmadi"), 404
 
     existing = db.execute(
-        "SELECT id, status FROM submissions WHERE homework_id = ? AND user_id = ?", (hw_id, user["id"])
+        "SELECT id, status, graded_by FROM submissions WHERE homework_id = ? AND user_id = ?", (hw_id, user["id"])
     ).fetchone()
     if existing and existing["status"] != "error":
         return jsonify(error="Siz bu vazifani allaqachon topshirgansiz"), 409
+    if _graded(existing):  # qayta tekshirishda AI band bo'lib qolgan: bu o'quvchi ustoz kodini ko'rib bo'lgan
+        return jsonify(error="Bu ish avval baholangan, yangisini yuklab bo'lmaydi. AI bo'shashi bilan qayta tekshiradi"), 409
 
     files, error = read_uploads("files")
     if error:

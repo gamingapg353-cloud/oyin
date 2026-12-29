@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Strimer uyi — O'yin</title>
+  <link rel="icon" href="{{ asset('favicon.svg') }}">
+  <meta name="theme-color" content="#0b0914">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Unbounded:wght@600;800&display=swap">
+  <link rel="stylesheet" href="{{ asset('css/strimer.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/strimer_ilova.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/strimer_kocha.css') }}">
+  <script type="importmap">
+    { "imports": { "three": "{{ asset('vendor/three/three.module.js') }}", "strimer-asbob": "{{ asset('js/strimer_asbob.js') }}", "strimer-pc": "{{ asset('js/strimer_pc.js') }}", "strimer-uy": "{{ asset('js/strimer_uy.js') }}", "strimer-oyinlar": "{{ asset('js/strimer_oyinlar.js') }}", "strimer-oyinlar2": "{{ asset('js/strimer_oyinlar2.js') }}", "strimer-seans": "{{ asset('js/strimer_seans.js') }}", "strimer-gap": "{{ asset('js/strimer_gap.js') }}", "strimer-ovoz": "{{ asset('js/strimer_ovoz.js') }}", "strimer-ish": "{{ asset('js/strimer_ish.js') }}", "strimer-obs": "{{ asset('js/strimer_obs.js') }}", "strimer-yol": "{{ asset('js/strimer_yol.js') }}", "strimer-kocha": "{{ asset('js/strimer_kocha.js') }}", "strimer-tel": "{{ asset('js/strimer_tel.js') }}", "strimer-steam": "{{ asset('js/strimer_steam.js') }}", "strimer-youtube": "{{ asset('js/strimer_youtube.js') }}" } }
+  </script>
+</head>
+<body data-rejim="yukla">
+  <canvas id="sahna" aria-label="Strimer uyi — 3D xona"></canvas>
+  <!-- Monitor va PC ekranda shu joyga to'g'ri keladi (strimer.js o'lchaydi) -->
+  <div id="ekranJoy" aria-hidden="true"></div>
+  <div id="tegish" aria-hidden="true"><i></i></div>
+
+  <header class="ust">
+    <a class="tug tug--ikon" href="/panel#games" title="Panelga qaytish" aria-label="Panelga qaytish">{{ icon('arrow-left') }}</a>
+    <div class="hisob" title="Donat hamyoni">{{ icon('coins', 20) }}<b id="pul">0</b><small>so'm</small></div>
+    <div class="hisob hisob--obuna" title="Obunachilar">{{ icon('users', 18) }}<b id="obuna">0</b></div>
+    <span class="bosh"></span>
+    <button type="button" class="tug tug--ikon" id="t-top" title="Top strimerlar" aria-label="Top strimerlar">{{ icon('trophy') }}</button>
+    <button type="button" class="tug tug--ikon" id="t-kanal" title="Kanalim" aria-label="Kanalim">{{ icon('user') }}</button>
+    <button type="button" class="tug tug--ikon" id="t-ovoz" aria-label="Ovoz" aria-pressed="true"><span class="yoniq">{{ icon('volume') }}</span><span class="ochiq">{{ icon('volume-x') }}</span></button>
+  </header>
+
+  <!-- Xonadagi narsalar ustidagi yorliqlar -->
+  <div id="yorliqlar"></div>
+
+  <nav class="yol" id="yol" aria-label="Uy bo'ylab">
+    <button type="button" data-yol="yur">{{ icon('home', 19) }}<span>Xona</span></button>
+    <button type="button" data-yol="otir" class="yol__asosiy">{{ icon('video', 19) }}<span>Kompyuter</span></button>
+    <button type="button" data-yol="dokon">{{ icon('store', 19) }}<span>Do'kon</span></button>
+    <button type="button" data-yol="pc">{{ icon('hammer', 19) }}<span>PC ichi</span><i id="omborSoni" hidden></i></button>
+    <button type="button" data-yol="kocha">{{ icon('footprints', 19) }}<span>Ko'cha</span></button>
+  </nav>
+
+  <!-- Boshlanish -->
+  <section class="kirish" id="kirish">
+    <h1>Strimer<br>uyi</h1>
+    <p>PC'ga o'tiring, Steam'dan o'yin oching, strim qiling, ko'chaga chiqib telefondan efir qiling va donatga yangi jihoz oling.</p>
+    <div class="qator"><button type="button" class="tug tug--asosiy" id="t-kir">Uyga kirish</button><button type="button" class="tug" id="t-togri">PC'ga o'tirish</button></div>
+    <small class="faqatPC">Yurish — W A S D, qarash — sichqonchani bosib suring, ishlatish — E</small>
+    <small class="faqatTel">Chap tomonda suring — yurasiz, o'ng tomonda — qaraysiz</small>
+  </section>
+
+  <!-- Monitorlar: joyini strimer.js o'lchab beradi. 1 — ish stoli va oynalar, 2 va 3 — qo'shimcha ekranlar -->
+  <section class="ekr ekr--1" id="ekr1" aria-label="Monitor" hidden>
+    <div class="stol" id="stol"></div>
+    <div class="oynalar" id="oynalar"></div>
+    <div class="panel1" id="panel1"></div>
+  </section>
+  <section class="ekr ekr--yon" id="ekr2" aria-label="Ikkinchi monitor" hidden></section>
+  <section class="ekr ekr--yon" id="ekr3" aria-label="Uchinchi monitor" hidden></section>
+  <!-- Telefonda oynalar butun ekranga ochiladi -->
+  <div class="varaq" id="varaq"></div>
+
+  <!-- O'yin ustidagi narsalar -->
+  <div class="oust">
+    <b class="yozuvda" id="yozuvda"><i></i>Yozilyapti</b>
+    <button type="button" class="tug tug--kichik" id="t-tozuv">To'xtatish</button>
+    <button type="button" class="tug tug--kichik" id="t-pauza2">Pauza</button>
+  </div>
+  <div class="maslahat" id="maslahat" aria-live="polite"></div>
+  <div class="rul" id="rul" aria-hidden="true"><i>{{ icon('chevron-left', 34) }}</i><i>{{ icon('chevron-right', 34) }}</i></div>
+  <div class="yolak" id="yolak" aria-hidden="true"><i>D</i><i>F</i><i>J</i><i>K</i></div>
+  <div class="pauza" id="pauza" role="dialog" aria-label="Pauza" hidden></div>
+
+  <!-- Efir -->
+  <section class="efir" id="efir" aria-label="Efir">
+    <div class="efir__ust"><b class="jonli"><i></i>JONLI</b><span title="Tomoshabinlar">{{ icon('eye', 18) }}<b id="e-odam">0</b></span><span title="Shu strimdagi donat">{{ icon('coins', 18) }}<b id="e-som">0</b></span><span title="Qolgan vaqt">{{ icon('clock', 18) }}<b id="e-vaqt">5:00</b></span><button type="button" class="tug tug--kichik" id="t-pauza">Pauza</button><button type="button" class="tug tug--kichik" id="t-tugat">Tugatish</button></div>
+    <div class="hayp" title="Qiziqish: baland bo'lsa odam ham, donat ham ko'payadi"><span>Qiziqish</span><div><i id="hayp"></i></div><b id="haypSon">30</b></div>
+    <div class="chatqut"><ol class="chat" id="chat" aria-label="Chat"></ol><form id="chatForm"><input id="chatYoz" maxlength="120" autocomplete="off" placeholder="Chatga yozish…" aria-label="Chatga yozish"><button class="tug tug--ikon" aria-label="Yuborish">{{ icon('send', 18) }}</button></form></div>
+    <div class="savol" id="savol" hidden></div>
+    <div class="donat" id="donat" hidden aria-live="polite"></div>
+  </section>
+
+  <!-- Ko'chada: telefonni olish -->
+  <button type="button" class="telol" id="t-tel">{{ icon('camera', 20) }}Telefonni olish<kbd>F</kbd></button>
+  <!-- Qo'ldagi telefon: tasvirning o'zi orqadagi 3D sahna, bu yerda ramkasi, tugmalari va chat -->
+  <section class="tel" id="tel" aria-label="Telefon">
+    <div class="tel__tana" id="telTana"><div class="tel__ekran" id="telEkran"></div></div>
+    <div class="tel__ich">
+      <div class="tel__ust"><b class="jonli"><i></i>JONLI</b><span class="tel__efirda" title="Tomoshabinlar">{{ icon('eye', 17) }}<b id="tl-odam">0</b></span><span class="tel__efirda" title="Shu efirdagi donat">{{ icon('coins', 17) }}<b id="tl-som">0</b></span><span class="tel__vaqt" title="Batareya yetadigan vaqt"><em><i id="tl-bat"></i></em><b id="tl-vaqt">2:00</b></span><button type="button" class="tug tug--ikon" id="tl-yop" aria-label="Telefonni qo'yish yoki pauza"><span class="tel__x">{{ icon('x', 20) }}</span><span class="tel__p"><i></i><i></i></span></button></div>
+      <div class="tel__vazifa" id="tl-vazifa" hidden aria-live="polite"></div>
+      <span class="tel__nima" id="tl-nima"></span>
+      <b class="tel__sanoq" id="tl-sanoq" hidden></b>
+      <p class="tel__gap" id="tl-gap" aria-live="polite"></p>
+      <button type="button" class="tel__salom" id="tl-salom" hidden>Salomlashish<kbd>E</kbd></button>
+      <div class="tel__boshla" id="tl-boshla"><button type="button" id="tl-efir"><i></i>Efirga chiqish</button><small id="tl-malumot"></small></div>
+      <div class="tel__past"><b id="tl-hozir"></b><div class="tel__zum" id="tl-zum" role="group" aria-label="Zum"></div><button type="button" class="tel__kam" id="tl-kam">{{ icon('rotate', 20) }}<span></span><kbd>C</kbd></button></div>
+      <div class="tel__menyu" id="tl-menyu" role="dialog" aria-label="Pauza" hidden></div>
+    </div>
+    <div class="hayp" title="Qiziqish: yangi narsa ko'rsatsangiz oshadi"><span>Qiziqish</span><div><i id="tl-hayp"></i></div><b id="tl-hson">30</b></div>
+    <div class="chatqut"><ol class="chat" id="tl-chat" aria-label="Chat"></ol><form id="tl-form"><input id="tl-yoz" maxlength="120" autocomplete="off" placeholder="Chatga yozish…" aria-label="Chatga yozish"><button class="tug tug--ikon" aria-label="Yuborish">{{ icon('send', 18) }}</button></form></div>
+    <div class="savol" id="tl-savol" hidden></div>
+    <div class="donat" id="tl-donat" hidden aria-live="polite"></div>
+  </section>
+
+  <!-- YouTube knopkasi ochilganda -->
+  <div class="sovrin" id="sovrin" role="status" hidden></div>
+
+  <!-- Strim yakuni -->
+  <section class="yakun" id="yakun" hidden></section>
+
+  <!-- Do'kon (notebookda) -->
+  <section class="dokon" id="dokon" aria-label="Do'kon">
+    <div class="dokon__bosh"><h2>Texno do'kon</h2><button type="button" class="tug tug--ikon" id="t-dyop" aria-label="Yopish">{{ icon('x') }}</button></div>
+    <div class="raf" id="raf" role="tablist"></div>
+    <div class="vitrina" id="vitrina"></div>
+  </section>
+
+  <!-- PC ichi -->
+  <section class="ichi" id="ichi" aria-label="PC ichi">
+    <div class="ichi__holat" id="ichiHolat"></div>
+    <div class="ichi__qism" id="ichiQism"></div>
+    <div class="ichi__ombor" id="ichiOmbor"></div>
+    <div class="farq" id="farq" hidden aria-live="polite"></div>
+  </section>
+
+  <dialog id="oyna"><button type="button" class="tug tug--ikon" id="t-oyop" aria-label="Yopish">{{ icon('x') }}</button><div id="oynaIchi"></div></dialog>
+  <div id="xabar" role="status" aria-live="polite"></div>
+  <div id="parda"><span>Uy tayyorlanyapti…</span></div>
+  <noscript><p class="kirish">O'yin uchun JavaScript yoniq bo'lishi kerak.</p></noscript>
+
+  <script type="application/json" id="malumot">{{ malumot | tojson }}</script>
+  <script type="module" src="{{ asset('js/strimer.js') }}"></script>
+</body>
+</html>

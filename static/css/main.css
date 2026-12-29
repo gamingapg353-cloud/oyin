@@ -20571,15 +20571,19 @@ html.is-leaving body {
   }
 }
 
-.game-card--shuto .game-card__art {
+.game-card--shuto .game-card__art,
+.game-card--strim .game-card__art {
   background: #0a1226;
 }
 
-.game-card--shuto .game-card__art::before, .game-card--shuto .game-card__art::after {
+.game-card--shuto .game-card__art::before, .game-card--shuto .game-card__art::after,
+.game-card--strim .game-card__art::before,
+.game-card--strim .game-card__art::after {
   content: none;
 }
 
-.game-card--shuto .game-card__art img {
+.game-card--shuto .game-card__art img,
+.game-card--strim .game-card__art img {
   position: absolute;
   inset: 0;
   width: 100%;

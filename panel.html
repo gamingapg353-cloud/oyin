@@ -202,6 +202,23 @@
               </div>
             </div>
           </article>
+          <article class="card game-card game-card--strim">
+            <div class="game-card__art" aria-hidden="true"><img src="{{ asset('strimer/muqova.jpg') }}" alt="" width="900" height="780" loading="lazy" decoding="async"></div>
+            <div class="game-card__body">
+              <span class="badge badge--info">{{ icon('sparkles', 15) }} <span>Yangi o'yin</span></span>
+              <h2>Strimer uyi</h2>
+              <p>O'z uyingizda <strong>PC'ga o'tirib strim qiling</strong>. Qanchalik zo'r o'ynasangiz, tomoshabinlar shuncha ko'p donat tashlaydi. Donatga <strong>mikrofon, kamera va videokarta</strong> olib, PC ichiga o'zingiz qo'yasiz.</p>
+              <ul class="game-card__features">
+                <li>{{ icon('video', 18) }} 9 ta o'yin va ko'chadan jonli efir</li>
+                <li>{{ icon('users', 18) }} Chat, savol va donatlar</li>
+                <li>{{ icon('hammer', 18) }} PC'ni ichidan yig'ish</li>
+                <li>{{ icon('trophy', 18) }} Top strimerlar</li>
+              </ul>
+              <div class="game-card__actions">
+                <a class="btn btn--primary btn--lg" href="/strimer">{{ icon('video', 20) }} Kirish</a>
+              </div>
+            </div>
+          </article>
           <div class="home-extra" id="home-extra"></div>
         </section>
 
@@ -264,7 +281,7 @@
                 <input class="dropzone__input" type="file" name="files" multiple accept="{{ accept }}">
                 <span class="dropzone__icon">{{ icon('upload') }}</span>
                 <strong>Vazifani fayl qilib biriktiring</strong>
-                <small>Maket rasmi, PDF yoki namuna HTML/CSS/JS (yoki ZIP) — o'quvchilar topshirgandan keyin HTML/CSS/JS kodingizni ko'radi</small>
+                <small>Maket rasmi, PDF yoki namuna HTML/CSS/JS (yoki ZIP) — o'quvchilar ishi baholangandan keyin HTML/CSS/JS kodingizni ko'radi</small>
               </label>
               <ul class="picked" data-hw-picked></ul>
             </div>

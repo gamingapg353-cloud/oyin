@@ -260,7 +260,7 @@ def after_request(response):
 
 
 def before_request():
-    if request.path.startswith("/api/") or request.path in ("/panel", "/game", "/shuto"):
+    if request.path.startswith("/api/") or request.path in ("/panel", "/game", "/shuto", "/strimer"):
         user = current_user()
         if user and user["role"] != "owner":
             db = get_db()

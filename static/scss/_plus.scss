@@ -640,8 +640,9 @@ html.is-leaving body {
   }
 }
 
-// O'yinlar: Neon shahar kartasi — muqovasi o'yinning o'z ko'rinishi
-.game-card--shuto .game-card__art {
+// O'yinlar: Neon shahar va Strimer uyi kartalari — muqovasi o'yinning o'z ko'rinishi
+.game-card--shuto .game-card__art,
+.game-card--strim .game-card__art {
   background: #0a1226;
 
   &::before,

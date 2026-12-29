@@ -1,0 +1,101 @@
+/* «Strimer uyi»: ko'cha va qo'ldagi telefon. Telefon ichidagi tasvir — orqadagi 3D sahna (ramka ichi tiniq, atrofi xira, strimer_asbob.js).
+   Keng ekranda telefon yotqizilgan, chat yonida. Telefonda o'ynaganda butun ekran telefonning o'zi, chat tasvir ustida. */
+.telol { position: fixed; z-index: 14; left: 50%; bottom: calc(var(--past) + 68px); transform: translateX(-50%); display: none; align-items: center; gap: 10px; height: 54px; padding: 0 22px; border-radius: 27px; background: var(--laym); color: #15200a; font-weight: 800; font-size: 16px; box-shadow: 0 10px 34px rgba(0, 0, 0, .45); }
+[data-rejim="yur"][data-kocha="1"] .telol { display: flex; }
+.telol:active { transform: translateX(-50%) scale(.96); }
+.telol kbd, .tel kbd { display: none; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; background: rgba(0, 0, 0, .28); color: inherit; font: 800 12px/22px "Plus Jakarta Sans", sans-serif; text-align: center; }
+.telol kbd { background: #15200a; color: var(--laym); }
+@media (pointer: fine) { .telol kbd, .tel kbd { display: inline-block; } }
+
+[data-rejim="tel"] .ust { opacity: 0; pointer-events: none; transform: translateY(-70px); }
+[data-rejim="tel"] .ust > * { pointer-events: none; }
+[data-rejim="tel"] .yol { transform: translate(-50%, 90px); opacity: 0; pointer-events: none; }
+[data-rejim="tel"] #sahna { cursor: move; }
+[data-rejim="tel"] #xabar { left: calc(50% - 176px); top: 152px; }
+
+.tel { --tx: 372px; position: fixed; inset: 0; z-index: 10; pointer-events: none; transition: opacity .28s; }
+body:not([data-rejim="tel"]) .tel { opacity: 0; visibility: hidden; }
+.tel button, .tel form { pointer-events: auto; }
+body:not([data-rejim="tel"]) .tel button { pointer-events: none; }
+/* Ramka: telefon qimmatlashgan sari yupqaroq va metall rangda */
+.tel__tana { --q: 15px; position: absolute; inset: 20px var(--tx) 20px 20px; padding: var(--q); }
+.tel__tana::before { content: ""; position: absolute; inset: 0; border-radius: 52px; border: var(--q) solid #0a0a0e; box-shadow: 0 0 0 3px #3b3e48, 0 0 0 4px #0b0b10, 0 40px 90px rgba(0, 0, 0, .6); }
+.tel__tana::after { content: ""; position: absolute; left: calc(var(--q) + 14px); top: 50%; width: 15px; height: 15px; margin-top: -8px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #2a3b72, #05060a 60%); box-shadow: 0 0 0 3px #08080c; }
+.tel__ekran { height: 100%; border-radius: 38px; }
+.tel__tana[data-d="0"] { --q: 24px; padding: 24px 74px; } .tel__tana[data-d="0"]::before { border-width: 24px 74px; border-radius: 40px; box-shadow: 0 0 0 3px #4c4f58, 0 30px 80px rgba(0, 0, 0, .6); } .tel__tana[data-d="0"]::after { left: 22px; width: 30px; height: 30px; margin-top: -15px; background: #14151b; box-shadow: inset 0 0 0 3px #3b3e48; } .tel__tana[data-d="0"] .tel__ekran { border-radius: 8px; }
+.tel__tana[data-d="1"] { --q: 18px; } .tel__tana[data-d="1"]::before { box-shadow: 0 0 0 3px #31589a, 0 40px 90px rgba(0, 0, 0, .6); }
+.tel__tana[data-d="2"]::before { box-shadow: 0 0 0 3px #7455b8, 0 0 0 4px #0b0b10, 0 40px 90px rgba(0, 0, 0, .6); }
+.tel__tana[data-d="3"] { --q: 11px; } .tel__tana[data-d="3"]::before { box-shadow: 0 0 0 4px #d8d2c4, 0 0 0 5px #6f6a5e, 0 40px 90px rgba(0, 0, 0, .6); }
+.tel__tana[data-d="4"] { --q: 8px; } .tel__tana[data-d="4"]::before { box-shadow: 0 0 0 4px #e3b84a, 0 0 0 5px #7d5c12, 0 40px 90px rgba(0, 0, 0, .6); }
+
+/* Ekran ustidagi tugma va yozuvlar */
+.tel__ich { position: absolute; inset: 42px calc(var(--tx) + 24px) 40px 62px; }
+.tel__tana[data-d="0"] + .tel__ich { inset: 52px calc(var(--tx) + 84px) 52px 104px; }
+.tel__ust { display: flex; align-items: center; gap: 7px; }
+.tel__ust > span { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 13px; border-radius: 12px; background: rgba(8, 7, 16, .62); font-variant-numeric: tabular-nums; }
+.tel__ust > span b { font-weight: 800; } .tel__ust .jonli { height: 38px; }
+.tel__ust .jonli, .tel__efirda { display: none !important; }
+.tel[data-efir="oyin"] .jonli, .tel[data-efir="oyin"] .tel__efirda { display: flex !important; }
+.tel__vaqt { margin-left: auto; } .tel__vaqt em { position: relative; width: 28px; height: 14px; padding: 2px; border-radius: 4px; border: 1.5px solid #fff; } .tel__vaqt em::after { content: ""; position: absolute; right: -4.5px; top: 3px; width: 2.5px; height: 5px; border-radius: 0 2px 2px 0; background: #fff; } .tel__vaqt em i { display: block; height: 100%; border-radius: 1.5px; background: var(--laym); transform-origin: left; } .tel__vaqt em i.kam { background: var(--qizil); }
+.tel__ust .tug { width: 40px; min-height: 40px; background: rgba(8, 7, 16, .62); border: 0; }
+.tel__p { display: none; gap: 4px; } .tel__p i { width: 5px; height: 16px; border-radius: 2px; background: #fff; } .tel[data-efir="oyin"] .tel__p { display: flex; } .tel[data-efir="oyin"] .tel__x { display: none; }
+.tel__nima { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 74px); padding: 5px 13px; border-radius: 9px; background: rgba(8, 7, 16, .55); font-weight: 700; font-size: 14px; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+.tel__nima.bor { opacity: 1; }
+.tel__nima::before { content: ""; position: absolute; left: 50%; bottom: calc(100% + 12px); width: 128px; height: 96px; margin-left: -64px; background: linear-gradient(#fff, #fff) 0 0/18px 2px, linear-gradient(#fff, #fff) 0 0/2px 18px, linear-gradient(#fff, #fff) 100% 0/18px 2px, linear-gradient(#fff, #fff) 100% 0/2px 18px, linear-gradient(#fff, #fff) 0 100%/18px 2px, linear-gradient(#fff, #fff) 0 100%/2px 18px, linear-gradient(#fff, #fff) 100% 100%/18px 2px, linear-gradient(#fff, #fff) 100% 100%/2px 18px; background-repeat: no-repeat; opacity: .75; }
+.tel__past { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; }
+.tel__past > b { flex: 1 1 0; font-size: 14px; text-shadow: 0 1px 6px #000; }
+.tel__zum { display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: rgba(8, 7, 16, .55); }
+.tel__zum button { min-width: 36px; height: 36px; padding: 0 6px; border-radius: 18px; font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; } .tel__zum button:hover { background: var(--qat); } .tel__zum .shu { background: #fff; color: #111; }
+.tel__kam { flex: 0 1 auto; margin-left: auto; display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 17px; border-radius: 23px; background: rgba(8, 7, 16, .62); font-weight: 700; } .tel__kam:hover { background: rgba(60, 54, 90, .85); }
+.tel__past::after { content: ""; flex: 1 1 0; display: none; }
+.tel__boshla { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); display: grid; justify-items: center; gap: 9px; white-space: nowrap; }
+.tel__boshla button { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 30px 0 24px; border-radius: 30px; background: var(--qizil); font-weight: 800; font-size: 18px; box-shadow: 0 12px 40px rgba(255, 40, 70, .45); transition: transform .16s var(--eas), background .16s; } .tel__boshla button:hover { background: #ff5767; } .tel__boshla button:active { transform: scale(.96); }
+.tel__boshla i { width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgba(255, 255, 255, .3); } .tel__boshla small { padding: 4px 12px; border-radius: 9px; background: rgba(8, 7, 16, .55); font-size: 13.5px; font-weight: 600; }
+.tel[data-pauza="1"] .tel__salom, .tel[data-pauza="1"] .tel__nima { visibility: hidden; }
+.tel__salom { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; height: 46px; padding: 0 20px; border-radius: 23px; background: rgba(255, 255, 255, .92); color: #14111f; font-weight: 800; } .tel__salom.muxlis { background: linear-gradient(100deg, #ff7ab8, #ffce4a); }
+.tel[data-efir=""] .tel__salom { bottom: 170px; }
+.tel__gap { position: absolute; left: 50%; bottom: 124px; max-width: 86%; padding: 9px 17px; border-radius: 16px 16px 16px 4px; background: #fff; color: #17131f; font-weight: 700; opacity: 0; pointer-events: none; } .tel__gap.chiq { animation: gapi 2.9s both; }
+@keyframes gapi { 0% { opacity: 0; transform: translate(-50%, 14px) scale(.9); } 8%, 82% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -8px); } }
+.tel__sanoq { position: absolute; left: 50%; top: 50%; font: 800 150px/1 "Unbounded", sans-serif; text-shadow: 0 10px 50px rgba(0, 0, 0, .6); translate: -50% -50%; } .tel__sanoq.ur { animation: telur .7s var(--eas) both; }
+@keyframes telur { from { transform: scale(1.7); opacity: 0; } }
+/* Chat topshirig'i: kim, nima, qayerda va necha so'm */
+.tel__vazifa { position: absolute; left: 50%; top: 50px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: 100%; padding: 9px 16px 11px; border-radius: 15px; background: rgba(22, 19, 38, .92); border: 1px solid rgba(255, 206, 74, .55); overflow: hidden; animation: vaz .35s var(--eas); }
+@keyframes vaz { from { opacity: 0; transform: translate(-50%, -18px); } }
+.tel__vazifa p { font-weight: 800; } .tel__vazifa p b { display: block; font-size: 12.5px; font-weight: 700; color: #c4a8ff; } .tel__vazifa strong { color: var(--tilla); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tel__strelka { display: grid; justify-items: center; min-width: 50px; font-size: 12.5px; font-variant-numeric: tabular-nums; } .tel__strelka i { font: 800 24px/1 "Segoe UI", Arial, sans-serif; color: var(--laym); }
+.tel__vazifa::before { content: ""; position: absolute; inset: 0; background: rgba(198, 255, 74, .24); transform: scaleX(var(--k, 0)); transform-origin: left; transition: transform .12s linear; } .tel__vazifa > * { position: relative; }
+.tel__vazifa::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--tilla); transform-origin: left; animation: ozay var(--t, 70s) linear forwards; }
+.tel__vazifa.bajarildi { border-color: var(--laym); } .tel__vazifa.bajarildi .tel__strelka { display: none; } .tel__vazifa.bajarildi::after { display: none; }
+.tel__menyu { position: absolute; inset: -22px; display: grid; align-content: center; justify-items: center; gap: 11px; border-radius: 30px; background: rgba(8, 7, 16, .74); pointer-events: auto; } .tel__menyu h2 { font-size: 30px; } .tel__menyu p { color: #d6d0e6; margin-bottom: 6px; } .tel__menyu .tug { min-width: 230px; min-height: 50px; } .tel__menyu .tug--asosiy kbd { background: #15200a; color: var(--laym); }
+
+/* Yon ustun: qiziqish va chat */
+.tel .hayp { left: auto; right: 20px; top: 20px; bottom: auto; width: calc(var(--tx) - 40px); height: 48px; background: var(--panel); }
+.tel .chatqut { position: absolute; right: 20px; top: 78px; bottom: 20px; width: calc(var(--tx) - 40px); display: flex; flex-direction: column; border-radius: var(--r); background: var(--panel); border: 1px solid var(--chiziq); overflow: hidden; }
+.tel[data-efir=""] .hayp, .tel[data-efir=""] .chatqut { opacity: 0; } .tel[data-efir=""] .chatqut form, .tel[data-efir="sanoq"] .chatqut form { visibility: hidden; }
+.tel .savol { left: 50%; bottom: 52px; transform: translateX(calc(-50% - var(--tx) / 2)); width: min(600px, calc(100vw - var(--tx) - 130px)); animation: farq2 .3s var(--eas); }
+.tel .donat { right: 34px; left: auto; top: 92px; width: calc(var(--tx) - 68px); }
+.tangalar { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; } .tangalar i { position: absolute; top: -14px; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #ffb400 60%, #b97400); animation: tomchi 1.25s ease-in both; }
+@keyframes tomchi { to { transform: translate(var(--b), 240px) rotate(300deg); opacity: .2; } }
+.tel .donat > :not(.tangalar) { position: relative; }
+
+/* Telefonda o'ynaganda: butun ekran — telefon kamerasi */
+@media (max-width: 900px), (max-height: 520px) {
+  .telol { bottom: calc(var(--past) + 64px); height: 50px; font-size: 15px; }
+  [data-rejim="tel"] .yol { transform: translateY(90px); }
+  [data-rejim="tel"] #xabar { left: 50%; top: calc(var(--tepa) + 148px); }
+  .tel { --tx: 0px; } .tel .tel__tana { inset: 0; padding: 0; } .tel .tel__tana::before, .tel .tel__tana::after { display: none; } .tel .tel__tana .tel__ekran { border-radius: 0; }
+  .tel .tel__ich, .tel__tana[data-d="0"] + .tel__ich { inset: var(--tepa) 10px var(--past); }
+  .tel__ust { gap: 5px; } .tel__ust > span, .tel__ust .jonli { height: 36px; padding: 0 10px; font-size: 14px; } .tel__ust .jonli { font-size: 0; gap: 0; }
+  .tel__vazifa { top: 82px; gap: 10px; padding: 8px 13px 10px; font-size: 14px; }
+  .tel .hayp { left: 10px; right: 10px; width: auto; top: calc(var(--tepa) + 43px); height: 32px; padding: 0 12px; gap: 9px; font-size: 12.5px; background: rgba(8, 7, 16, .55); border: 0; border-radius: 11px; } .tel .hayp div { height: 8px; }
+  .tel .chatqut { left: 10px; right: 76px; width: auto; top: auto; bottom: var(--past); height: min(34vh, 270px); background: none; border: 0; border-radius: 0; } .tel .chat { padding: 0 0 8px; mask-image: linear-gradient(transparent, #000 34%); -webkit-mask-image: linear-gradient(transparent, #000 34%); } .tel .chat li { align-self: flex-start; background: rgba(8, 7, 16, .5); max-width: 100%; } .tel .chat .d { background: linear-gradient(100deg, #6a4a07, #3b2a08); } .tel .chatqut form { padding: 0; border: 0; } .tel .chatqut input { background: rgba(8, 7, 16, .6); }
+  .tel__past { left: auto; right: 0; bottom: 0; flex-direction: column; align-items: flex-end; gap: 9px; } .tel__past > b { display: none; } .tel__zum { flex-direction: column-reverse; } .tel__zum button { min-width: 40px; height: 36px; } .tel__kam { width: 52px; height: 52px; padding: 0; justify-content: center; border-radius: 26px; } .tel__kam span { display: none; }
+  .tel__boshla { bottom: 76px; } .tel[data-efir=""] .tel__salom { bottom: 184px; } .tel__salom { bottom: min(38vh, 300px); } .tel__gap { bottom: min(46vh, 360px); width: max-content; } .tel__nima { transform: translate(-50%, 20px); } .tel__nima::before { width: 108px; height: 84px; margin-left: -54px; }
+  .tel .savol { left: 10px; right: 10px; bottom: calc(var(--past) + 52px); width: auto; transform: none; } .tel .donat { left: 10px; right: 10px; width: auto; top: calc(var(--tepa) + 84px); }
+  .tel__menyu { inset: calc(var(--tepa) * -1) -10px calc(var(--past) * -1); border-radius: 0; } .tel__sanoq { font-size: 120px; }
+}
+/* Yotqizilgan telefon */
+@media (max-height: 520px) and (min-width: 560px) {
+  .telol { height: 44px; } .tel .hayp { left: auto; width: 210px; right: 78px; top: calc(var(--tepa) + 44px); } .tel__vazifa { top: 44px; left: 0; transform: none; animation: farq2 .3s var(--eas); }
+  .tel .chatqut { left: 10px; right: auto; width: 300px; height: 46vh; } .tel__boshla { bottom: 14px; } .tel[data-efir=""] .tel__salom, .tel__salom { bottom: 14px; left: 62%; } .tel[data-efir=""] .tel__salom { bottom: 116px; left: 50%; } .tel__gap { bottom: 70px; left: 60%; } .tel__zum { flex-direction: row; } .tel .savol { left: 320px; right: 78px; bottom: var(--past); } .tel .donat { left: auto; right: 78px; width: 250px; top: 84px; } .tel__menyu .tug { min-height: 42px; }
+}

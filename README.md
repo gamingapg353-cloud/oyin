@@ -143,6 +143,37 @@ Shahar nomi bitta joyda: `static/js/build_shuto.mjs` dagi `NOM` (sayt matnlari �
 - `static/shuto/uylar.js`, `uylar.css` — uylar paneli (U va E tugmalari), ism yozuvlari va xaritadagi belgilar.
 - Diqqat: `uylar.json` da uy raqami (`id`) — egalik shunga bog'langan. Shahar binolari o'zgarsa, raqamlar ham siljiydi.
 
+## «Strimer uyi» (`/strimer`)
+
+Uchinchi o'yin: bitta uy, ichida PC va yonida noutbuk. O'yinchi PC'ga o'tirib strim qiladi, tomoshabinlar esa strim
+qanchalik zo'r bo'lsa, shunga qarab donat tashlaydi.
+
+- **Kompyuter**: PC'ga o'tirsa ish stoli ochiladi, unda YouTube, Steam va OBS. Ikkinchi va uchinchi monitor olinsa, bittasida
+  o'yin, qolganlarida OBS va YouTube turadi. Esc — pauza, T — chatga yozish.
+- **Steam**: 9 ta o'yin (Kub yugur, Neon ilon, Minora, Ritm, Penalti, Nishon, Kosmos, Tungi poyga, Omon qol). Diskka yuklanadi,
+  ba'zilari donat puliga olinadi. Internet va SSD qancha yaxshi bo'lsa, shuncha tez va ko'p sig'adi.
+- **OBS**: olingan kamera va mikrofon ulanadi, kamera tasvirning istalgan joyiga suriladi, efir yoki video yozish boshlanadi.
+- **Strim** 5-8 daqiqa: yaxshi o'yin «Qiziqish»ni ko'taradi, u tomoshabin va donatni belgilaydi. Chatga javob ham qo'shadi.
+- **YouTube**: strim va yozilgan videolar kanalga tushadi. Boshqa o'quvchilar efirga kirib ko'radi, chatga yozadi, donat qiladi,
+  layk va izoh qoldiradi, obuna bo'ladi. 500 obunachi va 3 000 ko'rishdan keyin daromad yoqiladi. 100, 1 000, 10 000 va
+  100 000 obunachida YouTube knopkasi quti bo'lib keladi.
+- **Ko'cha va telefon**: uydan darvoza orqali kechki ko'chaga chiqiladi (do'konlar, choyxona, favvora, mashinalar, odamlar).
+  Telefon olinsa (F) shu yerdan efir ketadi. Tomoshabin topshiriq beradi («Favvorani ko'rsating»), kadrga tushsa va'da qilgan
+  donati keladi. Odamlar bilan salomlashsa, yangi joy ko'rsatsa «Qiziqish» oshadi. Efir vaqti batareyaga, tomoshabin soni telefonga bog'liq.
+- **Telefonni kuchaytirish**: 5 xil telefon (tiniqlik, zum, tomoshabin soni), stabilizator, mikrofon, powerbank. **Operator**
+  yollansa telefonni u ushlab yuradi va o'yinchining o'zi kadrda ko'rinadi, eng zo'rida dron ham bor.
+- Video rasm fayli emas: tugmalar bosilgan vaqtlar saqlanadi (bir necha KB), brauzer o'yinni o'shanday qayta o'ynatadi.
+- **Do'kon** noutbukda: videokarta, protsessor, ona plata, xotira, SSD, sovutgich, quvvat bloki, korpus, mikrofon,
+  kamera, monitor, qo'shimcha ekran, yoritish, klaviatura, sichqoncha, quloqchin, kreslo, internet va xona bezagi.
+- **PC ichi**: olingan qism avval omborga tushadi, keyin PC'ga qo'yiladi (bosib yoki surib). FPS, harorat va quvvat
+  hisoblanadi: kuchsiz blok yoki eski korpus kuchli videokartani ko'tarmaydi.
+- Donat hamyoni Mahalladan alohida (undan kuniga 30 000 so'mgacha Mahallaga o'tkaziladi). Pulni faqat server hisoblaydi
+  (`py/game_strim.py`: narxlar, FPS, donat; `py/game_strim_yt.py`: YouTube, yozuvlar, birovning efiri).
+- Fayllar: `strimer.html`, `static/css/strimer.css`, `static/css/strimer_ilova.css` (oynalar), `static/css/strimer_kocha.css`
+  (telefon), `static/js/strimer*.js`: `strimer_yol.js` ko'cha qoidalari, `strimer_kocha.js` ko'chaning 3D ko'rinishi, `strimer_tel.js` telefon va efiri,
+  `strimer_ish.js` ish stoli va efir, `strimer_youtube.js`, `strimer_steam.js`, `strimer_obs.js` oynalar, `strimer_seans.js`
+  yozib olish va takror, `strimer_oyinlar*.js` o'yinlar, `strimer_uy.js` va `strimer_pc.js` 3D uy va PC.
+
 ## Rust (tez hisoblar)
 
 Og'ir hisoblar `rust/` papkasida, Rust tilida yozilgan. Sayt serveri — Python (Flask), u Rust kodini kutubxona qilib chaqiradi.

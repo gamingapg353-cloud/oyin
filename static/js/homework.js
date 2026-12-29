@@ -126,7 +126,7 @@
     return `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${html}<script>${js}<\/script></body></html>`;
   }
 
-  // Ustoz yuklagan vazifa faylidagi HTML / CSS / JS kod (o'quvchiga topshirgandan keyin ko'rinadi)
+  // Ustoz yuklagan vazifa faylidagi HTML / CSS / JS kod (o'quvchiga ishi baholangandan keyin ko'rinadi)
   function referenceCodeBox(hw) {
     const ref = hw.ref_code;
     if (!ref) return document.createDocumentFragment();
@@ -231,7 +231,18 @@
     return box;
   }
 
+  // Ustoz kodi ball qo'yilgandan keyin ochiladi (server ham shunday tekshiradi)
+  const graded = (sub) => Boolean(sub && (sub.status === 'checked' || sub.graded_by));
+
+  function refCodeLock(hw) {
+    if (!hw.has_ref_code) return document.createDocumentFragment();
+    const lock = el('p', 'hw-ref-lock');
+    lock.append(icon('lock'), el('span', '', "Ustoz kodi (HTML · CSS · JS) ishingiz tekshirilib, ball qo'yilgandan keyin shu yerda ochiladi."));
+    return lock;
+  }
+
   function refCodeSlot(hw) {
+    if (!graded(hw.submission)) return refCodeLock(hw);
     if (hw.ref_code) return referenceCodeBox(hw);
     if (!hw.has_ref_code || !APP.aiEnabled) return document.createDocumentFragment();
     const wrap = el('div', 'hw-ref-gen');
@@ -432,7 +443,7 @@
     card.append(taskLink(hw), taskFiles(hw));
     if (hw.ref_code) {
       const det = el('details', 'hw-ref-wrap');
-      det.append(el('summary', '', "💻 Ustoz kodi (HTML · CSS · JS) — o'quvchilarga topshirgandan keyin ko'rinadi"), referenceCodeBox(hw));
+      det.append(el('summary', '', "💻 Ustoz kodi (HTML · CSS · JS) — o'quvchilarga baholangandan keyin ko'rinadi"), referenceCodeBox(hw));
       card.append(det);
     }
 
@@ -443,18 +454,13 @@
       body.append(details(sub), window.Oyin.speakBox(sub), fileChips(sub), window.Oyin.voiceBox(sub));
       result.append(body);
       card.append(result);
-      // Xato yoki to'g'ri bo'lishidan qat'i nazar, topshirgandan keyin pastda ustozning HTML/CSS/JS kodi chiqadi
+      // Xato yoki to'g'ri bo'lishidan qat'i nazar, ball qo'yilgandan keyin pastda ustozning HTML/CSS/JS kodi chiqadi
       card.append(refCodeSlot(hw));
       if (sub.status === 'checked') card.append(window.Oyin.peerBox(hw.id));
     } else {
-      if (sub) {
-        card.append(details(sub), refCodeSlot(hw));
-      } else if (hw.has_ref_code) {
-        const lock = el('p', 'hw-ref-lock');
-        lock.append(icon('lock'), el('span', '', "Ustoz kodi (HTML · CSS · JS) vazifangizni yuklaganingizdan keyin shu yerda ochiladi."));
-        card.append(lock);
-      }
-      card.append(uploadForm(hw));
+      if (sub) card.append(details(sub));
+      card.append(refCodeSlot(hw));
+      if (!graded(sub)) card.append(uploadForm(hw));
     }
     return card;
   }
@@ -556,7 +562,7 @@
     card.append(taskLink(hw), taskFiles(hw));
     if (hw.ref_code) {
       const det = el('details', 'hw-ref-wrap');
-      det.append(el('summary', '', "💻 Ustoz kodi (HTML · CSS · JS) — o'quvchilarga topshirgandan keyin ko'rinadi"), referenceCodeBox(hw));
+      det.append(el('summary', '', "💻 Ustoz kodi (HTML · CSS · JS) — o'quvchilarga baholangandan keyin ko'rinadi"), referenceCodeBox(hw));
       card.append(det);
     }
 

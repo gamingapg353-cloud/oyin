@@ -68,6 +68,8 @@ import oylik
 import game_shuto
 import game_garaj
 import game_neon
+import game_strim
+import game_strim_yt
 import site_tilla
 import kod_oyin
 import josus
@@ -162,6 +164,8 @@ app.register_blueprint(oylik.bp)
 app.register_blueprint(game_shuto.bp)
 app.register_blueprint(game_garaj.bp)
 app.register_blueprint(game_neon.bp)
+app.register_blueprint(game_strim.bp)
+app.register_blueprint(game_strim_yt.bp)
 app.register_blueprint(site_tilla.bp)
 app.register_blueprint(kod_oyin.bp)
 app.register_blueprint(josus.bp)
@@ -256,7 +260,7 @@ _site_root = core.site_root
 @app.get("/robots.txt")
 def robots_txt():
     root = _site_root()
-    lines = ["User-agent: *", "Allow: /$", "Disallow: /api/", "Disallow: /panel", "Disallow: /game", "Disallow: /shuto", "",
+    lines = ["User-agent: *", "Allow: /$", "Disallow: /api/", "Disallow: /panel", "Disallow: /game", "Disallow: /shuto", "Disallow: /strimer", "",
              f"Sitemap: {root}/sitemap.xml"]
     return app.response_class("\n".join(lines) + "\n", mimetype="text/plain")
 

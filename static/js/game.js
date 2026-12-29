@@ -14304,6 +14304,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     };
     tile('sparkles', 'Yangi shahar ✨', "Joylar, o'yinlar, do'stlar, dars, transport", openTownHub);
     tile('car', 'Neon shahar 🌃', "O'z mashinangizda poyga, ajdaho va o'yinchilarning uylari", () => { window.location.href = '/shuto'; });
+    tile('mic', 'Strimer uyi 🎙️', "PC'ga o'tiring, strim qiling, donatga jihoz oling", () => { window.location.href = '/strimer'; });
     tile('coins', 'Bank', 'Omonat va kredit', openBank);
     tile('car', 'Birga 1000 km 🚗', "Do'stlar bilan jamoa vazifasi, haftalik mukofot", () => openTw('oyJamoa'));
     tile('sparkles', "G'oyalar 💡", "O'yinga nima qo'shilsin? Yozing va ovoz bering", () => openTw('oyGoya'));

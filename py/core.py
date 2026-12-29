@@ -485,6 +485,10 @@ def init_db() -> None:
         game_garaj.upgrade(db)
         import game_neon  # Neon jonli: poygalar, radarlar, yo'llar
         game_neon.upgrade(db)
+        import game_strim  # Strimer uyi: kanal, donat, PC qismlari
+        game_strim.upgrade(db)
+        import game_strim_yt  # Strimer uyi: videolar, izohlar, obunalar
+        game_strim_yt.upgrade(db)
         import site_tilla  # tilla yomg'iri va 2 barobar pul
         site_tilla.upgrade(db)
         import kod_oyin  # robot, CSS parkovka, Python rasm
