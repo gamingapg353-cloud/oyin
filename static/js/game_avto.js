@@ -68,7 +68,7 @@ function ol(ish, muhim) {
   if (!x) {
     x = { band: 0, d: null };
     x.tayyor = yasat(ish, muhim).then((d) => {
-      x.d = { o: d.o, plate: d.plate, body: shakl(d.body), wheels: d.wheels.map((w) => ({ ...w, geo: shakl(w.geo), still: shakl(w.still) })) };
+      x.d = { o: d.o, plate: d.plate, body: shakl(d.body), shisha: d.shisha ? shakl(d.shisha) : null, wheels: d.wheels.map((w) => ({ ...w, geo: shakl(w.geo), still: shakl(w.still) })) };
       return x.d;
     });
     x.tayyor.catch(() => ombor.delete(kalit));
@@ -81,7 +81,7 @@ function ol(ish, muhim) {
       if (ombor.size <= OXIRGI) break;
       if (y.band || !y.d) continue;
       ombor.delete(k);
-      [y.d.body, ...y.d.wheels.flatMap((w) => [w.geo, w.still])].forEach((g) => g.dispose());
+      [y.d.body, ...(y.d.shisha ? [y.d.shisha] : []), ...y.d.wheels.flatMap((w) => [w.geo, w.still])].forEach((g) => g.dispose());
     }
   }
   return x;
@@ -133,11 +133,13 @@ function boyoq(rang) {
       .replace('#include <common>', '#include <common>\nvarying vec4 vP; varying vec3 vK; varying vec3 vJ; uniform float uKir, uTormoz, uKun, uFara; float kir = 0.;')
       // kir: pastdan yuqoriga kamayib boradi, dog'-dog'
       .replace('#include <color_fragment>', `diffuseColor.rgb *= vK;
+        float ichi = gl_FrontFacing ? 0. : step(.5, vP.x);   // tomning ichi: bo'yoq emas, qoplama
+        if (ichi > .5) diffuseColor.rgb = vec3(.012, .013, .016);
         if (uKir > .01) { float n = sin(vJ.z * 9. + sin(vJ.y * 13.) * 2.) * .5 + sin(vJ.z * 23. + vJ.x * 17.) * .3 + sin(vJ.y * 41. + vJ.x * 29.) * .2; kir = uKir * clamp(smoothstep(1.35, .15, vJ.y) * 1.05 + n * .28, 0., .93); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.155, .105, .058), kir); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vP.z, .95, kir);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(vP.w, 0., 1.) * (1. - kir);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vK * vP.y * (1. - kir) * (vP.w < -.5 ? uTormoz + uFara * .5 : uFara);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat *= step(.5, vP.x) * (1. - kir);\n#endif')
+      .replace('#include <emissivemap_fragment>', 'vec3 nuri = vK * vP.y * (1. - kir) * (vP.w < -.5 ? uTormoz + uFara * .5 : uFara); if (vK.r > vK.g * 2.5) nuri = min(nuri, vec3(1.5)) * vec3(1., .35, .35); totalEmissiveRadiance += nuri;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat *= step(.5, vP.x) * (1. - kir) * (1. - ichi);\n#endif')
       // Quyosh chirog'i bo'yoqda deyarli yaltiramaydi (yaltirashni osmon aksi beradi): aks holda, kapot egilgan chiziq bo'ylab oq yoy chizib qo'yadi
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directSpecular *= mix(1., .05, step(.5, vP.x));
@@ -149,6 +151,30 @@ function boyoq(rang) {
   };
   m.customProgramCacheKey = () => 'mahalla-avto';
   m.userData.u = u;
+  return m;
+}
+
+// Oyna va fara qopqog'i: ichi ko'rinadi, qiyalagan sari ko'proq aks beradi. Qoramtirligi — aC.w da
+function oyna(u) {
+  const m = new THREE.MeshStandardMaterial({ envMap: osmon(), envMapIntensity: 1, transparent: true, premultipliedAlpha: true, depthWrite: false });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uKir: u.uKir, uTormoz: u.uTormoz, uKun: kun.kuch, uFara: kun.fara });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aP, aC; varying vec4 vP, vK;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vK = vec4(aC.rgb * aC.rgb, aC.w); vP = vec4(aP.x, aP.y * 8., aP.z, aP.w * 2. - 1.);');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vP, vK; uniform float uKir, uTormoz, uKun, uFara;')
+      .replace('#include <color_fragment>', 'float tiniq = mix(vK.a, .8, uKir * .55); diffuseColor.rgb = mix(vK.rgb, vec3(.155, .105, .058), uKir * .55) * tiniq;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vP.z, .6, uKir * .55);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vK.rgb * vP.y * (vP.w < -.5 ? uTormoz + uFara * .5 : uFara);')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n radiance *= uKun;\n#endif\n#if defined( RE_IndirectDiffuse )\n iblIrradiance *= uKun * .3;\n#endif')
+      // rang ekranga darrov yoziladi: aks yorqin joyda oyna xiraroq (quyuqroq) bo'ladi, qolgan joyda ichi ko'rinadi
+      .replace('#include <opaque_fragment>', `float qiya = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 4.);
+        float quyuq = clamp(max(tiniq + (1. - tiniq) * qiya * .7, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) * .8), .02, 1.);
+        gl_FragColor = vec4(outgoingLight / quyuq, quyuq);`);
+  };
+  m.customProgramCacheKey = () => 'mahalla-oyna';
   return m;
 }
 
@@ -221,11 +247,12 @@ export function avto(info, tune = null, o = {}) {
   const k = info.style === 'bus' ? BUS : M;
   const uchar = info.style === 'fly';
   const mat = boyoq(t.color || info.color);
+  const oynasi = oyna(mat.userData.u);
   const ustki = new THREE.Group();           // shakl o'zgarganda qayta to'ladi
   car.add(ustki);
   const u = { wheels: [], pods: [], old: [], r: 0.35 * k, roof: 1.5 * k, wing: true, haqiqiy: null };
   car.userData = u;
-  const tashla = [mat];                      // mashina ketganda bo'shatiladi
+  const tashla = [mat, oynasi];                      // mashina ketganda bo'shatiladi
   const tyuning = { kit: Boolean(t.kit), spoiler: Boolean(t.spoiler), tint: Boolean(t.tint), finish: Boolean(t.finish), rims: t.rims || null, wheels: null };
   const aniq = o.aniq || (C.TOUCH ? 0.4 : 0.7);
   let hozir = null;                          // ombordagi shaklimiz
@@ -271,6 +298,7 @@ export function avto(info, tune = null, o = {}) {
     kuzov.rotation.y = PI;
     ustki.add(kuzov);
     mesh(d.body, kuzov);
+    if (d.shisha) { const m = mesh(d.shisha, kuzov); m.material = oynasi; m.castShadow = false; }
     d.plate.forEach(([y, z, qiya], i) => {
       const m = new THREE.Mesh(u.taxtaG, u.taxta);
       m.position.set(0, y, z);

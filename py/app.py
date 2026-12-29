@@ -4,7 +4,7 @@ Ishga tushirish (loyiha papkasidan):
     python py/app.py
 So'ng brauzerda oching:  http://127.0.0.1:5000
 
-HTML sahifalar loyiha papkasining o'zida turadi: index.html (kirish), panel.html (panel).
+HTML sahifalar html/ papkasida turadi: index.html (kirish), panel.html (panel), game.html (Mahalla) va boshqalar.
 """
 import hmac
 import os
@@ -115,7 +115,7 @@ def load_secret_key() -> str:
 
 app = Flask(
     __name__,
-    template_folder=str(ROOT_DIR),          # index.html va panel.html shu yerda
+    template_folder=str(ROOT_DIR / "html"),  # hamma HTML sahifalar shu yerda
     static_folder=str(ROOT_DIR / "static"),
 )
 app.config.update(

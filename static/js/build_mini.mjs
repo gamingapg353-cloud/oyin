@@ -21,7 +21,7 @@ let javob = null; globalThis.postMessage = (m) => { javob = m; };
 if (!faqatJs) (0, eval)(fs.readFileSync(path.join(root, 'static', 'shuto', 'ustaxona.js'), 'utf8'));
 const yasa = (ish) => { javob = null; globalThis.onmessage({ data: { n: 1, tune: {}, ...ish } }); return javob; };
 
-const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
+const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', boyoq: 'shuto_boyoq.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
 const royxat = await esbuild.build({
   bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
   stdin: { resolveDir: path.join(game, 'src'), contents: "export { HAQIQIY, modeli, olcham } from 'mahalla:avto';" },
@@ -35,6 +35,16 @@ fs.writeFileSync(tmp, royxat.outputFiles[0].text);
 const { HAQIQIY, modeli, olcham } = await import(pathToFileURL(tmp));
 fs.rmSync(path.dirname(tmp), { recursive: true });
 
+// Yaqindan ko'rinadigan mashinada yorug'lik yo'nalishi aniqroq: uchta emas, ikkita 16 bitli son (sakkizyoqqa yoyilgan), joyi 8 bitlinikicha
+const okta = (N) => {
+  const n = N.length / 4, A = new Int16Array(n * 2);
+  for (let i = 0; i < n; i += 1) {
+    const [x, y, z] = [0, 1, 2].map((k) => N[i * 4 + k]), l = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; let u = x / l, v = y / l;
+    if (z < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)];
+    A[i * 2] = Math.round(u * 1023) * 32; A[i * 2 + 1] = Math.round(v * 1023) * 32;
+  }
+  return A;
+};
 const pad = (n) => (4 - (n % 4)) % 4;
 /** Bir nechta bo'lak -> bitta siqilgan fayl: sarlavha (JSON), keyin sonlar. Nuqtalar 16 bitli songa yaxlitlanadi (xatosi 0,1 mm). */
 function joyla(head, parts) {
@@ -44,8 +54,9 @@ function joyla(head, parts) {
     for (let i = 0; i < n * 3; i += 1) { lo[i % 3] = Math.min(lo[i % 3], g.p[i]); hi[i % 3] = Math.max(hi[i % 3], g.p[i]); }
     const size = hi.map((v, k) => Math.max(1e-4, v - lo[k])), pos = new Uint16Array(n * 3);
     for (let i = 0; i < n * 3; i += 1) pos[i] = Math.round((g.p[i] - lo[i % 3]) / size[i % 3] * 65535);
-    for (const a of [pos, g.n, g.c, g.a, Uint16Array.from(g.i)]) { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength); bufs.push(b, Buffer.alloc(pad(b.length))); }
-    return { ...o, n, i: g.i.length, lo: lo.map((v) => +v.toFixed(5)), size: size.map((v) => +v.toFixed(5)) };
+    const okt = g.n instanceof Int16Array;
+    for (const a of [pos, okt ? okta(g.n) : g.n, g.c, g.a, Uint16Array.from(g.i)]) { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength); bufs.push(b, Buffer.alloc(pad(b.length))); }
+    return { ...o, ...(okt ? { okt: 1 } : {}), n, i: g.i.length, lo: lo.map((v) => +v.toFixed(5)), size: size.map((v) => +v.toFixed(5)) };
   });
   let text = JSON.stringify({ ...head, parts: list }); text += ' '.repeat(pad(text.length + 4));
   const len = Buffer.alloc(4); len.writeUInt32LE(text.length);
@@ -57,7 +68,7 @@ fs.rmSync(avto, { recursive: true, force: true }); fs.mkdirSync(avto, { recursiv
 for (const id of HAQIQIY) {
   if (id === 'taxi') continue;
   const d = yasa({ id, q: .5 }), D = olcham(id);
-  const parts = [{ g: d.body }, ...d.wheels.flatMap((w) => [w.geo, w.still].map((g, k) => ({ g, w: [w.x, w.y, w.z, w.r].map((v) => +v.toFixed(4)), front: w.front, turn: !k })))];
+  const parts = [{ g: d.body }, ...(d.shisha ? [{ g: d.shisha, oyna: 1 }] : []), ...d.wheels.flatMap((w) => [w.geo, w.still].map((g, k) => ({ g, w: [w.x, w.y, w.z, w.r].map((v) => +v.toFixed(4)), front: w.front, turn: !k })))];
   const f = joyla({ o: [D.L, D.W, D.H], color: D.color, plate: d.plate.map((p) => p.map((v) => +v.toFixed(4))) }, parts);
   fs.writeFileSync(path.join(avto, `${id}.bin`), f); jami += f.length;
 }

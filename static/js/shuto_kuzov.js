@@ -12,8 +12,13 @@ export const MAT = {
   mesh: ['#050608', 0, .75, .2], chrome: ['#c3c9d2', 0, .13, .95], satin: ['#8d949f', 0, .32, .9], steel: ['#5b616b', 0, .4, .8], carbon: ['#0d0f13', 0, .25, .35],
   lamp: ['#141a22', 0, .05, .45], lens: ['#8f9aa8', 0, .08, .7], led: ['#f2f7ff', 6, .3, 0], bulb: ['#fff4dc', 5, .3, 0], drl: ['#eaf3ff', 3.2, .3, 0],
   red: ['#ff1226', 3.6, .3, -1], redg: ['#5a0610', .35, .08, .1], redl: ['#b80f1c', .9, .1, .1], amber: ['#ff8a14', 1.1, .2, 0], white: ['#dfe3e8', 0, .25, .1],
-  gap: ['#030304', 0, .9, 0], soya: ['#8a8a8a', 0, .30, .2, 1], tyre: ['#0b0c0e', 0, .92, 0], rubber: ['#0a0b0d', 0, .8, 0], disc: ['#8b9099', 0, .34, .85], caliper: ['#c4161c', 0, .3, .2], gold: ['#caa24a', 0, .22, .9], wood: ['#3a1d10', 0, .3, .1],
+  // uya — chiroqning ichi, koz — ko'zgu, ich / charm / tikuv — salon, qora — bo'yalmagan ingichka hoshiya
+  uya: ['#0b0d11', 0, .28, .5], koz: ['#39424d', 0, .03, 1], ich: ['#0c0d10', 0, .8, 0], charm: ['#1a1b1f', 0, .55, 0], qaytar: ['#aab4c0', 0, .12, .95], qora: ['#0a0b0d', 0, .3, 0], neytral: ['#43474f', 0, .35, .6],
+  gap: ['#030304', 0, .9, 0], soya: ['#8a8a8a', 0, .30, .2, 1], tyre: ['#0b0c0e', 0, .92, 0], rubber: ['#0a0b0d', 0, .8, 0], disc: ['#4a4e55', 0, .42, .8], caliper: ['#c4161c', 0, .3, .2], gold: ['#caa24a', 0, .22, .9], wood: ['#3a1d10', 0, .3, .1],
 };
+
+// Shaffof qatlam: [rang, g'adir-budurlik, metall, qoramtirligi 0…1]. Oyna, fara qopqog'i, orqa chiroqning qizil shishasi
+export const SHAFFOF = { glass: ['#07090c', .03, .1, .60], shisha: ['#c8d4e2', .02, 0, .07], qizil: ['#9c0714', .05, 0, .50], tutun: ['#0c0d10', .04, 0, .55], sariq: ['#d06a08', .05, 0, .5] };
 
 // Nuqtalar orqali silliq egri chiziq (oshib ketmaydi). Uchinchi son 1 — shu yerda burchak
 export function curve(P) {
@@ -57,6 +62,7 @@ const VIEW = {
   side: { q: (p) => [p[2], p[1]], d: [1, 0, 0] }, front: { q: (p) => [p[0], p[1]], d: [0, 0, -1] },
   rear: { q: (p) => [p[0], p[1]], d: [0, 0, 1] }, top: { q: (p) => [p[0], p[2]], d: [0, 1, 0] },
 };
+const OQ = { side: [2, 1], front: [0, 1], rear: [0, 1], top: [0, 2] }; // qaysi ikki o'q qaraladi (VIEW.q bilan bir xil)
 const area = (P) => { let a = 0; for (let i = 0; i < P.length; i += 1) { const [x0, y0] = P[i], [x1, y1] = P[(i + 1) % P.length]; a += x0 * y1 - x1 * y0; } return a / 2; };
 export const ccw = (P) => (area(P) < 0 ? [...P].reverse() : P);
 /** Burchaklarini yumaloqlaydi: r — son yoki har burchakka alohida ro'yxat. */
@@ -104,6 +110,38 @@ function pieces(P) {
   return T.map((t) => t.map((i) => P[i]));
 }
 
+// Siniq chiziqqacha masofa (yurish yo'nalishining chapi — musbat) va chiziqning qayerida ekani (0…1)
+function yol(P) {
+  const n = P.length - 1, seg = [], len = [0];
+  for (let i = 0; i < n; i += 1) { const dx = P[i + 1][0] - P[i][0], dy = P[i + 1][1] - P[i][1], l = hypot(dx, dy) || 1e-9; seg.push([P[i][0], P[i][1], dx / l, dy / l, l]); len.push(len[i] + l); }
+  return (a, b) => {
+    let best = 1e9, D = 0, U = 0;
+    for (let i = 0; i < n; i += 1) {
+      const [x, y, dx, dy, l] = seg[i], px = a - x, py = b - y, c = clamp(px * dx + py * dy, i ? 0 : -1e9, i === n - 1 ? 1e9 : l), ex = px - c * dx, ey = py - c * dy, d = ex * ex + ey * ey;
+      if (d < best - 1e-12) { best = d; D = (dx * py - dy * px >= 0 ? 1 : -1) * sqrt(d); U = (len[i] + c) / len[n]; }
+    }
+    return [D, clamp(U)];
+  };
+}
+// Ko'pburchak chetigacha masofa: ichi musbat. orta — x = 0 dagi tomoni chet hisoblanmaydi (mashinaning o'rtasi)
+function ichi(P, orta) {
+  const n = P.length, seg = []; for (let i = 0; i < n; i += 1) { const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; if (l > 1e-14) seg.push([a[0], a[1], dx, dy, l, orta && a[0] < 1e-4 && b[0] < 1e-4]); }
+  return (x, y) => {
+    let d = 1e9, c = false;
+    for (const [ax, ay, dx, dy, l, yoq] of seg) { if ((ay > y) !== (ay + dy > y) && x < dx * (y - ay) / dy + ax) c = !c; if (yoq) continue; const t = clamp(((x - ax) * dx + (y - ay) * dy) / l), ex = x - ax - t * dx, ey = y - ay - t * dy; d = min(d, ex * ex + ey * ey); }
+    return (c ? 1 : -1) * sqrt(d);
+  };
+}
+/** Ko'pburchakni ichkariga e ga toraytiradi (x = 0 dagi nuqtalar o'rtada qoladi). */
+export function ichkari(P, e, orta = true) {
+  P = ccw(P); const n = P.length;
+  return P.map((p, i) => {
+    const a = P[(i + n - 1) % n], b = P[(i + 1) % n], N = (u, v) => { const dx = v[0] - u[0], dy = v[1] - u[1], l = hypot(dx, dy) || 1; return orta && u[0] < 1e-4 && v[0] < 1e-4 ? [0, 0, 1] : [-dy / l, dx / l, 0]; }, m = N(a, p), k = N(p, b);
+    if (m[2] || k[2]) { const q = m[2] ? k : m; return [p[0], p[1] + (abs(q[1]) > .2 ? e / q[1] : 0)]; }
+    const c = 1 + m[0] * k[0] + m[1] * k[1], h = min(3, 1 / max(c, .15)); return [max(orta && p[0] >= 0 ? 0 : -1e9, p[0] + (m[0] + k[0]) * e * h), p[1] + (m[1] + k[1]) * e * h];
+  });
+}
+
 // Dumaloq qismlarning bo'laklari soni aniqlikka qarab kamayadi
 const bol = (n, q, m = 3) => max(m, Math.round(n * q));
 function kam(g, q) {
@@ -129,8 +167,8 @@ const MUHIM = new Set(['red', 'redl', 'drl', 'led', 'amber']);
 
 export class Kuzov {
   /** q — aniqligi: 1 — o'z mashinangiz, .2 — uzoqdagi yo'lovchi mashina (uchburchagi kam). */
-  constructor(D, q = 1) {
-    this.D = D; this.q = q; this.t = []; this.g = kam(new G(), q); this.g.push(0, 0, -D.L / 2); this.lines = []; this.words = []; this.solo = []; this.oraliq = []; this.grids = {};
+  constructor(D, q = 1, tiniq = q >= .3) {
+    this.D = D; this.q = q; this.tiniq = tiniq; this.qosh = new Map(); this.t = []; this.g = kam(new G(), q); this.g.push(0, 0, -D.L / 2); this.lines = []; this.words = []; this.solo = []; this.oraliq = []; this.grids = {};
   }
 
   // ---- Kuzov: past qismi (bamperlar, eshiklar) va ustki yuzasi (kapot, yukxona) — bitta silliq to'r ----
@@ -223,24 +261,96 @@ export class Kuzov {
     }
   }
 
+  // ---- Relyef: silliq kuzovda haqiqiy mashinadagidek keskin qirra, bo'rtma va o'yiq chiqaradi ----
+  // Uchburchaklar qirra bo'ylab aniq kesiladi, keyin qarash yo'nalishida h(a, b) ga suriladi va har tomonining yorug'lik
+  // yo'nalishi alohida hisoblanadi — shuning uchun qirra to'r siyrak bo'lsa ham pichoqdek chiqadi. Bo'yashdan OLDIN chaqiriladi.
+  relyef(view, o) {
+    const { q, d } = VIEW[view], A = view === 'side' ? 2 : 0, B = view === 'top' ? 2 : 1, L = this.D.L, lim = o.s || (view === 'front' ? [-1, L * .45] : view === 'rear' ? [L * .55, L + 1] : [-1, L + 1]);
+    const [x0, y0, x1, y1] = o.box, { h, on = 'k', kes, yaqin } = o, M = (o.max || .07) / clamp(this.q * 1.1, .35, 1), eps = 4e-4;
+    const mk = (p, n) => ({ p, n, q: q(p), F: [] }), at = (v, i) => (v.F[i] ??= kes[i][0] === kes[0][0] ? (v.f ??= kes[0][0](v.q[0], v.q[1])) : kes[i][0](v.q[0], v.q[1]));
+    const vaz = (v) => { if (v.p[2] < lim[0] || v.p[2] > lim[1]) return 0; const t = clamp((v.n[0] * d[0] + v.n[1] * d[1] + v.n[2] * d[2] - .05) / .28); return t * t * (3 - 2 * t); };
+    const mix = (a, b, w) => { const n = a.n.map((e, i) => e + (b.n[i] - e) * w), l = hypot(...n) || 1; return mk(a.p.map((e, i) => e + (b.p[i] - e) * w), n.map((e) => e / l)); };
+    const may = (T, R, chuq) => { // yaqin joyda uzun qirralarni teng ikkiga bo'ladi (qo'shni uchburchak ham xuddi shunday bo'linadi)
+      let k = -1, far = M; if (chuq < 7) for (let i = 0; i < 3; i += 1) { const a = R[i].q, b = R[(i + 1) % 3].q, l = hypot(a[0] - b[0], a[1] - b[1]); if (l > far && yaqin((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) < l * .55) { far = l; k = i; } }
+      if (k < 0) { T.push(R); return; } const a = R[k], b = R[(k + 1) % 3], c = R[(k + 2) % 3], m = mix(a, b, .5); may(T, [a, m, c], chuq + 1); may(T, [m, b, c], chuq + 1);
+    };
+    const out = [];
+    for (const t of this.t) {
+      if (t.k !== on) { out.push(t); continue; }
+      const p0 = t.p[0], p1 = t.p[1], p2 = t.p[2]; if (max(p0[A], p1[A], p2[A]) < x0 || min(p0[A], p1[A], p2[A]) > x1 || max(p0[B], p1[B], p2[B]) < y0 || min(p0[B], p1[B], p2[B]) > y1) { out.push(t); continue; }
+      const V = t.p.map((p, i) => mk(p, t.n[i])); if (!V.some(vaz)) { out.push(t); continue; }
+      let T = []; may(T, V, 0);
+      kes.forEach(([, list], i) => { for (const c of list) {
+        const N = [];
+        for (const R of T) {
+          const e = R.map((v) => { const u = at(v, i) - c; return abs(u) < .0012 ? 0 : u; }); if (!(max(...e) > 0 && min(...e) < 0)) { N.push(R); continue; }
+          const I = [], E = []; for (let k = 0; k < 3; k += 1) { const u = R[k], v = R[(k + 1) % 3], a = e[k], b = e[(k + 1) % 3]; if (a >= 0) I.push(u); if (a <= 0) E.push(u); if (a * b < 0) { const z = mix(u, v, a / (a - b)); z.F[i] = c; I.push(z); E.push(z); } }
+          for (const P of [I, E]) for (let k = 1; k < P.length - 1; k += 1) N.push([P[0], P[k], P[k + 1]]);
+        }
+        T = N;
+      } });
+      for (const R of T) {
+        const ca = (R[0].q[0] + R[1].q[0] + R[2].q[0]) / 3, cb = (R[0].q[1] + R[1].q[1] + R[2].q[1]) / 3, P = [], N = [];
+        for (const v of R) {
+          const w = vaz(v), z = h(v.q[0], v.q[1]); let a = v.q[0], b = v.q[1];
+          // qirraning ustidagi nuqta: yorug'lik yo'nalishi uchburchakning o'zi turgan tomondan olinadi
+          kes.forEach(([f, l, silliq], i) => { if (silliq) return; for (const c of l) { if (abs(at(v, i) - c) > .0022) continue; const z0 = f(ca, cb) - c; for (const t of [.06, .16, .35, .65, 1]) { a = v.q[0] + (ca - v.q[0]) * t; b = v.q[1] + (cb - v.q[1]) * t; const e = f(a, b) - c; if (e * z0 > 0 && abs(e) > eps * 1.5) break; } } });
+          const ga = (h(a + eps, b) - h(a - eps, b)) / (2 * eps), gb = (h(a, b + eps) - h(a, b - eps)) / (2 * eps), nd = max(0, v.n[0] * d[0] + v.n[1] * d[1] + v.n[2] * d[2]) * w, n = [...v.n];
+          n[A] -= ga * nd; n[B] -= gb * nd; if (!o.orta && v.p[0] < 1e-6) n[0] = 0; const l = hypot(...n) || 1;
+          P.push([v.p[0] + d[0] * z * w, v.p[1] + d[1] * z * w, v.p[2] + d[2] * z * w]); N.push(n.map((e) => e / l));
+        }
+        out.push({ p: P, n: N, m: t.m, k: t.k });
+      }
+    }
+    this.t = out; this.grids = {}; if (on === 'k') this.butun = out.filter((t) => t.k === 'k');
+    return this;
+  }
+
+  /** Qirra: yo'l bo'ylab keskin chiziq. a — balandligi (son yoki [[ulush, balandlik], …]), u — chap (yon tomonda: tepa), p — o'ng (past) kengligi. */
+  qirra(view, path, a, u, p, o = {}) {
+    if (this.q < .3 && !o.katta) return this;
+    const P = o.silliq === 0 ? path : spline(path, o.silliq || 6), f = yol(P), amp = curve(typeof a === 'number' ? (o.uch === 0 ? [[0, a], [1, a]] : [[0, 0], [o.uch ?? .14, a], [1 - (o.uch2 ?? o.uch ?? .14), a], [1, 0]]) : a), pw = o.pw ?? 2;
+    const X = P.map((e) => e[0]), Y = P.map((e) => e[1]), m = max(u, p), lv = (w) => (w < .014 ? [w] : this.q < .5 ? [w * .5, w] : [w * .22, w * .52, w]);
+    const masofa = (x, y) => f(x, y)[0];
+    return this.relyef(view, { ...o, box: [min(...X) - m, min(...Y) - m, max(...X) + m, max(...Y) + m], kes: [[masofa, [0]], [masofa, [...lv(u), ...lv(p).map((e) => -e)], true]], max: o.max || max(.05, min(.1, m)),
+      yaqin: (x, y) => { const [e] = f(x, y); return max(0, e - u, -p - e); }, h: (x, y) => { const [e, t] = f(x, y), w = e > 0 ? u : p, r = 1 - abs(e) / w; return r > 0 ? amp(t) * pow(r, pw) : 0; } });
+  }
+
+  /** Shakl: ko'pburchak ichini a metrga bo'rttiradi (+) yoki botiradi (-); cheti e kenglikda qiya. keskin — cheti pichoqdek. */
+  shakl(view, poly, a, e = .03, o = {}) {
+    if (this.q < .3 && !o.katta) return this;
+    const P = ccw(round(poly, poly.map((p) => (view !== 'side' && p[0] < 1e-6 ? 0 : o.r ?? .02)))), f = ichi(P, view !== 'side'), X = P.map((p) => p[0]), Y = P.map((p) => p[1]), H = typeof a === 'function' ? a : () => a, S = o.keskin ? (t) => t : (t) => t * t * (3 - 2 * t);
+    return this.relyef(view, { ...o, box: [min(...X), min(...Y), max(...X), max(...Y)], kes: [[f, o.keskin ? [0, e] : [0], !o.keskin], [f, o.keskin ? [] : this.q < .5 ? [e] : [e * .25, e * .6, e], true]], max: o.max || .06,
+      yaqin: (x, y) => { const d = f(x, y); return max(0, -d, d - e); }, h: (x, y) => { const d = f(x, y); return d > 0 ? H(x, y) * S(min(1, d / e)) : 0; } });
+  }
+
+  /** G'ildirak usti bo'rtib turadi: R — kamon radiusi, out — bo'rtishi, w — kengligi. tekis — tekis tokcha (eni shuncha), keyin pastga tushadi. */
+  bort(s, y, R, out, w, o = {}) {
+    this.qosh.set(s, (this.qosh.get(s) || 0) + out * .92); const fl = o.flat ?? 0, tk = o.tekis || 0, pt = curve([[y - .30, o.past ?? .25], [y + .10, 1]]), rr = (a, b) => (fl ? pow(pow(abs(a - s), 2 + fl) + pow(abs(b - y), 2 + fl), 1 / (2 + fl)) : hypot(a - s, b - y)), pr = o.keskin ? (t) => (1 - t) ** 2 : (t) => (1 - t) ** 2 * (1 + 2 * t), Q = R + w + .02;
+    return this.relyef('side', { ...o, box: [s - Q, y - .5, s + Q, y + Q], kes: [[rr, tk || o.keskin ? [R + tk] : [R], !(tk || o.keskin)], [rr, [R + tk + (w - tk) * .3, R + tk + (w - tk) * .62, R + w], true]], max: o.max || .08,
+      yaqin: (a, b) => { const r = rr(a, b); return max(0, r - R - w, R - .05 - r); }, h: (a, b) => { const r = rr(a, b) - R, t = r <= tk ? 0 : (r - tk) / (w - tk); return t >= 1 ? 0 : out * pr(t) * pt(b); } });
+  }
+
   // ---- Yuzadagi nuqtani topish ----
   grid(view, fresh, butun) {
     const nom = butun ? `${view}0` : view; if (!fresh && this.grids[nom]) return this.grids[nom];
-    const { q, d } = VIEW[view], cells = new Map(), S = .09, all = [];
-    for (const t of butun ? this.butun : this.t) {
+    const { d } = VIEW[view], [A, B] = OQ[view], cells = new Map(), S = .09, all = butun ? this.butun : this.t;
+    for (let id = 0; id < all.length; id += 1) {
+      const t = all[id];
+      if (t.k === 'g') continue; // fara qopqog'i — shaffof, orqasidagi ko'rinadi
       const f = t.n[0][0] * d[0] + t.n[0][1] * d[1] + t.n[0][2] * d[2] + t.n[1][0] * d[0] + t.n[1][1] * d[1] + t.n[1][2] * d[2]; if (f < .02) continue;
-      const Q = t.p.map(q), id = all.push([t, Q]) - 1, X = Q.map((v) => v[0]), Y = Q.map((v) => v[1]);
-      for (let a = Math.floor(min(...X) / S); a <= max(...X) / S; a += 1) for (let b = Math.floor(min(...Y) / S); b <= max(...Y) / S; b += 1) { const k = a * 4096 + b; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(id); }
+      const [P, Q, R] = t.p, x1 = max(P[A], Q[A], R[A]) / S, y0 = Math.floor(min(P[B], Q[B], R[B]) / S), y1 = max(P[B], Q[B], R[B]) / S;
+      for (let a = Math.floor(min(P[A], Q[A], R[A]) / S); a <= x1; a += 1) for (let b = y0; b <= y1; b += 1) { const k = a * 4096 + b; let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(id); }
     }
     return (this.grids[nom] = { cells, all, S });
   }
 
   hit(view, a, b, on, butun) {
-    const { cells, all, S } = this.grid(view, false, butun), { d } = VIEW[view]; let best = null, far = -1e9;
+    const { cells, all, S } = this.grid(view, false, butun), { d } = VIEW[view], [i, j] = OQ[view]; let best = null, far = -1e9;
     for (const id of cells.get(Math.floor(a / S) * 4096 + Math.floor(b / S)) || []) {
-      const [t, Q] = all[id]; if (on && t.k !== on) continue;
-      const [A, B, C] = Q, D = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (abs(D) < 1e-12) continue;
-      const u = ((B[1] - C[1]) * (a - C[0]) + (C[0] - B[0]) * (b - C[1])) / D, v = ((C[1] - A[1]) * (a - C[0]) + (A[0] - C[0]) * (b - C[1])) / D, w = 1 - u - v;
+      const t = all[id]; if (on && t.k !== on) continue;
+      const [A, B, C] = t.p, D = (B[j] - C[j]) * (A[i] - C[i]) + (C[i] - B[i]) * (A[j] - C[j]); if (abs(D) < 1e-12) continue;
+      const u = ((B[j] - C[j]) * (a - C[i]) + (C[i] - B[i]) * (b - C[j])) / D, v = ((C[j] - A[j]) * (a - C[i]) + (A[i] - C[i]) * (b - C[j])) / D, w = 1 - u - v;
       if (u < -.002 || v < -.002 || w < -.002) continue;
       const p = [0, 1, 2].map((k) => t.p[0][k] * u + t.p[1][k] * v + t.p[2][k] * w); if ((view === 'front' && p[2] > this.D.L * .45) || (view === 'rear' && p[2] < this.D.L * .55)) continue; // old chiroq chizig'i orqa qanotga tushmasin
       const z = p[0] * d[0] + p[1] * d[1] + p[2] * d[2];
@@ -256,10 +366,12 @@ export class Kuzov {
     const X = P.map((p) => p[0]), Y = P.map((p) => p[1]), box = [min(...X), min(...Y), max(...X), max(...Y)], out = [], got = [];
     let wall = null;
     if (o.in) wall = this.border(view, P, o);
+    const [i0, j0] = OQ[view];
     for (const t of this.t) {
+      const p0 = t.p[0], p1 = t.p[1], p2 = t.p[2]; if (max(p0[i0], p1[i0], p2[i0]) <= box[0] || min(p0[i0], p1[i0], p2[i0]) >= box[2] || max(p0[j0], p1[j0], p2[j0]) <= box[1] || min(p0[j0], p1[j0], p2[j0]) >= box[3]) { out.push(t); continue; }
       const f = (t.n[0][0] + t.n[1][0] + t.n[2][0]) * d[0] + (t.n[0][1] + t.n[1][1] + t.n[2][1]) * d[1] + (t.n[0][2] + t.n[1][2] + t.n[2][2]) * d[2];
-      if (f / 3 < min0 || (o.on && t.k !== o.on) || (o.of && !o.of.includes(t.m)) || max(t.p[0][2], t.p[1][2], t.p[2][2]) <= lim[0] || min(t.p[0][2], t.p[1][2], t.p[2][2]) >= lim[1]) { out.push(t); continue; }
-      const Q = t.p.map(q); if (max(Q[0][0], Q[1][0], Q[2][0]) <= box[0] || min(Q[0][0], Q[1][0], Q[2][0]) >= box[2] || max(Q[0][1], Q[1][1], Q[2][1]) <= box[1] || min(Q[0][1], Q[1][1], Q[2][1]) >= box[3]) { out.push(t); continue; }
+      if (t.k === 'g' || f / 3 < min0 || (o.xm && max(t.p[0][0], t.p[1][0], t.p[2][0]) < o.xm) || (o.on && t.k !== o.on) || (o.of && !o.of.includes(t.m)) || max(t.p[0][2], t.p[1][2], t.p[2][2]) <= lim[0] || min(t.p[0][2], t.p[1][2], t.p[2][2]) >= lim[1]) { out.push(t); continue; }
+      const Q = t.p.map(q);
       let rest = [t.p.map((p, i) => ({ p, n: t.n[i], q: Q[i] }))], hit = false;
       for (const piece of parts) {
         const next = [];
@@ -284,6 +396,7 @@ export class Kuzov {
     }
     if (mat !== null) for (const [R, t] of got) this.fan(out, o.in ? R.map((v) => ({ p: v.p.map((e, i) => e - d[i] * o.in), n: v.n })) : R, mat, o.k || t.k);
     this.t = out;
+    if (o.oyna && this.tiniq) for (const [R] of got) this.fan(out, R.map((v) => ({ p: v.p.map((e, i) => e + v.n[i] * .0012), n: v.n })), o.oyna, 'g'); // ustidagi shaffof qopqoq
     if (wall) this.t.push(...wall);
     return this;
   }
@@ -295,7 +408,7 @@ export class Kuzov {
       if ((o.of || ['body']).indexOf(t.m) < 0 || (o.on && t.k !== o.on)) { out.push(t); continue; }
       const V = t.p.map((p, i) => ({ p, n: t.n[i], d: f(p, t.n[i]) })), I = [], O = [];
       V.forEach((a, i) => { const b = V[(i + 1) % 3]; (a.d >= 0 ? I : O).push(a); if ((a.d > 0 && b.d < 0) || (a.d < 0 && b.d > 0)) { const w = a.d / (a.d - b.d), mix = (A, B) => A.map((e, c) => e + (B[c] - e) * w), z = { p: mix(a.p, b.p), n: mix(a.n, b.n) }; I.push(z); O.push(z); } });
-      if (I.length > 2) this.fan(out, I, mat, t.k); if (O.length > 2) this.fan(out, O, t.m, t.k);
+      if (I.length > 2 && mat !== null) this.fan(out, I, mat, t.k); if (O.length > 2) this.fan(out, O, t.m, t.k);
     }
     this.t = out; return this;
   }
@@ -348,12 +461,13 @@ export class Kuzov {
       const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l, h = W(i / (P.length - 1)) / 2;
       const m = top(p[0], p[1]), e = [1, -1].map((s) => top(view === 'side' ? p[0] + nx * h * s : max(0, p[0] + nx * h * s), p[1] + ny * h * s) || m); return m || (e[0] && e[1]) ? e : null;
     });
+    // lab yonga o'girilgan sari ingichkalashadi: oldida to'liq chiqadi, g'ildirak yonida qanotdek ochilib ketmaydi
     const lift = (q, k) => q.p.map((e, i) => e + q.n[i] * k), T = (a, b, c, n) => this.t.push({ p: [a, b, c], n, m: mat, k: 'l' });
     for (let i = 0; i < R.length - 1; i += 1) {
       if (!R[i] || !R[i + 1] || !R[i][0] || !R[i][1] || !R[i + 1][0] || !R[i + 1][1]) continue;
       const [a, b] = R[i], [d, c] = R[i + 1]; if (hypot(a.p[0] - d.p[0], a.p[1] - d.p[1], a.p[2] - d.p[2]) > (o.jump || .16)) continue;
-      const k = off + up, A = lift(a, k), B = lift(b, k), C = lift(c, k), E = lift(d, k); T(A, B, C, [a.n, b.n, c.n]); T(A, C, E, [a.n, c.n, d.n]);
-      if (up) for (const [p, q, s] of [[a, d, 1], [b, c, -1]]) { const p1 = lift(p, k), q1 = lift(q, k), p0 = lift(p, -.004), q0 = lift(q, -.004), o0 = [0, 1, 2].map((j) => (a.p[j] - b.p[j]) * s), l = hypot(...o0) || 1, n = o0.map((e) => e / l); T(p1, q1, q0, [n, n, n]); T(p1, q0, p0, [n, n, n]); }
+      const ek = (q) => off + (lab ? max(min(up, .022), up * min(1, abs(q.n[2]) * 1.25)) : up), k = ek(a), k2 = ek(d), A = lift(a, k), B = lift(b, k), C = lift(c, k2), E = lift(d, k2); T(A, B, C, [a.n, b.n, c.n]); T(A, C, E, [a.n, c.n, d.n]);
+      if (up) for (const [p, q, s] of [[a, d, 1], [b, c, -1]]) { const p1 = lift(p, k), q1 = lift(q, k2), p0 = lift(p, -.004), q0 = lift(q, -.004), o0 = [0, 1, 2].map((j) => (a.p[j] - b.p[j]) * s), l = hypot(...o0) || 1, n = o0.map((e) => e / l); T(p1, q1, q0, [n, n, n]); T(p1, q0, p0, [n, n, n]); }
     }
   }
 
@@ -361,7 +475,7 @@ export class Kuzov {
   // uchun ikki cheti asta-sekin kuzovning o'z rangiga o'tadigan yumshoq yo'lak chiziladi. Bo'yoq ustida o'rtasi ham
   // qora emas, bo'yoqning to'q soyasi (haqiqiy mashinadagidek): qora yoy qalamda chizib qo'yilgandek ko'rinardi.
   seam(view, pts, w, o) {
-    const P = [], step = (o.step || .035) / this.q, u = w * 1.9 / max(.5, min(1, this.q)), ich = w * .2, side = view === 'side';
+    const P = [], step = (o.step || .035) / this.q, u = w * 1.55 / max(.5, min(1, this.q)), ich = w * .16, side = view === 'side';
     if (o.closed) pts = [...pts, pts[0]];
     for (let i = 0; i < pts.length - 1; i += 1) { const a = pts[i], b = pts[i + 1], n = max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k += 1) P.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]); }
     P.push(pts[pts.length - 1]);
@@ -408,7 +522,7 @@ export class Kuzov {
     for (let i = 0; i <= n; i += 1) P.push(at(a0 + (PI - 2 * a0) * i / n));
     const edge = P.map((p) => this.hit('side', p[0], p[1], 'k'));
     const back = o.in ?? .3;
-    this.paint('side', [...P, [P[n][0], -.1], [P[0][0], -.1]], null, { on: 'k', min: .02 });
+    this.paint('side', [...P, [P[n][0], -.1], [P[0][0], -.1]], null, { on: 'k', min: .02, xm: this.D.W / 2 - back - .06 }); // kapot chuqurchasi yirtilmasin
     for (let i = 0; i < n; i += 1) {
       const a = edge[i], b = edge[i + 1]; if (!a || !b) continue;
       const m = [cos(a0 + (PI - 2 * a0) * (i + .5) / n), sin(a0 + (PI - 2 * a0) * (i + .5) / n)], N = [0, -m[1], -m[0]], q = (e, d) => [e.p[0] - d, e.p[1], e.p[2]], lip = .03;
@@ -420,15 +534,16 @@ export class Kuzov {
   }
 
   /** Ostki qism: yerga qaragan tekis qora tub. */
-  floor(y, w = .72) { const g = this.g, L = this.D.L, [a, b] = [this.D.wz[0], this.D.wz[this.D.wz.length - 1]]; g.set(...MAT.gap); g.box(this.D.W * w, .04, b - a + L * .22, 0, y + .03, (a + b) / 2 + L * .01); return this; }
+  floor(y, w = .72) { const g = this.g, L = this.D.L, [a, b] = [this.D.wz[0], this.D.wz[this.D.wz.length - 1]]; g.set(...MAT.gap); const f = a - L * .10, r = b + Math.min(L * .12, .30); g.box(this.D.W * w, .04, r - f, 0, y + .03, (f + r) / 2); return this; }
 
   /** Tayyor geometriya. */
   build(mats = {}) {
     this.grids = {}; for (const l of this.lines) this.drawLine(...l); for (const l of this.words) this.drawText(...l);
-    const { g } = this, M = { ...MAT, ...mats };
-    const by = new Map(); for (const t of this.t) { let l = by.get(t.m); if (!l) by.set(t.m, l = []); l.push(t); }
-    let solo = null; const each = (map) => { for (const [m, list] of map) {
-      const mt = Array.isArray(m) ? m : M[m]; if (!mt) throw new Error(`material yo'q: ${m}`); g.set(...mt);
+    const { g } = this, M = { ...MAT, ...mats }, T = { ...SHAFFOF, ...(mats.shaffof || {}) }, S = this.tiniq ? new G() : null; if (S) { S.push(0, 0, -this.D.L / 2); S.l = []; }
+    const by = new Map(), tin = new Map(); for (const t of this.t) { if (S && (t.k === 'g' || t.m === 'glass')) { let l = tin.get(t.m); if (!l) tin.set(t.m, l = []); l.push(t); continue; } let l = by.get(t.m); if (!l) by.set(t.m, l = []); l.push(t); }
+    let solo = null; const each = (map, g = this.g) => { for (const [m, list] of map) {
+      if (g === S) { const [c, ro, me, al] = T[m]; g.set(c, 0, ro, me); g.limb = Math.round(al * 255); } else {
+      const mt = Array.isArray(m) ? m : M[m]; if (!mt) throw new Error(`material yo'q: ${m}`); g.set(...mt); }
       const put = (f) => (list === solo ? f() : mirror(g, f));
       put(() => { for (const { p, n } of list) {
         const [a, b, c] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -441,8 +556,16 @@ export class Kuzov {
       for (const e of (f < 0) !== g.flip ? [a, c, b] : [a, b, c]) { const mt = Array.isArray(e.m) ? e.m : M[e.m]; g.set(...mt); g.vtx(...e.p, ...e.n); }
     } });
     each(by); for (const t of this.solo) { solo = [t]; each([[t.m, solo]]); }
-    return g.build();
+    if (S) each(tin, S); this.shisha = S && S.p.length ? geo(S, this.q) : null;
+    return geo(g, this.q);
   }
+}
+
+// Tayyor shakl. Yaqindan ko'rinadigan mashinada yorug'lik yo'nalishi aniqroq (16 bit) saqlanadi: 8 bitda aksi to'lqinlanib, kuzov sovundek ko'rinardi
+function geo(g, q) {
+  const N = g.n, b = g.build(); if (q < .45) return b;
+  const n = N.length / 3, A = new Int16Array(n * 4); for (let i = 0; i < n; i += 1) for (let k = 0; k < 3; k += 1) A[i * 4 + k] = Math.round(N[i * 3 + k] * 32767);
+  b.setAttribute('normal', new THREE.BufferAttribute(A, 4, true)); return b;
 }
 
 // ---- G'ildirak ----

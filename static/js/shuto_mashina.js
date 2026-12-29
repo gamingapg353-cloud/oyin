@@ -3,9 +3,10 @@
 // uni o'yinga qo'shib yig'adi. Mashinalarni alohida oqim (ustaxona.js) yasaydi, shunda o'yin qotib qolmaydi.
 import * as THREE from 'three';
 import { CarModel, CARS, PAINTS } from './cars.js';
-import { shinyMat, reg } from './mats.js';
+import { reg } from './mats.js';
 import { PI, clamp, max } from './util.js';
 import { modeli, olcham } from 'mahalla:avto';
+import { kuzovMat, oynaMat } from 'mahalla:boyoq';
 
 const MANZIL = globalThis.document?.currentScript?.dataset.ustaxona; // ustaxona.js manzili (shuto.html)
 const QOL = globalThis.matchMedia?.('(pointer: coarse)').matches;   // telefon: mashina sal yengilroq yasaladi
@@ -112,11 +113,12 @@ export class OwnCar extends CarModel {
     this.inner = this.wheels; this.wheels = [];
     this.body.remove(this.shell, this.plate);
     this.shell = new THREE.Group(); this.body.add(this.shell);
-    const mat = shinyMat({ coat: 1, uPaint: this.uPaint, uBrakeL: this.uBrakeL, key: 'own', env: 0.5, side: THREE.DoubleSide, drops: true });
+    const U2 = { uPaint: this.uPaint, uBrakeL: this.uBrakeL }, mat = kuzovMat(U2), oyna = oynaMat({ ...U2, drops: true });
     const mesh = (g, to) => { const m = new THREE.Mesh(shakl(g), mat); m.layers.enable(1); to.add(m); return m; };
 
-    this.ready = yasat({ id, tune: { ...tune, wheels: own.wheels }, q: o.q || (QOL ? 0.62 : 1) }).then((d) => {
+    this.ready = yasat({ id, tune: { ...tune, wheels: own.wheels }, q: o.q || (QOL ? 0.5 : 1) }).then((d) => {
       mesh(d.body, this.shell);
+      if (d.shisha) mesh(d.shisha, this.shell).material = oyna;
       const taxta = reg(new THREE.MeshBasicMaterial({ map: raqam(own), color: '#a9aeb8' }), null, 'ownsign'), geo = new THREE.PlaneGeometry(0.52, 0.112);
       d.plate.forEach(([y, z, tilt], i) => { const m = new THREE.Mesh(geo, taxta); m.position.set(0, y, z); m.rotation.set(i ? -tilt : tilt, i ? 0 : PI, 0, 'YXZ'); m.layers.enable(1); this.shell.add(m); });
       for (const w of d.wheels) for (const s of [1, -1]) {
@@ -172,6 +174,6 @@ export const raqib = (i, paint) => { const [id, style] = RAQIB[i % 3]; return ne
 export const KOCHA = ['bmw', 'range', 'damas', 'tesla', 'taxi', 'jiguli', 'mercedes', 'maybach'];
 export async function kochaga(ms) {
   for (const hi of [false, true]) for (let k = 0; k < KOCHA.length; k += 1) {
-    try { const d = await yasat({ id: KOCHA[k], q: hi ? (QOL ? 0.26 : 0.36) : 0.1, bitta: QOL ? 0.09 : 0.06 }); const m = ms[k][hi ? 0 : 1]; m.geometry.dispose(); m.geometry = shakl(d.body); } catch { return; }
+    try { const d = await yasat({ id: KOCHA[k], q: hi ? (QOL ? 0.2 : 0.31) : 0.1, bitta: QOL ? 0.09 : 0.06 }); const m = ms[k][hi ? 0 : 1]; m.geometry.dispose(); m.geometry = shakl(d.body); } catch { return; }
   }
 }

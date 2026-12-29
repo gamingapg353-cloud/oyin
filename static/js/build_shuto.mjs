@@ -2,7 +2,7 @@
 // 2-oyin papkasidan faqat o'qiydi, unda hech narsani o'zgartirmaydi. Shahar dizayni ham o'zgarmaydi: o'yin kodi
 // o'z holicha yig'iladi. Yig'ish paytida faqat pastdagi patch() lar qo'shiladi: nomi, uylar paneliga ulanish,
 // har kimning Mahalladagi o'z mashinasi (static/js/shuto_mashina.js), haqiqiy mashinalarning shakli (static/js/shuto_mashinalar.js,
-// ularni yasaydigan zavod — static/js/shuto_kuzov.js) va shaharning kattalashgani (static/js/shuto_katta.mjs).
+// ularni yasaydigan zavod — static/js/shuto_kuzov.js, bo'yog'i va oynasi — static/js/shuto_boyoq.js) va shaharning kattalashgani (static/js/shuto_katta.mjs).
 //   static/shuto/shahar.js   — o'yin
 //   static/shuto/kvartal.js  — uning alohida oqimi: yaqin kvartallarning mayda qismlarini yasaydi (static/js/shuto_kvartal.js)
 //   static/shuto/ustaxona.js — ikkinchi oqim: mashinalarni yasaydi (static/js/shuto_ustaxona.js)
@@ -43,7 +43,7 @@ const bigger = (...but) => Object.keys(KATTA).filter((f) => !but.includes(f)).ma
 const common = { bundle: true, write: false, target: 'es2022', legalComments: 'none', logLevel: 'silent' };
 
 // O'zimizning qo'shimchalar (static/js papkasida), import nomi -> fayl
-const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
+const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', boyoq: 'shuto_boyoq.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
 const mahalla = {
   name: 'mahalla',
   setup(b) {
@@ -102,7 +102,12 @@ const js = await esbuild.build({
       ['sp = abs(vf), top = S.top / 3.6;', 'sp = abs(vf), nit = this.nitro || 0, top = S.top / 3.6 * (1 + .2 * nit);'],
       ['acc += inp.gas * S.acc * (1 - k * k)', 'acc += inp.gas * S.acc * (this.kuch ?? 1) * (1 + .75 * nit) * (1 - k * k)'],
       ['m.root.position.set(this.x, 0, this.z);', 'm.root.position.set(this.x, this.y || 0, this.z);'],
-      ['for (const o of [1.35, -1.35]) {', 'const half = this.model.half || 1.35; for (const o of [half, -half]) {'],
+      // Uzun mashinaning (avtobus, KAMAZ) o'rtasi ham tekshiriladi: burchakni kesib, ustunning ichidan o'tib ketmasin
+      ['for (const o of [1.35, -1.35]) {', 'const half = this.model.half || 1.35; for (const o of half > 2.2 ? [half, -half, 0] : [half, -half]) {'],
+      // Yo'lak burchagi 3.2 m yoy bilan yumaloqlangan (ground.js dagi k), devor esa to'rtburchak edi: burchakda bo'm-bo'sh
+      // asfaltda 1.8 m gacha ko'rinmas to'siq turardi. Endi devor yo'lakning ko'rinib turgan chetiga aynan mos
+      ['{ if (ax < az) { nx = -sign(gx); d = ax; } else { nz = -sign(gz); d = az; } }',
+        '{ const R = 3.2 + 1.18, ux = R - ax, uz = R - az; if (ux > 0 && uz > 0) { const l = hypot(ux, uz); if (l < R) { nx = -sign(gx) * ux / l; nz = -sign(gz) * uz / l; d = R - l; } } else if (ax < az) { nx = -sign(gx); d = ax; } else { nz = -sign(gz); d = az; } }'],
       ['for (const a of [1.3, 0, -1.3]) for', 'const len = (this.model.half || 1.35) - .05; for (const a of [len, 0, -len]) for']),
     patch('race.js',
       ["import { CarModel, CARS } from './cars.js';", "import { CarModel, CARS } from './cars.js'; import { rivalPace, raqib } from 'mahalla:mashina';"],

@@ -5,7 +5,7 @@ Hamma hisob shu yerda: tomoshabin, donat, narx, qaysi qism qaysi biriga mosligi,
 strimdagi «qiziqish»ni (hype, 0..100) aytadi — u ham sekin o'zgaradigan qilib olinadi. Narxlar va kuchlar pastdagi KATALOG va
 OYINLAR da, sahifaga ham shu boradi. YouTube (videolar, monetizatsiya, birovning efiri, donat) — game_strim_yt.py da.
 Ko'chadagi efir telefondan ketadi ("kocha"): sifati, vaqti va sig'imi KATALOG dagi telefon jihozlaridan (_tel), chat topshiriq beradi
-(NARSA). Ko'rinishi: strimer.html, static/js/strimer*.js, static/css/strimer.css, strimer_ilova.css va strimer_kocha.css.
+(NARSA). Ko'rinishi: html/strimer.html, static/js/strimer*.js, static/css/strimer.css, strimer_ilova.css va strimer_kocha.css.
 """
 import json
 import math

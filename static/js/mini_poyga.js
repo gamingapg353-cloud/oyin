@@ -129,9 +129,9 @@ const LAVHA_V = 'attribute vec3 aI; uniform float uBase, uFr; varying vec3 vB; v
 const LAVHA_F = `uniform sampler2D uTex; varying vec3 vB; varying vec2 vU; varying float vG; void main(){ vec3 t = texture2D(uTex, vU).rgb; vec3 c = t * t * (2.6 - uKun * 1.6); ${OXIR} }`;
 
 const AVTO_V = /* glsl */`
-attribute vec4 aC, aP; uniform vec3 uPaint; varying vec3 vB, vW, vN, vC; varying vec4 vP;
+attribute vec4 aC, aP; uniform vec3 uPaint; varying vec3 vB, vW, vN, vC; varying vec4 vP; varying float vO;
 void main(){
-  mat4 m = modelMatrix;
+  mat4 m = modelMatrix; vO = aC.w;
   #ifdef USE_INSTANCING
   m = m * instanceMatrix;
   #endif
@@ -143,7 +143,7 @@ void main(){
   vW = (m * vec4(position, 1.)).xyz; vN = mat3(m) * normal; vB = egil(vW); gl_Position = projectionMatrix * viewMatrix * vec4(vB, 1.);
 }`;
 const AVTO_F = /* glsl */`
-uniform float uTorm; varying vec3 vB, vW, vN, vC; varying vec4 vP;
+uniform float uTorm; varying vec3 vB, vW, vN, vC; varying vec4 vP; varying float vO;
 void main(){
   vec3 N = normalize(vN), V = normalize(vB - cameraPosition); if (dot(N, V) > 0.) N = -N; vec3 R = reflect(V, N); float nv = clamp(-dot(N, V), 0., 1.), metal = clamp(vP.w, 0., 1.), silliq = 1. - vP.z;
   vec3 e = atrof(vW, R, 0.); float a = chiroq(vW.z), tepa = exp(-a * a * .010);
@@ -151,8 +151,15 @@ void main(){
   vec3 nur = mix(mix(vec3(.030, .028, .045), vec3(.150, .135, .215), N.y * .5 + .5), (uOs0 + uOs1 + .25) * mix(.35, 1.0, N.y * .5 + .5) + (uOs2 + .4) * .6 * max(0., dot(N, vec3(.45, .55, .70))), uKun * (1. - ich)) + yon * .26 + max(uChir, ich) * vec3(1., .80, .54) * (.10 + .75 * tepa) * max(N.y, 0.) + vec3(.55, .60, .80) * .16 * max(0., dot(N, normalize(cameraPosition - vW)));
   float F0 = mix(.045, 1., metal * (1. - vP.x)), F = F0 + (1. - F0) * pow(1. - nv, 4.5);
   vec3 c = vC * nur * (1. - metal * .55) * 1.25 + e * mix(vec3(1.), vC * 1.6, metal * (1. - vP.x)) * F * silliq * silliq * 1.35 + e * vC * vP.x * .35 * silliq;
+  if (!gl_FrontFacing && vP.x > .5) c = vec3(.012, .013, .017) * nur; // tomning ichi: bo'yoq emas, qoplama
   c += vC * vP.y * (vP.w < -.5 ? uTorm : 1.);
+  #ifdef OYNA
+  c = vC * vO * nur + e * F * 1.5 + vC * vP.y; float o = clamp(max(vO + (1. - vO) * pow(1. - nv, 4.) * .7, max(c.r, max(c.g, c.b)) * .8), .03, 1.); c /= o;
+  #endif
   ${OXIR}
+  #ifdef OYNA
+  gl_FragColor = vec4(gl_FragColor.rgb * o, o);
+  #endif
 }`;
 
 // Yorug'lik dog'lari va soyalar: hammasi bitta chizishda. aCol.a = 0 — nur qo'shadi, 1 — qoraytiradi
@@ -164,6 +171,8 @@ const YOMGIR_V = 'attribute vec4 aR; varying float vA; void main(){ float v = 9.
 // --------------------------------------------------------------------------- //
 //  Tayyor shakllar
 // --------------------------------------------------------------------------- //
+/** Yo'nalish ikki sondan uchtaga: build_mini.mjs dagi okta() ning teskarisi. */
+const oktOch = (q) => { const n = q.length / 2, A = new Int16Array(n * 4); for (let i = 0; i < n; i += 1) { let u = q[i * 2] / 32736, v = q[i * 2 + 1] / 32736; const z = 1 - Math.abs(u) - Math.abs(v); if (z < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)]; const l = Math.hypot(u, v, z) || 1; A[i * 4] = Math.round(u / l * 32767); A[i * 4 + 1] = Math.round(v / l * 32767); A[i * 4 + 2] = Math.round(z / l * 32767); } return A; };
 async function ochish(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const raw = new Uint8Array(await r.arrayBuffer()), d = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw; // server o'zi ochib yuborgan bo'lishi ham mumkin
@@ -173,7 +182,7 @@ async function ochish(url) {
   head.parts = head.parts.map((p) => {
     const q = ol(Uint16Array, p.n * 3), pos = new Float32Array(p.n * 3); for (let i = 0; i < pos.length; i += 1) pos[i] = p.lo[i % 3] + q[i] / 65535 * p.size[i % 3];
     const g = new BufferGeometry(), B = BufferAttribute;
-    g.setAttribute('position', new B(pos, 3)); g.setAttribute('normal', new B(ol(Int8Array, p.n * 4), 4, true)); g.setAttribute('aC', new B(ol(Uint8Array, p.n * 4), 4, true)); g.setAttribute('aP', new B(ol(Uint8Array, p.n * 4), 4, true)); g.setIndex(new B(ol(Uint16Array, p.i), 1));
+    g.setAttribute('position', new B(pos, 3)); g.setAttribute('normal', new B(p.okt ? oktOch(ol(Int16Array, p.n * 2)) : ol(Int8Array, p.n * 4), 4, true)); g.setAttribute('aC', new B(ol(Uint8Array, p.n * 4), 4, true)); g.setAttribute('aP', new B(ol(Uint8Array, p.n * 4), 4, true)); g.setIndex(new B(ol(Uint16Array, p.i), 1));
     return { ...p, g };
   });
   return head;
@@ -280,6 +289,9 @@ function belgilar() {
 }
 const avtoMat = (inst, c) => mat({ vertexShader: AVTO_V, fragmentShader: AVTO_F, side: DoubleSide, uniforms: { uPaint: v1(new Color(c)), uTorm: v1(.75) } });
 
+/** Oyna: ichi ko'rinadi, qiyalagan sari ko'proq aks beradi. */
+const oynaMat = () => mat({ vertexShader: AVTO_V, fragmentShader: '\n#define OYNA\n' + AVTO_F, transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, uniforms: { uPaint: v1(new Color('#ffffff')), uTorm: v1(.75) } });
+
 // Yo'ldagi mashinalar: turi bo'yicha bittadan chizish
 const RANG = ['#f1f3f5', '#f1f3f5', '#e4e7ea', '#c2c8cf', '#8b929b', '#2a2d33', '#14161a', '#7f1d1d', '#1e3a5f', '#d9c9a3'], KOP = 7;
 async function yoldagilar() {
@@ -293,7 +305,7 @@ async function modelOl(c) {
   const d = await ochish(`${papka}${modelId(c)}.bin`);
   const g = new Group(), body = new Group(), m = avtoMat(false, c.color || d.color); g.add(body);
   g.wheels = []; for (const p of d.parts) {
-    if (!p.w) { const b = new Mesh(p.g, m); b.frustumCulled = false; body.add(b); continue; }
+    if (!p.w) { const b = new Mesh(p.g, p.oyna ? oynaMat() : m); b.frustumCulled = false; body.add(b); continue; }
     for (const s of [1, -1]) { const h = new Group(), k = new Mesh(p.g, m); h.position.set(s * p.w[0], p.w[1], p.w[2]); h.scale.x = s; k.frustumCulled = false; h.add(k); g.add(h); g.wheels.push({ h, k, r: p.w[3], turn: p.turn, front: p.front }); }
   }
   const pg = boya(new PlaneGeometry(.52, .112), [.85, .86, .88], .12, .5, 0); d.plate.forEach(([y, z, tilt], i) => { const t = new Mesh(pg, m); t.position.set(0, y, z); t.rotation.set(i ? -tilt : tilt, i ? 0 : PI, 0, 'YXZ'); t.frustumCulled = false; body.add(t); });

@@ -11,7 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import config
 
 PY_DIR = Path(__file__).resolve().parent
-ROOT_DIR = PY_DIR.parent  # loyiha papkasi: index.html, panel.html, static/
+ROOT_DIR = PY_DIR.parent  # loyiha papkasi: html/, static/, py/
 DATA_DIR = ROOT_DIR / "data"
 DB_PATH = DATA_DIR / "oyin.db"
 UPLOAD_DIR = DATA_DIR / "uploads"

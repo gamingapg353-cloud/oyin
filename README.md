@@ -132,7 +132,7 @@ Yonidagi `2-oyin` papkasidagi shahar o'yini — dizayni o'zgarmagan holda saytga
   minoralar, charxpalaklar, stadionlar, pagodalar va 6 ta yangi poyga. Hammasi faqat mashina atrofida turadi, binolarni
   `kvartal.js` alohida oqimda yasaydi — shuning uchun shahar katta bo'lsa ham xotira va tezlik eskisidek.
 
-Shahar nomi bitta joyda: `static/js/build_shuto.mjs` dagi `NOM` (sayt matnlari — `panel.html`, `static/js/game.js`, `shuto.html`).
+Shahar nomi bitta joyda: `static/js/build_shuto.mjs` dagi `NOM` (sayt matnlari — `html/panel.html`, `static/js/game.js`, `html/shuto.html`).
 
 - `static/shuto/shahar.js`, `kvartal.js`, `ustaxona.js`, `shahar.css`, `uylar.json` — tayyor fayllar, qo'lda o'zgartirilmaydi.
   `2-oyin` yoki quyidagi `static/js/shuto_*` fayllar o'zgarsa: `node static/js/build_shuto.mjs` (`2-oyin` dan faqat o'qiydi).
@@ -169,7 +169,7 @@ qanchalik zo'r bo'lsa, shunga qarab donat tashlaydi.
   hisoblanadi: kuchsiz blok yoki eski korpus kuchli videokartani ko'tarmaydi.
 - Donat hamyoni Mahalladan alohida (undan kuniga 30 000 so'mgacha Mahallaga o'tkaziladi). Pulni faqat server hisoblaydi
   (`py/game_strim.py`: narxlar, FPS, donat; `py/game_strim_yt.py`: YouTube, yozuvlar, birovning efiri).
-- Fayllar: `strimer.html`, `static/css/strimer.css`, `static/css/strimer_ilova.css` (oynalar), `static/css/strimer_kocha.css`
+- Fayllar: `html/strimer.html`, `static/css/strimer.css`, `static/css/strimer_ilova.css` (oynalar), `static/css/strimer_kocha.css`
   (telefon), `static/js/strimer*.js`: `strimer_yol.js` ko'cha qoidalari, `strimer_kocha.js` ko'chaning 3D ko'rinishi, `strimer_tel.js` telefon va efiri,
   `strimer_ish.js` ish stoli va efir, `strimer_youtube.js`, `strimer_steam.js`, `strimer_obs.js` oynalar, `strimer_seans.js`
   yozib olish va takror, `strimer_oyinlar*.js` o'yinlar, `strimer_uy.js` va `strimer_pc.js` 3D uy va PC.
@@ -201,9 +201,15 @@ Og'ir hisoblar `rust/` papkasida, Rust tilida yozilgan. Sayt serveri — Python 
 ishga_tushirish.bat Ikki marta bosib ishga tushirish
 .env                Maxfiy: owner paroli, AI kaliti (GitHub'ga yuklanmaydi)
 .env.example        .env namunasi
-index.html          Kirish sahifasi
-panel.html          Panel (O'yinlar, Uy vazifa, Odam qo'shish, Reyting, Profil)
-game.html           Mahalla o'yini (3D)
+html/               Hamma HTML sahifalar
+  index.html          Kirish sahifasi
+  panel.html          Panel (O'yinlar, Uy vazifa, Odam qo'shish, Reyting, Profil)
+  game.html           Mahalla o'yini (3D)
+  shuto.html          Neon shahar
+  strimer.html        Strimer uyi
+  buyurtma.html       Buyurtma sahifasi
+  maxfiylik.html      Maxfiylik sahifasi
+  mini_ulash.html     Telegram mini app'ni hisobga ulash
 py/                 Python qismi
   app.py              Server: sahifalar, kirish, odamlar, ball, reyting
   accounts.py         Profil, rasm (avatar), parol

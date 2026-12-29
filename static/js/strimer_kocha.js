@@ -232,8 +232,8 @@ function odamlar(shakl, mt, n) {
 }
 
 // ================================================================ Mashinalar
-const AVTO_V = `attribute vec4 aC, aP; attribute float iT; uniform vec3 uPaint; uniform float uTorm; varying vec3 vW, vN, vC; varying vec4 vP; varying float vT;
-void main(){ mat4 m = modelMatrix; vec3 bo = uPaint; vT = uTorm;
+const AVTO_V = `attribute vec4 aC, aP; attribute float iT; uniform vec3 uPaint; uniform float uTorm; varying vec3 vW, vN, vC; varying vec4 vP; varying float vT, vO;
+void main(){ mat4 m = modelMatrix; vec3 bo = uPaint; vT = uTorm; vO = aC.w;
   #ifdef USE_INSTANCING
   m = m * instanceMatrix; vT = iT;
   #endif
@@ -241,13 +241,20 @@ void main(){ mat4 m = modelMatrix; vec3 bo = uPaint; vT = uTorm;
   bo = instanceColor.rgb;
   #endif
   vec3 k = aC.rgb * aC.rgb; vC = mix(k, bo * k, aP.x); vP = vec4(aP.x, aP.y * 8., aP.z, aP.w * 2. - 1.); vW = (m * vec4(position, 1.)).xyz; vN = mat3(m) * normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
-const AVTO_F = `varying vec3 vW, vN, vC; varying vec4 vP; varying float vT;
+const AVTO_F = `varying vec3 vW, vN, vC; varying vec4 vP; varying float vT, vO;
 void main(){ vec3 N = normalize(vN), V = normalize(vW - cameraPosition); if (dot(N, V) > 0.) N = -N; vec3 R = reflect(V, N); float nv = clamp(-dot(N, V), 0., 1.), me = clamp(vP.w, 0., 1.), s = 1. - vP.z, F0 = mix(.045, 1., me * (1. - vP.x)), F = F0 + (1. - F0) * pow(1. - nv, 4.5);
-  vec3 e = aks(vW, R, vP.z * 6.) * 1.5 + yalt(vW, R, 60.) * 1.6 + osm(R) * .5, c = vC * nur(vW, N) * (1. - me * .5) * 1.15 + e * mix(vec3(1.), vC * 1.5, me * (1. - vP.x)) * F * s * s * 1.6 + e * vC * vP.x * .4 * s; c += vC * vP.y * (vP.w < -.5 ? .35 + vT * 1.2 : 1.); gl_FragColor = vec4(tuman(c, vW), 1.); }`;
+  vec3 e = aks(vW, R, vP.z * 6.) * 1.5 + yalt(vW, R, 60.) * 1.6 + osm(R) * .5, c = vC * nur(vW, N) * (1. - me * .5) * 1.15 + e * mix(vec3(1.), vC * 1.5, me * (1. - vP.x)) * F * s * s * 1.6 + e * vC * vP.x * .4 * s;
+  if (!gl_FrontFacing && vP.x > .5) c = vec3(.012, .013, .017) * nur(vW, N); c += vC * vP.y * (vP.w < -.5 ? .35 + vT * 1.2 : 1.);
+  #ifdef OYNA
+  c = vC * vO * nur(vW, N) + e * F * 1.6 + vC * vP.y; float o = clamp(vO + (1. - vO) * pow(1. - nv, 4.) * .7, 0., 1.); vec3 tu = tuman(vec3(0.), vW); gl_FragColor = vec4(tuman(c, vW) - tu * (1. - o), o); return;
+  #endif
+  gl_FragColor = vec4(tuman(c, vW), 1.); }`;
+// Yo'nalish ikki sondan uchtaga: build_mini.mjs dagi okta() ning teskarisi.
+const oktOch = (q) => { const n = q.length / 2, A = new Int16Array(n * 4); for (let i = 0; i < n; i += 1) { let u = q[i * 2] / 32736, v = q[i * 2 + 1] / 32736; const z = 1 - Math.abs(u) - Math.abs(v); if (z < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)]; const l = Math.hypot(u, v, z) || 1; A[i * 4] = Math.round(u / l * 32767); A[i * 4 + 1] = Math.round(v / l * 32767); A[i * 4 + 2] = Math.round(z / l * 32767); } return A; };
 async function och(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(url); let d = new Uint8Array(await r.arrayBuffer()); if (d[0] === 0x1f && d[1] === 0x8b) d = new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const n = new DataView(d.buffer).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(d.subarray(4, 4 + n))); let at = 4 + n; const ol = (A, l) => { const a = new A(d.buffer, at, l); at += a.byteLength + (4 - a.byteLength % 4) % 4; return a; }, X = THREE.BufferAttribute;
-  h.parts = h.parts.map((p) => { const q = ol(Uint16Array, p.n * 3), v = new Float32Array(p.n * 3); for (let i = 0; i < v.length; i++) v[i] = p.lo[i % 3] + q[i] / 65535 * p.size[i % 3]; const g = new THREE.BufferGeometry(); g.setAttribute('position', new X(v, 3)); g.setAttribute('normal', new X(ol(Int8Array, p.n * 4), 4, true)); g.setAttribute('aC', new X(ol(Uint8Array, p.n * 4), 4, true)); g.setAttribute('aP', new X(ol(Uint8Array, p.n * 4), 4, true)); g.setIndex(new X(ol(Uint16Array, p.i), 1)); return { ...p, g }; }); return h;
+  h.parts = h.parts.map((p) => { const q = ol(Uint16Array, p.n * 3), v = new Float32Array(p.n * 3); for (let i = 0; i < v.length; i++) v[i] = p.lo[i % 3] + q[i] / 65535 * p.size[i % 3]; const g = new THREE.BufferGeometry(); g.setAttribute('position', new X(v, 3)); g.setAttribute('normal', new X(p.okt ? oktOch(ol(Int16Array, p.n * 2)) : ol(Int8Array, p.n * 4), 4, true)); g.setAttribute('aC', new X(ol(Uint8Array, p.n * 4), 4, true)); g.setAttribute('aP', new X(ol(Uint8Array, p.n * 4), 4, true)); g.setIndex(new X(ol(Uint16Array, p.i), 1)); return { ...p, g }; }); return h;
 }
 
 // ================================================================ Nur dog'lari va soyalar: hammasi bitta chizishda
@@ -296,9 +303,9 @@ export function yangiKocha(sahna, ch, { mashina = null, yengil = false } = {}) {
   // Dron
   const dq = yigma(); dq.q(quti(.2, .07, .26, .03, 2), 0, 0, 0, '#d8dbe2', [.3]); dq.q(shar(.04, 10, 8), 0, -.04, -.12, '#111', [.1]); for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { dq.q(quti(.2, .02, .025, .006), x * .14, .02, z * .13, '#b8bcc6', [.4], [0, -x * z * .75, 0]); dq.q(silindr(.018, .018, .05, 8), x * .21, .035, z * .2, '#333'); dq.q(silindr(.12, .12, .003, 20), x * .21, .065, z * .2, '#55596a', [.4]); dq.q(shar(.012, 6, 5), x * .21, .005, z * .2, z < 0 ? '#ff3040' : '#40ff80', LAMP(7)); } const dron = new THREE.Group(); dron.add(dq.yasa(mt)); dron.visible = false; g.add(dron);
   // Yo'ldagi mashinalar va turgan mashina
-  const am = mat(AVTO_V, AVTO_F, { side: THREE.DoubleSide, uniforms: { uPaint: U(lin('#fff')), uTorm: U(0) } }), oqim = [], MX = new THREE.Matrix4(), rg = new THREE.Color();
+  const am = mat(AVTO_V, AVTO_F, { side: THREE.DoubleSide, uniforms: { uPaint: U(lin('#fff')), uTorm: U(0) } }), oynaM = mat(AVTO_V, '\n#define OYNA\n' + AVTO_F, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uPaint: U(lin('#fff')), uTorm: U(0) } }), oqim = [], MX = new THREE.Matrix4(), rg = new THREE.Color();
   const mashinalar = Promise.all([och('/mini/avto/oqim.bin').then((d) => { for (const p of d.parts) { const n = 6, m = new THREE.InstancedMesh(p.g, am, n), t = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); p.g.setAttribute('iT', t); m.frustumCulled = false; m.count = 0; for (let i = 0; i < n; i++) m.setColorAt(i, rg.set('#fff')); g.add(m); oqim[MASHINA.indexOf(p.id)] = { m, t, L: p.o[0], W: p.o[1] }; } }),
-    och(`/mini/avto/${mashina?.model || 'bmw'}.bin`).then((d) => { const m = am.clone(); Object.assign(m.uniforms, UM); m.uniforms.uPaint.value = lin(mashina?.rang || d.color); const k = new THREE.Group(); for (const p of d.parts) if (!p.w) k.add(new THREE.Mesh(p.g, m)); else for (const s of [1, -1]) { const h = new THREE.Group(); h.position.set(s * p.w[0], p.w[1], p.w[2]); h.scale.x = s; h.add(new THREE.Mesh(p.g, m)); k.add(h); } k.position.set(-9.5, -.16, 17.75); k.rotation.y = PI / 2; g.add(k); })]).catch(() => {});
+    och(`/mini/avto/${mashina?.model || 'bmw'}.bin`).then((d) => { const m = am.clone(); Object.assign(m.uniforms, UM); m.uniforms.uPaint.value = lin(mashina?.rang || d.color); const k = new THREE.Group(); for (const p of d.parts) if (!p.w) k.add(new THREE.Mesh(p.g, p.oyna ? oynaM : m)); else for (const s of [1, -1]) { const h = new THREE.Group(); h.position.set(s * p.w[0], p.w[1], p.w[2]); h.scale.x = s; h.add(new THREE.Mesh(p.g, m)); k.add(h); } k.position.set(-9.5, -.16, 17.75); k.rotation.y = PI / 2; g.add(k); })]).catch(() => {});
   // Nur dog'lari
   const NM = 330, ng = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(NM * 3), 3).setUsage(THREE.DynamicDrawUsage), sz = new THREE.InstancedBufferAttribute(new Float32Array(NM * 4), 4).setUsage(THREE.DynamicDrawUsage), cl = new THREE.InstancedBufferAttribute(new Float32Array(NM * 4), 4).setUsage(THREE.DynamicDrawUsage); ng.index = ko.index; ng.setAttribute('position', ko.attributes.position); ng.setAttribute('aAt', at); ng.setAttribute('aSz', sz); ng.setAttribute('aCol', cl);
   const nm = new THREE.Mesh(ng, new THREE.ShaderMaterial({ vertexShader: NUR_V, fragmentShader: NUR_F, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); nm.frustumCulled = false; nm.renderOrder = 5; g.add(nm); let nn = 0;
