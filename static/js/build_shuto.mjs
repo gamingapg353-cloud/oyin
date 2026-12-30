@@ -2,7 +2,8 @@
 // 2-oyin papkasidan faqat o'qiydi, unda hech narsani o'zgartirmaydi. Shahar dizayni ham o'zgarmaydi: o'yin kodi
 // o'z holicha yig'iladi. Yig'ish paytida faqat pastdagi patch() lar qo'shiladi: nomi, uylar paneliga ulanish,
 // har kimning Mahalladagi o'z mashinasi (static/js/shuto_mashina.js), haqiqiy mashinalarning shakli (static/js/shuto_mashinalar.js,
-// ularni yasaydigan zavod — static/js/shuto_kuzov.js, bo'yog'i va oynasi — static/js/shuto_boyoq.js) va shaharning kattalashgani (static/js/shuto_katta.mjs).
+// ularni yasaydigan zavod — static/js/shuto_kuzov.js, bo'yog'i va oynasi — static/js/shuto_boyoq.js, Blender'da
+// yasalganlarining faylini o'qish — static/js/avto_fayl.js) va shaharning kattalashgani (static/js/shuto_katta.mjs).
 //   static/shuto/shahar.js   — o'yin
 //   static/shuto/kvartal.js  — uning alohida oqimi: yaqin kvartallarning mayda qismlarini yasaydi (static/js/shuto_kvartal.js)
 //   static/shuto/ustaxona.js — ikkinchi oqim: mashinalarni yasaydi (static/js/shuto_ustaxona.js)
@@ -43,7 +44,7 @@ const bigger = (...but) => Object.keys(KATTA).filter((f) => !but.includes(f)).ma
 const common = { bundle: true, write: false, target: 'es2022', legalComments: 'none', logLevel: 'silent' };
 
 // O'zimizning qo'shimchalar (static/js papkasida), import nomi -> fayl
-const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', boyoq: 'shuto_boyoq.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
+const FAYL = { mashina: 'shuto_mashina.js', avto: 'shuto_mashinalar.js', zavod: 'shuto_kuzov.js', boyoq: 'shuto_boyoq.js', fayl: 'avto_fayl.js', oqim: 'shuto_oqim.js', yangi: 'shuto_yangi.js' };
 const mahalla = {
   name: 'mahalla',
   setup(b) {

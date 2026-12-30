@@ -1,0 +1,1 @@
+{"lochin": {"toliq": "{{ asset('avto/lochin.bin') }}", "yengil": "{{ asset('avto/lochin_yengil.bin') }}"}}
