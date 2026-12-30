@@ -104,6 +104,11 @@ Yangi odam «Ro'yxatdan o'tish» tomonida ism, email va parol yozadi, emailiga k
   Mashinalarning ovozi bor (dvigatel, signal), ovozni yuqoridagi tugma bilan o'chirish mumkin.
   Mashinalar haqiqiysining shaklida, Neon shahardagilar bilan bir xil: `static/js/game_avto.js` ularni `static/shuto/ustaxona.js`
   ga (alohida oqim) yasatadi. Brauzer buni ko'tarmasa, `game.js` dagi oddiy modellar chiqadi.
+- **Blender'da yasalgan mashina** — «Lochin 4x4» pikapi. Shakli `blender/lochin.py` da (asboblari `blender/asbob.py`), o'yin faylini
+  `blender/chiqarish.py` yozadi: `blender -b --factory-startup -P blender/chiqarish.py -- lochin 1 static/avto/lochin.bin`
+  (telefon uchun: `.45 static/avto/lochin_yengil.bin`). Yangi mashina: `html/game.html` dagi `data-avto` ga fayli, `py/game.py` dagi `CARS`
+  va `py/core.py` dagi `known` ga idsi qo'shiladi. Fayl ochilmasa, turiga yaqin mashina ko'rinadi. Neon shaharda u hozircha oddiy yo'ltanlamas.
+  Osmasi (gazda, tormozda, burilishda kuzov qimirlashi) va tom chiroqlarining nuri Three.js'da: `game_avto.js` dagi `u.osma`, `u.tomNuri`.
 - Binolar **har soniyada pul** olib keladi (o'yinda bo'lmasangiz ham, 24 soatgacha).
 - Narx va daromadlarni `py/game.py` dagi `BUILDINGS`, `CARS`, `LAND_PRICE`, `MAX_PLOTS`, `TAXI_*` da o'zgartirasiz.
 

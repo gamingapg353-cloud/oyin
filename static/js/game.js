@@ -1468,7 +1468,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
 
   // Yengil va yuk mashinalari, avtobus — haqiqiysining shaklida (game_avto.js); quyidagi oddiy modellar ot, gilam,
   // samolyot kabilar uchun va brauzer alohida oqimni ko'tarmasa kerak bo'ladi. o: { aniq, kim } — aniqligi va kimniki
-  avtoInit({ renderer, TOUCH, mat, box, glow, headBeam, manzil: window.Worker && $('world').dataset.ustaxona });
+  avtoInit({ renderer, TOUCH, mat, box, glow, headBeam, manzil: window.Worker && $('world').dataset.ustaxona, fayllar: JSON.parse($('world').dataset.avto || '{}') });
   function makeCar(id, tune = null, loaded = 0, o = {}) {
     const info = carsById[id] || catalog.cars[0];
     if (avtoMi(info)) return avto(info, tune, { ...o, yuk: loaded, eski: () => makeSimpleCar(info, tune, loaded) });
@@ -1516,6 +1516,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
   function animateCar(car, dt, speed, fly, burilish = 0) {
     const u = car.userData;
     if (u.old) u.old.forEach((p) => { p.rotation.y += (burilish - p.rotation.y) * Math.min(1, dt * 10); }); // oldi g'ildiraklari buriladi
+    if (u.osma) u.osma(dt, speed, burilish);
     if (u.prop) u.prop.rotation.z += dt * (6 + speed * 0.12 + fly * 30); // samolyot parragi
     if (speed && (u.fly || 0) < 0.5) {
       const a = (speed * dt) / u.r;

@@ -136,6 +136,8 @@ CARS = [  # narxi bo'yicha (Avtosalonda shu tartibda)
      "color": "#facc15", "style": "bus"},
     {"id": "mercedes", "name": "Mercedes G-Class", "price": 90000, "speed": 1.9, "fare": 1.3,
      "color": "#111827", "style": "suv"},
+    {"id": "lochin", "name": "Lochin 4x4 (pikap)", "price": 110000, "speed": 1.9, "fare": 1.5,
+     "color": "#ea580c", "style": "suv"},   # Blender'da yasalgan: blender/lochin.py -> static/avto/lochin.bin
     {"id": "range", "name": "Range Rover", "price": 140000, "speed": 2.0, "fare": 1.4,
      "color": "#14532d", "style": "suv"},
     {"id": "porsche", "name": "Porsche 911", "price": 180000, "speed": 2.2, "fare": 1.5,
