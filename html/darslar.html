@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="uz">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ sarlavha }}</title>
+  <meta name="description" content="{{ tarif }}">
+  <link rel="canonical" href="{{ site_url }}{{ yol }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:title" content="{{ sarlavha }}">
+  <meta property="og:description" content="{{ tarif }}">
+  <meta property="og:url" content="{{ site_url }}{{ yol }}">
+  <meta property="og:image" content="{{ site_url }}/static/icons/icon-512.png">
+  <script type="application/ld+json">{{ ld | tojson }}</script>
+  <script>try { var t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ asset('css/main.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/darslar.css') }}">
+  <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+  <meta name="theme-color" content="#10151d">
+</head>
+
+<body class="page-doc page-dars">
+  <main>
+    {% if tur == 'bosh' %}
+    <a class="back" href="{{ '/panel' if user else '/' }}">← {{ 'Saytga qaytish' if user else 'Kirish sahifasi' }}</a>
+    {% else %}
+    <a class="back" href="/darslar">← Hamma darslar</a>
+    {% endif %}
+    <h1>{{ sarlavha }}</h1>
+
+    {% if tur == 'bosh' %}
+    <p>Bu yerda dasturlashni o'zbek tilida noldan o'rganasiz. Darslar qisqa: bitta tushuncha, bitta misol va uning natijasi. O'qish uchun ro'yxatdan o'tish shart emas.</p>
+
+    <h2>Qaysi tildan boshlaysiz?</h2>
+    <p>Sayt yasamoqchi bo'lsangiz, tartib shunday: HTML, keyin CSS, keyin JavaScript. Dasturlashning o'zini o'rganmoqchi bo'lsangiz, Python'dan boshlang.</p>
+    <div class="dars-tillar">
+      {% for m in mavzular %}
+      <section>
+        <h3><a href="{{ m.yol }}">{{ m.nom }} darslari</a></h3>
+        <p>{{ m.izoh }}</p>
+        <ol>{% for d in m.darslar %}<li>{{ d }}</li>{% endfor %}</ol>
+      </section>
+      {% endfor %}
+    </div>
+
+    <h2>O'yin bilan o'rganish</h2>
+    <p>Saytda kod yozib o'ynaladigan o'yinlar ham bor: CSS bilan mashinani joyiga qo'yasiz, JavaScript bilan robotni yurgizasiz, Python bilan rasm chizasiz. <a href="/darslar/oyin">O'yinlar haqida o'qish</a></p>
+
+    <h2>Akkaunt ochsangiz</h2>
+    <ul>
+      <li>brauzerning o'zida kod yozib, natijasini ko'radigan muharrir;</li>
+      <li>uy vazifa, testlar va reyting;</li>
+      <li>do'stlar bilan o'ynaladigan 3D shaharlar.</li>
+    </ul>
+
+    {% elif tur == 'mavzu' %}
+    <p>{{ kirish }}</p>
+    <nav class="dars-mundarija" aria-label="Darslar">
+      <ol>{% for d in darslar %}<li><a href="#{{ d.id }}">{{ d.nom }}</a></li>{% endfor %}</ol>
+    </nav>
+
+    {% for d in darslar %}
+    <section class="dars" id="{{ d.id }}">
+      <h2>{{ loop.index }}-dars. {{ d.nom }}</h2>
+      {% for b in d.bloklar %}{% if b.kod %}
+      <pre><code>{{ b.kod }}</code></pre>
+      {% if loop.last or not (d.bloklar[loop.index].kod) %}
+      <p class="dars-natija">Natijasi</p>
+      {% if d.oyna %}<iframe sandbox="" loading="lazy" title="{{ d.nom }}: natija" height="{{ d.baland }}" srcdoc="{{ d.oyna }}"></iframe>
+      {% else %}<pre class="dars-chiqish"><samp>{{ d.natija }}</samp></pre>{% endif %}
+      {% endif %}{% else %}
+      <p>{{ kodli(b.matn) }}</p>
+      {% endif %}{% endfor %}
+    </section>
+    {% endfor %}
+
+    <h2>{{ til }}: kerakli kodlar ro'yxati</h2>
+    <table>
+      <thead><tr><th>Nima kerak</th><th>Kodi</th></tr></thead>
+      <tbody>{% for nima, kod in kartalar %}<tr><td>{{ nima }}</td><td><code>{{ kod }}</code></td></tr>{% endfor %}</tbody>
+    </table>
+
+    <h2>Ko'p beriladigan savollar</h2>
+    {% for s, j in savollar %}
+    <h3>{{ s }}</h3>
+    <p>{{ kodli(j) }}</p>
+    {% endfor %}
+
+    <h2>Boshqa darslar</h2>
+    <ul>
+      {% for m in mavzular if m.yol != yol %}<li><a href="{{ m.yol }}">{{ m.nom }} darslari</a></li>{% endfor %}
+      <li><a href="/darslar/oyin">O'yin bilan o'rganish</a></li>
+    </ul>
+
+    {% else %}
+    <p>Darsni o'qish yetarli emas, kodni o'zingiz yozib ko'rish kerak. Saytda buning uchun o'yinlar bor: siz kod yozasiz, o'yinda esa darrov nimadir o'zgaradi. To'g'ri yozsangiz, o'yin puli beriladi.</p>
+
+    <h2>CSS parkovka: flexbox'ni o'rganish</h2>
+    <p>Ekranda mashinalar va ularning bo'sh joylari turadi. Siz CSS yozasiz, mashinalar esa shu kodga qarab suriladi. {{ park | length }} ta bosqichda flexbox'ning asosiy xossalarini ishlatib chiqasiz:</p>
+    <ol class="dars-bosqich">{% for x in park %}<li>{{ x }}</li>{% endfor %}</ol>
+
+    <h2>Robot mashina: JavaScript</h2>
+    <p>Robotni bayroqqacha olib borish kerak. Unga <code>yur();</code> kabi buyruqlar yozasiz, keyingi bosqichlarda sikl va shart ham kerak bo'ladi. Hammasi {{ robot | length }} ta bosqich:</p>
+    <ol class="dars-bosqich">{% for x in robot %}<li>{{ x }}</li>{% endfor %}</ol>
+
+    <h2>Kod maktabi: HTML, CSS va JavaScript topshiriqlari</h2>
+    <p>3D shaharda «Kod maktabi» binosi bor. Ichida kod yozasiz, sayt uni tekshiradi va mukofot beradi. Topshiriqlar:</p>
+    <table>
+      <thead><tr><th>Til</th><th>Topshiriq</th></tr></thead>
+      <tbody>{% for x in maktab %}<tr><td>{{ x.til }}</td><td>{{ kodli(x.vazifa) }}</td></tr>{% endfor %}</tbody>
+    </table>
+
+    <h2>Kod zindoni va Python</h2>
+    <p>Kod zindonida har eshikda bitta kod savoli bor: javobni topsangiz, eshik ochiladi. Python bilan esa robotni yurgizasiz yoki rasm chizib, uni o'yindagi uyingiz devoriga osasiz.</p>
+
+    <h2>Avval darslarni o'qing</h2>
+    <ul>{% for m in mavzular %}<li><a href="{{ m.yol }}">{{ m.nom }} darslari</a></li>{% endfor %}</ul>
+    {% endif %}
+
+    <p class="dars-kirish"><a href="{{ '/panel' if user else '/' }}">{{ 'Saytga qaytish' if user else "Saytga kirib, kod yozib ko'rish" }}</a></p>
+  </main>
+</body>
+
+</html>

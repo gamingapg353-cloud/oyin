@@ -313,7 +313,7 @@ def api_comment(vid: int):
     r = db.execute("SELECT owner, title FROM vid_video WHERE id = ?", (vid,)).fetchone()
     if r is None:
         return _err("Video topilmadi", 404)
-    text = ((request.get_json(silent=True) or {}).get("text") or "").strip()[:COMMENT_MAX]
+    text = str((request.get_json(silent=True) or {}).get("text") or "").strip()[:COMMENT_MAX]
     if not text:
         return _err("Izoh bo'sh")
     last = db.execute("SELECT created FROM vid_comment WHERE player_key = ? ORDER BY id DESC LIMIT 1", (me,)).fetchone()

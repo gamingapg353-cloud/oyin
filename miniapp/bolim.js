@@ -109,7 +109,9 @@
 
   // ---------------------------------------------------------------- Mini o'yinlar
   const rekordlar = (o, birlik) => { const r = oq && oq.rekord[o]; return r && r.top.length ? royxat(...r.top.map((x, i) => qator(null, `${i + 1}. ${x.name}${x.me ? ' (siz)' : ''}`, '', null, `${x.v} ${birlik}`))) : null; };
-  async function rekordYoz(o, v) { if (!init) return; try { const d = await so('rekord', { o, v }); if (d.rekord) { pulli(d.pay); if (!d.pay) tost('Yangi rekord!'); oqishni(); } } catch (e) { tost(e.message); } }
+  // O'yin boshida serverdan raqam olinadi: natija shu raqam bilan yoziladi. O'z rekordidan past natija yuborilmaydi
+  let raqam = null; const rekordBosh = (o) => { raqam = init ? so('rekord', { o, bosh: 1 }).then((d) => d.run, () => null) : null; };
+  async function rekordYoz(o, v) { if (!init) return; const men = oq && oq.rekord[o].men; if (men && (o === 'svetofor' ? v >= men : v <= men)) return; try { const run = await raqam; if (!run) { tost('Internet uzildi, natija yozilmadi'); return; } const d = await so('rekord', { o, v, run }); if (d.rekord) { pulli(d.pay); if (!d.pay) tost('Yangi rekord!'); oqishni(); } } catch (e) { tost(e.message); } }
 
   function chizSvetofor() {
     const s = el('button', 'svet bosh'); s.type = 'button'; let hol = 'bosh', t0 = 0, kut = 0, natijalar = [];
@@ -118,7 +120,7 @@
     yoz('bosh', 'Svetofor', 'Boshlash uchun bosing. 5 ta urinish bor, eng tezi yoziladi.');
     s.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (hol === 'bosh') { natijalar = []; boshla(); } else if (hol === 'kut') { clearTimeout(kut); hol = 'dam'; yoz('kut', '', 'Shoshildingiz! Qaytadan uchun bosing.'); titra('xato'); } else if (hol === 'yashil') {
+      if (hol === 'bosh') { natijalar = []; rekordBosh('svetofor'); boshla(); } else if (hol === 'kut') { clearTimeout(kut); hol = 'dam'; yoz('kut', '', 'Shoshildingiz! Qaytadan uchun bosing.'); titra('xato'); } else if (hol === 'yashil') {
         const v = Math.round(performance.now() - t0); natijalar.push(v); titra('medium'); const eng = Math.min(...natijalar);
         if (natijalar.length < 5) { hol = 'dam'; yoz('bosh', `${v} ms`, `${natijalar.length} / 5. Davom etish uchun bosing.`); } else { hol = 'bosh'; yoz('bosh', `${eng} ms`, `Eng tez natijangiz. ${eng < 250 ? 'Zo\'r reaksiya!' : eng < 350 ? 'Yaxshi natija.' : 'Yana urinib ko\'ring.'} Qaytadan uchun bosing.`); if (eng >= 120) rekordYoz('svetofor', eng); }
       } else if (hol === 'dam') boshla();
@@ -131,7 +133,7 @@
     const olcham = () => { const r = c.getBoundingClientRect(); k = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; c.width = Math.round(W * k); c.height = Math.round(H * k); };
     const rang = (n) => `hsl(${(200 + n * 13) % 360} 70% 56%)`;
     const yangi = () => { const o = q[q.length - 1], n = q.length; y = { w: o.w, x: n % 2 ? -o.w : W, v: (n % 2 ? 1 : -1) * Math.min(150 + n * 9, 460) }; };
-    const boshla = () => { q = [{ x: W / 2 - Math.min(170, W * .5) / 2, w: Math.min(170, W * .5) }]; uchgan = []; kam = 0; mukammal = 0; hol = 'oyin'; yangi(); };
+    const boshla = () => { q = [{ x: W / 2 - Math.min(170, W * .5) / 2, w: Math.min(170, W * .5) }]; uchgan = []; kam = 0; mukammal = 0; hol = 'oyin'; yangi(); rekordBosh('minora'); };
     const qoy = () => {
       if (hol !== 'oyin') { boshla(); titra('light'); return; } const o = q[q.length - 1]; let a = Math.max(o.x, y.x), b = Math.min(o.x + o.w, y.x + y.w);
       if (b - a <= 0) { uchgan.push({ x: y.x, w: y.w, n: q.length, y: q.length * BAL, vy: 0 }); hol = 'tugadi'; titra('xato'); rekordYoz('minora', Math.max(1, q.length - 1)); return; }

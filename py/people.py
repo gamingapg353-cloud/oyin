@@ -10,7 +10,7 @@ import classroom
 import core
 import game_social as gs
 import mod
-from core import current_user, get_db, login_required
+from core import butun, current_user, get_db, login_required
 
 bp = Blueprint("people", __name__)
 
@@ -275,7 +275,7 @@ def api_club_new():
     if len(name) < 2:
         return _err("Klub nomini yozing")
     db = get_db()
-    cid = int(data.get("id") or 0)
+    cid = butun(data.get("id"), 0)
     if cid:
         r = db.execute("SELECT owner FROM cl_club WHERE id = ?", (cid,)).fetchone()
         if r is None or (r["owner"] != me and not _staff(user)):

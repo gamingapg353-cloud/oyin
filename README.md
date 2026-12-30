@@ -208,6 +208,7 @@ html/               Hamma HTML sahifalar
   shuto.html          Neon shahar
   strimer.html        Strimer uyi
   buyurtma.html       Buyurtma sahifasi
+  darslar.html        Ochiq darslar (/darslar): kirmasdan o'qiladi, Google ko'radi — py/darslar.py
   maxfiylik.html      Maxfiylik sahifasi
   mini_ulash.html     Telegram mini app'ni hisobga ulash
 py/                 Python qismi

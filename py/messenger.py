@@ -15,7 +15,7 @@ import core
 import game
 import game_fun
 import game_social as gs
-from core import current_user, get_db, login_required
+from core import butun, royxat, current_user, get_db, login_required
 
 bp = Blueprint("messenger", __name__)
 
@@ -213,7 +213,7 @@ def api_chat(conv: str):
     db = get_db()
     people = gs._people(db)
     now = time.time()
-    since = request.args.get("since", type=int) or 0
+    since = request.args.get("since", type=butun) or 0
     cid = _cid(conv)
     if cid is not None:
         chat = _chat_row(db, cid)
@@ -488,7 +488,7 @@ def api_group_create():
         # Kanalga hamma avtomatik obuna bo'ladi (chiqib ketishi mumkin)
         members = [k for k in people if k != key]
     else:
-        members = [k for k in (data.get("members") or []) if isinstance(k, str) and k in people and k != key][:GROUP_MAX]
+        members = [k for k in royxat(data.get("members")) if isinstance(k, str) and k in people and k != key][:GROUP_MAX]
     for k in members:
         db.execute("INSERT OR IGNORE INTO tg_member (cid, player_key, role, joined) VALUES (?, ?, 'member', ?)", (cid, k, now))
     text = f"{user['name']} «{title}» {'kanalini ochdi' if kind == 'channel' else 'guruhini yaratdi'}"
@@ -600,7 +600,7 @@ def api_channels():
 @login_required
 def api_group():
     key = _me()
-    since = request.args.get("since", type=int) or 0
+    since = request.args.get("since", type=butun) or 0
     with game._lock:
         msgs = [game._chat_public(m) for m in game._chat
                 if m["id"] > since and game._chat_visible(m, key) and m.get("channel", "all") == "all"]

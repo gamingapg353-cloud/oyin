@@ -22,7 +22,7 @@ from flask import Blueprint, Response, jsonify, redirect, render_template, reque
 
 import config
 import quiz
-from core import avatar_url, current_user, get_db, get_setting, login_required, owner_required
+from core import butun, avatar_url, current_user, get_db, get_setting, login_required, owner_required
 
 bp = Blueprint("game", __name__)
 
@@ -961,10 +961,7 @@ _msg_ids = itertools.count(1)
 
 
 def _int(value) -> int:
-    try:
-        return max(int(value), 0)
-    except (TypeError, ValueError):
-        return 0
+    return max(butun(value, 0), 0)
 
 
 @bp.post("/api/game/chat")

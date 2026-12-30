@@ -18,7 +18,7 @@ import time
 
 from flask import Blueprint, current_app, g, has_request_context, jsonify, request
 
-from core import get_db, get_setting, owner_required, set_setting
+from core import royxat, get_db, get_setting, owner_required, set_setting
 
 bp = Blueprint("tg_bot", __name__)
 
@@ -680,7 +680,7 @@ def api_owner_link():
 @owner_required
 def api_owner_kinds():
     data = request.get_json(silent=True) or {}
-    kinds = [k for k in KINDS if k in (data.get("kinds") or [])]
+    kinds = [k for k in KINDS if k in royxat(data.get("kinds"))]
     set_setting("tg_owner_kinds", ",".join(kinds) or "none")
     return jsonify(owner_state())
 

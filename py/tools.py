@@ -10,7 +10,7 @@ from flask import Blueprint, jsonify, request, send_file
 
 import core
 import game_social as gs
-from core import current_user, get_db, login_required
+from core import butun, current_user, get_db, login_required
 
 bp = Blueprint("tools", __name__)
 
@@ -102,7 +102,7 @@ def api_note_save():
     _, me = _me()
     db = get_db()
     f = request.form
-    nid = int(f.get("id") or 0)
+    nid = butun(f.get("id"), 0)
     title = (f.get("title") or "").strip()[:150]
     body = (f.get("body") or "")[:NOTE_MAX]
     color = f.get("color") if f.get("color") in COLORS else "yellow"
@@ -375,7 +375,7 @@ def api_board(bid: int):
     r = _board_ok(db, bid, me)
     if r is None:
         return _err("Doska topilmadi", 404)
-    after = request.args.get("after", type=int) or 0
+    after = request.args.get("after", type=butun) or 0
     rows = db.execute("SELECT id, data FROM bd_stroke WHERE board = ? AND id > ? ORDER BY id LIMIT 7000", (bid, after)).fetchall()
     count = db.execute("SELECT COUNT(*) FROM bd_stroke WHERE board = ?", (bid,)).fetchone()[0]
     return jsonify(board={"id": r["id"], "title": r["title"], "public": bool(r["public"]),

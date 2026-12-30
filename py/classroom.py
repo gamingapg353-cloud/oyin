@@ -21,7 +21,7 @@ from flask import Blueprint, g, jsonify, request, session
 import ball
 import config
 import quiz
-from core import avatar_url, current_user, get_db, get_setting, login_required, owner_required, set_setting
+from core import butun, avatar_url, current_user, get_db, get_setting, login_required, owner_required, set_setting
 
 bp = Blueprint("classroom", __name__)
 
@@ -626,7 +626,7 @@ def api_attendance():
     req_day = _day(request.args.get("day"))
     day = req_day if (req_day and req_day <= today) else today
     month = day[:7]
-    group = request.args.get("group", type=int)
+    group = request.args.get("group", type=butun)
     sync = request.args.get("sync") == "1"
     db = get_db()
     _ensure_schema(db)
@@ -658,7 +658,7 @@ def api_attendance_live():
     day = _day(request.args.get("day"))
     if not day or day > _today():
         return jsonify(error="Sanani tanlang"), 400
-    group = request.args.get("group", type=int)
+    group = request.args.get("group", type=butun)
     db = get_db()
     _ensure_schema(db)
     _sync_auto_attendance(db, day, group=group)

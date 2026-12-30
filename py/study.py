@@ -13,7 +13,7 @@ import core
 import game_fun as gf
 import game_social as gs
 import mod
-from core import current_user, get_db, login_required
+from core import butun, royxat, current_user, get_db, login_required
 
 bp = Blueprint("study", __name__)
 
@@ -166,10 +166,7 @@ def _staff(user) -> bool:
 
 
 def _int(v):
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        return None
+    return butun(v)
 
 
 # --------------------------------------------------------------------------- #
@@ -325,7 +322,7 @@ def api_lesson_submit(lid: int):
     if r is None:
         return _err("Dars topilmadi", 404)
     quiz = json.loads(r["quiz"] or "[]")
-    answers = (request.get_json(silent=True) or {}).get("answers") or []
+    answers = royxat((request.get_json(silent=True) or {}).get("answers"))
     right = [i for i, x in enumerate(quiz) if i < len(answers) and _int(answers[i]) == x["a"]]
     total = len(quiz)
     score = round(100 * len(right) / total) if total else 100
@@ -442,7 +439,7 @@ def api_deck_save():
     if not title:
         return _err("To'plamga nom bering")
     cards = []
-    for c in data.get("cards") or []:
+    for c in royxat(data.get("cards")):
         if isinstance(c, dict):
             f, b = str(c.get("front") or "").strip()[:200], str(c.get("back") or "").strip()[:300]
             if f and b:

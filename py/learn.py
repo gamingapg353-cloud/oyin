@@ -19,7 +19,7 @@ import game_social as gs
 import game_town  # noqa: F401  (WORLD_DATA["town"])
 import homework
 import quiz
-from core import avatar_url, current_user, get_db, get_setting, login_required, owner_required, set_setting
+from core import butun, avatar_url, current_user, get_db, get_setting, login_required, owner_required, set_setting
 
 bp = Blueprint("learn", __name__)
 CODE_MAX = 20000
@@ -596,7 +596,7 @@ def api_project_get(pid: int):
     db.commit()
     known = None
     if request.args.get("html"):
-        known = {f: request.args.get(f, type=int) for f in FILES}
+        known = {f: request.args.get(f, type=butun) for f in FILES}
     return jsonify(_project_json(db, p, user, known))
 
 

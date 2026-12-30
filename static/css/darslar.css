@@ -1,0 +1,30 @@
+/* Ochiq darslar (/darslar): asosiy ko'rinish main.css dagi .page-doc dan */
+.page-dars h1 { text-wrap: balance; line-height: 1.25; }
+.page-dars h3 { margin: 20px 0 4px; font-size: 16px; }
+.page-dars a { color: var(--primary); font-weight: 600; }
+.page-dars ol { padding-left: 22px; list-style: decimal; }
+.page-dars li + li { margin-top: 4px; }
+.page-dars code, .page-dars samp { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; }
+.page-dars p code, .page-dars td code { padding: 2px 6px; border-radius: 6px; background: var(--surface-2); overflow-wrap: anywhere; }
+.page-dars pre { margin: 12px 0; padding: 14px 16px; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--field); line-height: 1.55; }
+.page-dars p + p { margin-top: 8px; }
+@media (max-width: 700px) { .page-dars pre { white-space: pre-wrap; overflow-wrap: anywhere; } }
+.dars { scroll-margin-top: 16px; }
+.dars-mundarija { margin: 18px 0 8px; padding: 14px 18px; border-radius: 14px; background: var(--surface-2); }
+.dars-mundarija ol { margin: 0; }
+.dars-natija { margin: 14px 0 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.dars iframe { display: block; width: 100%; margin-bottom: 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: #fff; }
+.page-dars .dars-chiqish { margin-top: 0; border-style: dashed; background: none; white-space: pre-wrap; }
+.dars-tillar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin: 16px 0; }
+.dars-tillar section { padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); }
+.dars-tillar h3 { margin: 0 0 4px; font-size: 18px; }
+.dars-tillar p { margin: 0 0 8px; color: var(--muted); }
+.dars-tillar ol { margin: 0; }
+.page-dars .dars-bosqich { columns: 2 200px; column-gap: 28px; }
+.page-dars table { width: 100%; margin: 12px 0; border-collapse: collapse; }
+.page-dars th, .page-dars td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.page-dars th { color: var(--muted); font-size: 14px; }
+.dars-kirish { margin: 30px 0 0; }
+.page-dars .dars-kirish a { display: inline-block; padding: 13px 22px; border-radius: 12px; background: var(--primary); color: var(--on-primary); text-decoration: none; }
+.page-dars .dars-kirish a:hover { background: var(--primary-hover); }
+.page-dars a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }

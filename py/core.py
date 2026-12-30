@@ -5,7 +5,8 @@ from datetime import datetime
 from functools import wraps
 from pathlib import Path
 
-from flask import g, jsonify, request, session
+from flask import Request, g, jsonify, request, session
+from werkzeug.routing import IntegerConverter
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
@@ -666,6 +667,70 @@ def owner_required(view):
         return view(*args, **kwargs)
 
     return wrapper
+
+
+SON_CHEK = 2 ** 63   # SQLite butun soni shundan kichik bo'ladi
+SON_ENG = 2 ** 62    # so'rovdagi son shundan oshsa — shunga tushiriladi (hamma narx va sovg'a chegarasi 10^18, demak baribir «juda katta» deb rad etiladi)
+
+
+def toza_json(v):
+    """So'rovdagi qiymatni bazaga yozsa bo'ladigan holga keltiradi: haddan katta son chegaraga tushadi, NaN — None, yarim emoji va nol belgi — olib tashlanadi."""
+    if isinstance(v, str):
+        if not v.isascii():
+            v = v.encode("utf-8", "replace").decode("utf-8")
+        return v.replace("\x00", "")
+    if isinstance(v, (int, float)):
+        if v != v:
+            return None
+        return v if -SON_ENG <= v <= SON_ENG else type(v)(SON_ENG if v > 0 else -SON_ENG)
+    if isinstance(v, dict):
+        return Lugat((toza_json(k), toza_json(x)) for k, x in v.items())
+    return Royxat(toza_json(x) for x in v) if isinstance(v, list) else v
+
+
+class Royxat(list):
+    """So'rovdan kelgan ro'yxat. Matn kutilgan joyga ro'yxat kelsa, `x in LUGAT` xato bermay «yo'q» deydi, bazada esa hech narsaga teng emas."""
+    __hash__ = object.__hash__
+
+
+class Lugat(dict):
+    __hash__ = object.__hash__
+
+
+sqlite3.register_adapter(Royxat, lambda _v: None)
+sqlite3.register_adapter(Lugat, lambda _v: None)
+
+
+def royxat(v) -> list:
+    """So'rovdagi ro'yxat; boshqa narsa kelsa — bo'sh."""
+    return v if isinstance(v, list) else []
+
+
+def butun(v, yoq=None):
+    """Butun son; buzuq bo'lsa yoki bazaga sig'masa — `yoq`. request.args.get(..., type=butun) ga ham bo'ladi."""
+    try:
+        n = int(v)
+    except (TypeError, ValueError, OverflowError):
+        return yoq
+    return n if -SON_CHEK < n < SON_CHEK else yoq
+
+
+class Sorov(Request):
+    """Sayt faqat {...} ko'rinishidagi JSON kutadi: ro'yxat, matn yoki buzuq JSON kelsa — bo'sh deb olinadi (500 xato bermaydi)."""
+
+    def get_json(self, force=False, silent=False, cache=True):
+        try:
+            data = super().get_json(force=force, silent=silent, cache=cache)
+            return toza_json(data) if isinstance(data, dict) else None
+        except RecursionError:   # minglab ichma-ich qavs
+            return None
+
+
+class ButunSon(IntegerConverter):
+    """Manzildagi son: bazaga sig'maydigani — 404."""
+
+    def __init__(self, map, *args, **kwargs):
+        super().__init__(map, *args, **{"max": SON_CHEK - 1, **kwargs})
 
 
 def text_field(data: dict, key: str) -> str:

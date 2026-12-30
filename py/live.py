@@ -22,7 +22,7 @@ from flask import Blueprint, jsonify, request, send_file
 import classroom
 import core
 import game_social as gs
-from core import current_user, get_db, login_required
+from core import butun, current_user, get_db, login_required
 
 bp = Blueprint("live", __name__)
 
@@ -300,7 +300,7 @@ def api_live_host(sid: int):
     if s is None or s["host"] != user["key"]:
         return _err("Efir tugagan", 404)
     s["ping"] = time.time()
-    after = int(request.args.get("after") or 0)
+    after = butun(request.args.get("after"), 0)
     pending = [{"vk": vk, "offer": v["offer"], "n": v["n"]} for vk, v in s["viewers"].items() if v.get("offer") and not v.get("answer")]
     return jsonify(pending=pending, viewers=len(s["viewers"]), chat=[m for m in s["chat"] if m["id"] > after])
 
@@ -351,7 +351,7 @@ def api_live_watch(sid: int):
     v = s["viewers"].get(user["key"])
     if v:
         v["t"] = time.time()
-    after = int(request.args.get("after") or 0)
+    after = butun(request.args.get("after"), 0)
     return jsonify(ended=False, stream=_public(s, user["key"]), answer=v.get("answer") if v else None, n=v["n"] if v else 0,
                    chat=[m for m in s["chat"] if m["id"] > after])
 

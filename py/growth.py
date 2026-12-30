@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, jsonify, request
 
 import classroom
-from core import avatar_url, current_user, get_db, get_setting, login_required, owner_required, set_setting
+from core import butun, royxat, avatar_url, current_user, get_db, get_setting, login_required, owner_required, set_setting
 
 bp = Blueprint("growth", __name__)
 
@@ -111,7 +111,7 @@ def api_growth():
         per.append(range_scores(db, m, nxt))
     users = _users(db)
     if user["role"] == "owner":
-        ids = [int(x) for x in (request.args.get("ids") or "").split(",") if x.isdigit()] or list(users)
+        ids = [int(x) for x in (request.args.get("ids") or "").split(",") if x.isdecimal() and butun(x)] or list(users)
     else:
         ids = [user["id"]]
     series = [{"id": i, "name": users[i]["name"], "data": [round(p.get(i, 0), 1) for p in per]} for i in ids if i in users]
@@ -374,9 +374,9 @@ def api_auto_groups_apply():
     groups = data.get("groups") or []
     if not isinstance(groups, list) or not groups:
         return jsonify(error="Guruhlar yo'q"), 400
-    for g in groups[:5]:
+    for g in [g for g in groups[:5] if isinstance(g, dict)]:
         name = str(g.get("name") or "").strip()[:40]
-        ids = [int(i) for i in (g.get("ids") or []) if str(i).isdigit()]
+        ids = [int(i) for i in royxat(g.get("ids")) if str(i).isdecimal() and butun(i)]
         if not name:
             continue
         row = db.execute("SELECT id FROM groups WHERE name = ?", (name,)).fetchone()

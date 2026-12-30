@@ -74,6 +74,7 @@ import site_tilla
 import kod_oyin
 import josus
 import buyurtma
+import darslar
 import mini
 import mini_plus  # noqa: F401 — manzillari mini.bp ga qo'shiladi
 import site_plus
@@ -91,7 +92,7 @@ import homework
 import poll
 import tez
 from build_css import build_css
-from core import (DATA_DIR, RATING_SQL, ROOT_DIR, avatar_url, close_db, current_user, get_db,
+from core import (ButunSon, Sorov, DATA_DIR, RATING_SQL, ROOT_DIR, avatar_url, close_db, current_user, get_db,
                   hash_password, init_db, now_iso, owner_required, text_field, verify_password)
 from icons import icon
 
@@ -118,6 +119,8 @@ app = Flask(
     template_folder=str(ROOT_DIR / "html"),  # hamma HTML sahifalar shu yerda
     static_folder=str(ROOT_DIR / "static"),
 )
+app.request_class = Sorov                      # buzuq JSON 500 xato bermasin
+app.url_map.converters["int"] = ButunSon        # manzildagi haddan katta son — 404
 app.config.update(
     SECRET_KEY=load_secret_key(),
     SESSION_COOKIE_HTTPONLY=True,
@@ -170,6 +173,7 @@ app.register_blueprint(site_tilla.bp)
 app.register_blueprint(kod_oyin.bp)
 app.register_blueprint(josus.bp)
 app.register_blueprint(buyurtma.bp)
+app.register_blueprint(darslar.bp)
 app.register_blueprint(mini.bp)
 app.register_blueprint(site_plus.bp)
 app.before_request(site_plus.before_request)
@@ -270,6 +274,7 @@ def sitemap_xml():
     root = _site_root()
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
              f"  <url><loc>{root}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>",
+             *(f"  <url><loc>{root}{y}</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>" for y in darslar.yollar()),
              f"  <url><loc>{root}/buyurtma</loc><changefreq>monthly</changefreq></url>",
              f"  <url><loc>{root}/maxfiylik</loc><changefreq>yearly</changefreq></url>", "</urlset>"]
     return app.response_class("\n".join(lines) + "\n", mimetype="application/xml")

@@ -18,7 +18,7 @@ import classroom
 import core
 import game_social as gs
 import mod
-from core import current_user, get_db, login_required
+from core import butun, current_user, get_db, login_required
 
 bp = Blueprint("play", __name__)
 
@@ -528,7 +528,7 @@ def api_kh_save():
     if not qs:
         return _err("Kamida bitta to'liq savol kerak (savol, 2+ variant, to'g'ri javob)")
     db = get_db()
-    qid = int(data.get("id") or 0)
+    qid = butun(data.get("id"), 0)
     if qid:
         r = db.execute("SELECT owner FROM kh_quiz WHERE id = ?", (qid,)).fetchone()
         if r is None or (r["owner"] != me and not _staff(user)):

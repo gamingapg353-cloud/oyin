@@ -56,6 +56,7 @@ _lock = threading.RLock()
 _oxirgi: dict[int, dict] = {}   # tg_id -> oxirgi poyga: chaqiruv shundan yasaladi
 _chiq: dict[int, tuple] = {}    # tg_id -> («nima chiqaradi» to'g'ri javobi, ketma-ket)
 _xona: dict[str, dict] = {}     # jonli poyga xonalari
+_kichik: dict[str, tuple] = {}  # raqam -> (tg_id, svetofor yoki minora, boshlangan vaqti)
 
 
 def upgrade(db) -> None:
@@ -566,15 +567,35 @@ def api_output():
     return jsonify(oldin=oldin, ketma=ketma, q={k: q[k] for k in ("til", "kod", "o")})
 
 
+def eng_kam_vaqt(o: str, v: int) -> float:
+    """Shu natijaga yetish uchun kamida necha soniya o'ynash kerak (sonlar bolim.js dagi o'yindan)."""
+    if o == "svetofor":
+        return 5 * (1.2 + v / 1000)   # 5 urinish, har birida yashil kamida 1.2 soniyada yonadi
+    return sum(100 / min(150 + n * 9, 460) for n in range(1, v + 1))   # yuk eng tor telefonda ham har qavatda 100 pikseldan ko'p yuradi
+
+
 @bp.post("/api/mini/rekord")
 def api_record():
-    """Svetofor (ms, kichigi yaxshi) va minora (qavat, kattasi yaxshi)."""
-    db, data = get_db(), _body()
+    """Svetofor (ms, kichigi yaxshi) va minora (qavat, kattasi yaxshi). O'yin boshida `bosh` bilan raqam olinadi: raqamsiz yoki juda tez kelgan natija yozilmaydi."""
+    db, data, now = get_db(), _body(), time.time()
     me, no = _kir(db, data)
     if no:
         return no
-    o, v = data.get("o"), _int(data.get("v"), 100000)
-    if o not in ("svetofor", "minora") or not (120 <= v <= 5000 if o == "svetofor" else 1 <= v <= 400):
+    o, v, tg = data.get("o"), _int(data.get("v"), 100000), me["tg_id"]
+    if o not in ("svetofor", "minora"):
+        return _err("Natija yozilmadi")
+    if data.get("bosh"):
+        if len(_kichik) > 3000:
+            for k in list(_kichik)[:1500]:   # eng eski yarmi
+                _kichik.pop(k, None)
+        rid = secrets.token_hex(6)
+        _kichik[rid] = (tg, o, now)
+        return jsonify(run=rid)
+    kim, tur, t0 = _kichik.get(data.get("run"), (None, "", 0))
+    if kim != tg or tur != o:
+        return _err("Natija yozilmadi: ilovani yopib, qaytadan oching")
+    _kichik.pop(data["run"], None)
+    if not (120 <= v <= 5000 if o == "svetofor" else 1 <= v <= 400) or now - t0 + 1.5 < eng_kam_vaqt(o, v):
         return _err("Natija yozilmadi")
     old = db.execute("SELECT v FROM mini_rek WHERE o = ? AND tg_id = ?", (o, me["tg_id"])).fetchone()
     yangi, pay = old is None or (v < old["v"] if o == "svetofor" else v > old["v"]), 0

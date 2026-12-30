@@ -51,7 +51,7 @@ def _amount(v):
     """Pul miqdori: son yoki raqamlar qatori ("1000000000000"). Noto'g'ri bo'lsa — None."""
     if isinstance(v, str):
         v = re.sub(r"[\s_]", "", v)
-        if not v.isdigit() or len(v) > 31:
+        if not v.isdecimal() or len(v) > 31:
             return None
         v = int(v)
     if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):

@@ -14,7 +14,7 @@ from flask import Blueprint, abort, jsonify, render_template_string, request
 
 import ai_check
 import classroom
-from core import avatar_url, current_user, get_db, login_required, owner_required
+from core import royxat, avatar_url, current_user, get_db, login_required, owner_required
 
 bp = Blueprint("school", __name__)
 NAME_MAX = 60
@@ -397,7 +397,7 @@ def api_polls():
 def api_poll_create():
     data = request.get_json(silent=True) or {}
     q = _clean(data.get("question"), 300)
-    options = [_clean(o, 80) for o in (data.get("options") or []) if _clean(o, 80)]
+    options = [_clean(o, 80) for o in royxat(data.get("options")) if _clean(o, 80)]
     if not q:
         return jsonify(error="Savolni yozing"), 400
     # Variantlarsiz — o'quvchilar javobni o'zi yozadi; variantli eski usul ham ishlaydi

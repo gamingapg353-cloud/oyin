@@ -13,7 +13,7 @@ import time
 from flask import Blueprint, jsonify, request
 
 import quiz
-from core import current_user, get_db, login_required, owner_required
+from core import royxat, current_user, get_db, login_required, owner_required
 
 bp = Blueprint("exam", __name__)
 
@@ -91,9 +91,9 @@ def api_create():
     title = " ".join(str(data.get("title") or "").split())[:TITLE_MAX]
     if not title:
         return jsonify(error="Test mavzusini yozing (masalan: HTML teglar)"), 400
-    topics = [t for t in TOPICS if t in (data.get("topics") or [])]
-    bank = data.get("bank") or []
-    custom = data.get("custom") or []
+    topics = [t for t in TOPICS if t in royxat(data.get("topics"))]
+    bank = royxat(data.get("bank"))
+    custom = royxat(data.get("custom"))
     if not isinstance(bank, list) or not isinstance(custom, list):
         return jsonify(error="Noto'g'ri savollar"), 400
     questions = []
