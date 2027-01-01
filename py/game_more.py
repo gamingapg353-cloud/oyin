@@ -114,9 +114,15 @@ ICE_DAY_CAP = 3000
 _ice: dict[str, list] = {}     # key -> [x, y, t, soniya]
 
 
+def _muzda(p: dict) -> bool:
+    """Qishda bog'dagi ko'l ham muzlaydi (klientda: game_bayram.js, muzOy)."""
+    k = game.POND
+    return gp._now_tk().month in (12, 1, 2) and math.hypot((p["x"] - k["x"] - k["w"] / 2) / (k["w"] / 2), (p["y"] - k["y"] - k["h"] / 2) / (k["h"] / 2)) < 1
+
+
 def _ice_hook(db, key: str, row, now: float, response: dict) -> None:
     p = game._live.get(key)
-    if not p or p.get("car") or not _in(p, RINK):
+    if not p or p.get("car") or not (_in(p, RINK) or _muzda(p)):
         _ice.pop(key, None)
         return
     s = _ice.get(key)

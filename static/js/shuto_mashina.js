@@ -24,12 +24,12 @@ const power = (s) => {
   }
   return POWER.at(-1).slice(1);
 };
-const FEEL = { truck: [0.84, 0.8, 0.8], bus: [0.84, 0.8, 0.8], van: [0.88, 1, 0.95], suv: [0.93, 1, 1], sedan: [0.98, 1, 1.05], cyber: [0.95, 1, 1], super: [1.02, 1, 1.05], hyper: [1.05, 1, 1.05] }; // ushlash, tezlanish, drift
+const FEEL = { truck: [0.84, 0.8, 0.8], bus: [0.84, 0.8, 0.8], van: [0.88, 1, 0.95], suv: [0.93, 1, 1], sedan: [0.98, 1, 1.05], cyber: [0.95, 1, 1], super: [1.02, 1, 1.05], hyper: [1.05, 1, 1.05], sport: [1.01, 1.03, 1.06], bagi: [0.9, 1.06, 1.15] }; // ushlash, tezlanish, drift
 
 export const OWN = read();
 const FIRST = CARS.length;             // undan oldingilari — shaharning o'z mashinalari (poygadagi raqiblar ham o'shalar)
 function royxatga(car) {
-  const [top, acc] = power(car.speed), [grip, k, drift] = FEEL[car.style] || [1, 1, 1];
+  const [top, acc] = power(car.speed), [grip, k, drift] = FEEL[car.id] || FEEL[car.style] || [1, 1, 1];
   CARS.push({ ...CARS[0], name: car.name.replace(/\(.*?\)|[^\p{L}\p{N} .'’-]/gu, '').trim().toUpperCase().slice(0, 24) || 'MASHINA', top, acc: acc * k, grip, drift, own: car });
 }
 OWN.forEach(royxatga);

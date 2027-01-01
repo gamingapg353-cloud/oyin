@@ -58,9 +58,14 @@ def _int(value):
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+PAY_HOOKS: list = []      # (db, key, amount): masalan, klan reytingi (game_dostlar)
+
+
 def pay(db, key: str, amount: int) -> None:
     game.ensure_player(db, key)
     gs.add_money(db, key, amount)
+    for hook in PAY_HOOKS:
+        hook(db, key, amount)
 
 
 def _people(db) -> dict:

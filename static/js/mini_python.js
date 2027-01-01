@@ -247,7 +247,8 @@ window.MiniPython = (() => {
 
   // ------------------------------------------------------------------ Bajarish
   // kit — qo'shimcha buyruqlar (masalan, robotniki): kit({ bad, son }) -> { nom: funksiya }
-  function run(src, kit = null) {
+  // iz — har qator oldidan chaqiriladi (qadam-baqadam ko'rish): iz({ line, fn, vars: [[nom, qiymat]], out })
+  function run(src, kit = null, iz = null) {
     const ops = { bg: '#ffffff', items: [] }, out = [];
     let line = 1, steps = 0, depth = 0;
     const bad = (msg) => { throw new PyError(msg, line); };
@@ -302,7 +303,7 @@ window.MiniPython = (() => {
       if (typeof f === 'function') { const r = f(...args, ...Object.values(kw)); return r === undefined ? null : r; }
       if (!f || !f.def) bad('Bu funksiya emas');
       if ((depth += 1) > 180) bad("Funksiya o'zini juda ko'p chaqirdi");
-      const env = { v: new Map(), up: f.env, glob: new Set() };
+      const env = { v: new Map(), up: f.env, glob: new Set(), fn: f.n };
       if (args.length > f.args.length) bad(`${f.n || 'lambda'}() ga ortiqcha qiymat berildi`);
       f.args.forEach(([n, d], i) => { if (i < args.length) env.v.set(n, args[i]); else if (n in kw) env.v.set(n, kw[n]); else if (d) env.v.set(n, ev(d, f.env)); else bad(`${f.n}() uchun «${n}» berilmadi`); });
       const r = f.e ? new Return(ev(f.e, env)) : exec(f.body, env);
@@ -352,15 +353,21 @@ window.MiniPython = (() => {
       if (to.k === 'index') { const o = ev(to.a, env), i = ev(to.i, env); if (o instanceof Map) o.set(i, v); else { at(o, i); o[i < 0 ? o.length + i : i] = v; } return; }
       bad("Bunga qiymat berib bo'lmaydi");
     }
+    const kor = (s, env) => {
+      const vars = [];
+      for (let e = env; e; e = e.up) e.v.forEach((v, n) => { if (!(e === globals && BUILT[n] === v) && typeof v !== 'function' && !(v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Map) && !v.def) && !vars.some((x) => x[0] === n)) vars.push([n, v && v.def ? 'funksiya' : str(v, true)]); });
+      iz({ line: s ? s.line : 0, fn: env.fn || '', vars, out: out.length });
+    };
     function exec(body, env) {
       for (const s of body) {
         tick(s);
+        if (iz) kor(s, env);
         switch (s.k) {
           case 'expr': ev(s.e, env); break;
           case 'set': { const v = ev(s.e, env); s.to.forEach((t) => put(t, v, env)); break; }
           case 'aug': { const v = bin(s.op, ev(s.to, env), ev(s.e, env)); put(s.to, v, env); break; }
           case 'if': { const arm = s.arms.find(([t]) => truth(ev(t, env))); const b = arm ? arm[1] : s.other; if (b) { const r = exec(b, env); if (r) return r; } break; }
-          case 'while': while (truth(ev(s.test, env))) { const r = exec(s.body, env); if (r === BREAK) break; if (r && r !== CONT) return r; } break;
+          case 'while': while (truth(ev(s.test, env))) { const r = exec(s.body, env); if (r === BREAK) break; if (r && r !== CONT) return r; if (iz) kor(s, env); } break;
           case 'for': for (const v of [...iter(ev(s.over, env))]) { put(s.to, v, env); const r = exec(s.body, env); if (r === BREAK) break; if (r && r !== CONT) return r; } break;
           case 'def': env.v.set(s.n, { def: true, n: s.n, args: s.args, body: s.body, env }); break;
           case 'return': return new Return(s.e ? ev(s.e, env) : null);
@@ -380,6 +387,7 @@ window.MiniPython = (() => {
     const globals = { v: top, up: null, glob: new Set() };
     try {
       exec(parse(src), globals);
+      if (iz) kor(null, globals);
       ops.items = ops.items.filter((it) => it[0] === 'd' || (it[0] === 'l' ? it[3] : it[2]).length >= 4);
       return { ops, out: out.join('\n') };
     } catch (e) {

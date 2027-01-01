@@ -24,6 +24,7 @@ import game_social as gs
 import homework
 import learn
 import tg_bot
+import tg_xabar
 from core import RATING_SQL, ROOT_DIR, UPLOAD_DIR, admin_ids, current_user, get_db, get_setting, login_required, owner_required, set_setting
 
 bp = Blueprint("portal", __name__)
@@ -46,7 +47,7 @@ def now_tk() -> datetime:
 # --------------------------------------------------------------------------- #
 #  Vaqtli ishlar
 # --------------------------------------------------------------------------- #
-TICKS: list = []          # boshqa modullar qo'shadi: fn(db)
+TICKS: list = [tg_xabar.muddat_tick, tg_xabar.savol_tick, tg_xabar.hafta_tick]   # boshqa modullar ham qo'shadi: fn(db)
 TICK_EVERY = 10
 _tick_at = {"t": 0.0}
 
@@ -252,7 +253,7 @@ def api_tg_connect():
     if not me.get("ok"):
         return _err("Telegram bu tokenni qabul qilmadi" if me.get("error_code") else "Telegram'ga yo'l hozir yopiq (tekin serverda bo'lib turadi). Token joyida — birozdan keyin qayta urinib ko'ring")
     secret = secrets.token_urlsafe(24)
-    hook = _tg_call(token, "setWebhook", {"url": f"https://{request.host}/tg/hook", "secret_token": secret, "allowed_updates": ["message"]})
+    hook = _tg_call(token, "setWebhook", {"url": f"https://{request.host}/tg/hook", "secret_token": secret, "allowed_updates": tg_bot.UPDATES})
     if not hook.get("ok"):
         return _err(f"Bot ulanmadi: {str(hook.get('description') or 'sayt internetda (https) bo‘lishi kerak')[:120]}")
     set_setting("tg_token", token)
@@ -334,11 +335,15 @@ def tg_hook():
     given = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
     if not secret or not hmac.compare_digest(secret.encode(), given.encode()):
         return _err("?", 403)
-    msg = _json().get("message")
-    if not isinstance(msg, dict):
+    body = _json()
+    msg, cb = body.get("message"), body.get("callback_query")
+    if not isinstance(msg, dict) and not isinstance(cb, dict):
         return jsonify(ok=True)
     try:
-        tg_bot.on_message(get_db(), msg)
+        if isinstance(msg, dict):
+            tg_bot.on_message(get_db(), msg)
+        else:
+            tg_xabar.tugma(get_db(), cb)
     except Exception as err:  # noqa: BLE001  (xato bo'lsa ham 200 — aks holda Telegram shu xabarni qayta-qayta yuboradi)
         get_db().rollback()
         print("[tg]", type(err).__name__, err)

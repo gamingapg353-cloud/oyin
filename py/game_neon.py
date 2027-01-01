@@ -98,6 +98,12 @@ PAGE = {"kamaz": KAMAZ, "radars": RADARS, "port": PORT, "depots": DEPOTS, "arena
 # --------------------------------------------------------------------------- #
 DAY = {"race": 12, "combo": 12000, "radar": 40, "taxi": 25, "yuk": 10, "derby": 8}   # combo — so'mda, qolgani — marta
 _lock = threading.RLock()
+# Boshqa modullar ulanadi (game_neon2.py): mukofot ko'paytirgichi fn(db), poyga natijasi fn(db, key, ev, t, car),
+# sync javobi fn(db, key, reply), yangi turdagi xonalar {tur: {name, max, start, tick, json}}
+BOOSTS: list = []
+RECORD_HOOKS: list = []
+SYNC_MORE: list = []
+KINDS: dict = {}
 
 
 def _load(db, key: str) -> dict:
@@ -131,7 +137,7 @@ def _pay(db, key: str, data: dict, kind: str, amount: float, step: int = 1) -> i
 def boost(db) -> float:
     """Owner «2 barobar pul»ni yoqqan bo'lsa — 2 (site_tilla.py)."""
     import site_tilla
-    return site_tilla.factor(db)
+    return site_tilla.factor(db) * math.prod(f(db) for f in BOOSTS)
 
 
 def _num(v, lo: float, hi: float):
@@ -187,13 +193,15 @@ def api_sync():
     pos = [_num(v, -3100, 3100) for v in pos[:9]]
     if None in pos:
         return _err("Noto'g'ri joylashuv")
+    busy = data.get("busy")      # 0 — bo'sh, 1 — poyga yoki ishda, 2 — katerda, 3 — politsiya
+    busy = busy if type(busy) is int and 0 <= busy <= 9 else int(bool(busy))
     color = data.get("col") if re.fullmatch(r"#[0-9a-fA-F]{6}", str(data.get("col"))) else None
     car = str(data.get("car") or "")[:20]
     with _lock:
         old = _live.get(key)
         fresh = not old or now - old["t"] > GONE
         me = _live[key] = {**(old or {"desc": None, "ver": 0, "dt": 0}), "t": now, "name": user["name"], "p": [round(v, 2) for v in pos], "col": color,
-                           "busy": bool(data.get("busy"))}
+                           "busy": busy}
         if car != me.get("car") or now - me["dt"] > 30:
             desc = _car_desc(db, key, car)
             if desc != me["desc"]:
@@ -210,7 +218,7 @@ def api_sync():
                 if hp is not None and room["kind"] == "derby" and hp < mine["hp"]:
                     mine["hp"] = hp
                     _room_tick(db, room, now)
-        others = [[k, o["name"], *o["p"], round(now - o["t"], 2), o["ver"], o["col"], int(o["busy"])] for k, o in _live.items()
+        others = [[k, o["name"], *o["p"], round(now - o["t"], 2), o["ver"], o["col"], o["busy"]] for k, o in _live.items()
                   if k != key and now - o["t"] < GONE]
         msgs = _msgs.pop(key, [])
         reply = {"t": now, "pl": others, "ev": msgs, "room": _room_json(room, key, now) if room else None}
@@ -219,6 +227,8 @@ def api_sync():
         reply["back"] = _invites(key)
     import site_tilla
     reply["tilla"] = site_tilla.public(db, key)
+    for fn in SYNC_MORE:
+        fn(db, key, reply)
     reply["guests"] = [{"car": g["car"], "left": g["left"], "out": g["out"]} for g in game_garaj.guests(db, key)]
     return jsonify(reply)
 
@@ -292,6 +302,8 @@ def _record(db, key: str, ev: str, t: float, car: str) -> dict:
         db.execute("INSERT INTO neon_times (ev, player_key, t, car, at) VALUES (?, ?, ?, ?, ?) "
                    "ON CONFLICT(ev, player_key) DO UPDATE SET t = excluded.t, car = excluded.car, at = excluded.at", (ev, key, round(t, 3), car, time.time()))
         db.commit()
+    for fn in RECORD_HOOKS:
+        fn(db, key, ev, t, car)
     best = t if better else old["t"]
     place = db.execute("SELECT COUNT(*) FROM neon_times WHERE ev = ? AND t < ?", (ev, best)).fetchone()[0] + 1
     return {"better": better, "place": place, "old": old["t"] if old else None}
@@ -442,7 +454,8 @@ def api_route_do(rid: int, what: str):
         if key not in (r["owner_key"], "owner"):
             return _err("Bu yo'l sizniki emas")
         db.execute("DELETE FROM neon_routes WHERE id = ?", (rid,))
-        db.execute("DELETE FROM neon_times WHERE ev = ?", (f"y{rid}",))
+        for table in ("neon_times", "neon_arvoh"):
+            db.execute(f"DELETE FROM {table} WHERE ev = ?", (f"y{rid}",))
         db.commit()
         return jsonify(routes=_routes(db, key))
     if what == "yubor":
@@ -477,7 +490,8 @@ def _room_json(r: dict, key: str, now: float) -> dict:
     return {"id": r["id"], "kind": r["kind"], "ev": r["ev"], "name": r["name"], "pts": r.get("pts"), "quiz": r["quiz"], "state": r["state"], "host": r["host"] == key,
             "go": round(r["go"] - now, 3) if r["go"] else None, "me": key,
             "pl": [{"k": k, "n": p["n"], "i": p["i"], "s": round(p["s"], 1), "hp": round(p["hp"]), "t": p.get("t"), "place": p.get("place"), "pay": p.get("pay"),
-                    "left": bool(p.get("left"))} for k, p in r["pl"].items()]}
+                    "left": bool(p.get("left"))} for k, p in r["pl"].items()],
+            "x": KINDS[r["kind"]]["json"](r, key, now) if r.get("x") else None}
 
 
 def _room_over(db, r: dict, now: float) -> None:
@@ -511,7 +525,9 @@ def _room_tick(db, r: dict, now: float) -> None:
         for p in pl.values():
             if r["kind"] == "derby" and not p.get("dead") and (p["hp"] <= 0 or p.get("left")):
                 p["dead"] = now + p["i"] / 1000
-        if r["kind"] == "derby":
+        if r["kind"] in KINDS:
+            KINDS[r["kind"]]["tick"](db, r, now)
+        elif r["kind"] == "derby":
             alive = [p for p in pl.values() if not p.get("dead")]
             if len(alive) <= 1 or now > r["go"] + DERBY_TIME:
                 _room_over(db, r, now)
@@ -565,9 +581,9 @@ def api_room(what: str):
         room = _room_of(key)
         if what == "och":
             kind = data.get("kind")
-            if kind not in ROOM_MAX:
+            if not isinstance(kind, str) or kind not in ROOM_MAX and kind not in KINDS:
                 return _err("Noto'g'ri xona")
-            ev = _event(db, data.get("ev")) if kind == "race" else {"id": "derby", "name": "Derbi", "len": 0}
+            ev = _event(db, data.get("ev")) if kind == "race" else {"id": kind, "name": KINDS[kind]["name"] if kind in KINDS else "Derbi", "len": 0}
             if ev is None:
                 return _err("Bunday poyga yo'q", 404)
             _leave(db, key, now)
@@ -591,7 +607,7 @@ def api_room(what: str):
             if not room or room["state"] != "lobby":
                 return _err("Bu poyga boshlanib bo'lgan yoki yopilgan")
             if key not in room["pl"]:
-                if len(room["pl"]) >= ROOM_MAX[room["kind"]]:
+                if len(room["pl"]) >= (KINDS[room["kind"]]["max"] if room["kind"] in KINDS else ROOM_MAX[room["kind"]]):
                     return _err("Joy qolmagan")
                 _leave(db, key, now)
                 _join(room, key, name, now)
@@ -611,6 +627,8 @@ def api_room(what: str):
                 p["i"] = i
                 p["seen"] = now
             room.update(state="run", go=now + START_IN, until=now + 1800)
+            if room["kind"] in KINDS:
+                KINDS[room["kind"]]["start"](room, now)
         elif what == "marra":
             t = _num(data.get("t"), 0, 3600)
             if not room or room["state"] != "run" or room["kind"] != "race" or t is None:

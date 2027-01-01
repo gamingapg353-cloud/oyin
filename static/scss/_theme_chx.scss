@@ -161,6 +161,11 @@ body {
   .topbar__title { flex-shrink: 0; max-width: 260px; }
 }
 
+// Tor kompyuter ekranida hisob tugmasi chetga chiqib ketmasin: ismi emas, rasmi qoladi
+@media (min-width: 900px) and (max-width: 1199px) {
+  .topbar .user-chip__text { display: none; }
+}
+
 
 // ---------------- Kartochkalar: shaxmatdagidek tungi ko'k, nozik oltin chegara ----------------
 .card,

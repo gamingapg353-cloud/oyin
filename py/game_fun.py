@@ -503,8 +503,8 @@ def api_friends_action(action: str):
         if row and row["a"] == other:  # u ham so'rov yuborgan ekan — darhol do'st
             db.execute("UPDATE game_friends SET status = 'ok' WHERE a = ? AND b = ?", (other, key))
         elif not row:
-            db.execute("INSERT INTO game_friends (a, b, status, created_at) VALUES (?, ?, 'pending', ?)", (key, other, time.time()))
-            gs._notify(other, f"{user['name']} sizni do'stlikka qo'shmoqchi — Telefon → Do'stlar")
+            if db.execute("INSERT OR IGNORE INTO game_friends (a, b, status, created_at) VALUES (?, ?, 'pending', ?)", (key, other, time.time())).rowcount:
+                gs._notify(other, f"{user['name']} sizni do'stlikka qo'shmoqchi — Telefon → Do'stlar")
     elif action == "accept":
         if not row or row["a"] != other or row["status"] != "pending":
             return jsonify(error="So'rov topilmadi"), 400

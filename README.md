@@ -70,6 +70,13 @@ Yangi odam «Ro'yxatdan o'tish» tomonida ism, email va parol yozadi, emailiga k
   Telegram'dagi poyga). 250, 500, 750 va 1000 km da kamida 10 km yurgan har bir a'zoga mukofot.
 - **Oy yakuni** — «Bu oyda nima qildingiz»: raqamlar va 9:16 video. Video odamning o'z brauzerida yasaladi, serverga yuklanmaydi.
 - **G'oyalar** — hamma yozadi va ovoz beradi, owner holatini belgilaydi va javob yozadi. Tayyor bo'lgan g'oya muallifiga 20 000 so'm.
+- **Mashqlar** (`py/oqish.py`, `static/js/oqish.js`, `static/js/mini_python.js`) — o'qish yo'li (`HTML → CSS → JS → Python`), sinov testi,
+  Python kodini qadam-baqadam ko'rish, atamalar kartochkasi, haftalik mini loyiha va o'quvchilar tuzgan savollar (ustoz tasdiqlaydi).
+- **Ustoz yordamchisi** (faqat owner, `py/ustoz.py`, `static/js/growth.js`) — imtihon, dars testi va sinov testlaridan yig'ilgan
+  **qiyin mavzular xaritasi** (bir bosishda dars rejasiga tushadi) va **guruhlarni solishtirish**.
+- **Telegram bot va Mini App** (`py/tg_bot.py`, `py/tg_xabar.py`, `miniapp/`) — uy vazifa muddati eslatmasi (1 kun va 3 soat oldin),
+  uyi sotilganda xabar, `/savol` (kunlik savol 🔥 va so'mga yoziladi), guruhda `/viktorina`, `/natija` (haftalik natija va kartochkasi);
+  mini app'da neon poyga va AI dan tashqari **«Kod iloni»** o'yini hamda haftalik natija kartochkasi (`miniapp/qoshimcha.js`, `py/mini_plus.py`).
 - **Reyting** — hamma ko'radi. Profil: rasm, reytingdagi o'rni, joriy balans,
   oylik uy vazifa natijasi, o'yindagi mulki.
   - Foydalanuvchi **faqat o'z profilini** ko'radi — boshqa odamni bossa ham o'zinikiga tushadi.
@@ -104,13 +111,24 @@ Yangi odam «Ro'yxatdan o'tish» tomonida ism, email va parol yozadi, emailiga k
   Mashinalarning ovozi bor (dvigatel, signal), ovozni yuqoridagi tugma bilan o'chirish mumkin.
   Mashinalar haqiqiysining shaklida, Neon shahardagilar bilan bir xil: `static/js/game_avto.js` ularni `static/shuto/ustaxona.js`
   ga (alohida oqim) yasatadi. Brauzer buni ko'tarmasa, `game.js` dagi oddiy modellar chiqadi.
-- **Blender'da yasalgan mashina** — «Lochin 4x4» pikapi. Shakli `blender/lochin.py` da (asboblari `blender/asbob.py`), o'yin faylini
-  `blender/chiqarish.py` yozadi: `blender -b --factory-startup -P blender/chiqarish.py -- lochin 1 static/avto/lochin.bin`
-  (telefon uchun: `.45 static/avto/lochin_yengil.bin`). Yangi mashina: `html/avto.json` ga fayli, `py/game.py` dagi `CARS`
+- **Blender'da yasalgan mashinalar** — 6 ta model: «Lochin 4x4», «Lochin Sport», «Ipak yo'li» (o'zbekcha avtobus),
+  «Karvon-uy» (ichida yashaladigan furgon), «Bagi» va «O't o'chirish mashinasi». Shakllari `blender/{lochin,lochin_sport,avtobus,karvon,bagi,otochar}.py` da
+  (umumiy qismlar `blender/umumiy.py`, asboblar `blender/asbob.py`, tez ko'rish `blender/korish.py`), o'yin faylini
+  `blender/chiqarish.py` yozadi: `blender -b --factory-startup -P blender/chiqarish.py -- <model> 1 static/avto/<id>.bin`
+  (telefon uchun: `.45 static/avto/<id>_yengil.bin`). Yangi mashina: `html/avto.json` ga fayli, `py/game.py` dagi `CARS`
   va `py/core.py` dagi `known` ga idsi qo'shiladi. Fayl ochilmasa, turiga yaqin mashina ko'rinadi. Faylni Mahallada ham,
   Neon shaharda ham `static/js/avto_fayl.js` o'qiydi (shahar uchun o'zgartirilsa — `node static/js/build_shuto.mjs`).
   Osmasi (gazda, tormozda, burilishda kuzov qimirlashi) va tom chiroqlarining nuri Three.js'da: `game_avto.js` dagi `u.osma`, `u.tomNuri`,
   shaharda — `shuto_mashina.js` dagi `osma`, `tomNuri`.
+- **Mashinalar olami** (`py/game_mashina.py`, `static/js/game_mashina.js`, `static/js/game_ichki.js`) — yong'in o'chirish,
+  Karvon-uy ichi (alohida 3D sahna), cho'l tepaliklarida Bagi sinovi, kuzovga stiker (ustoz tasdiqlaydi),
+  dvigatel yig'ish va eski mashinani tiklab sotish (usta Karim ustaxonasi).
+- **Bayramlar va do'stlar bilan birga**:
+  - Bayramlar (`py/game_bayram.py`, `static/js/game_bayram.js`): archa atrofidagi davra, hamma birga ko'radigan mushak, Qorbobo savoli,
+    Navro'z sumalagi, tomdagi qor va muzlagan ko'l (owner `by_rejim` orqali qo'lda yoqib-o'chira oladi).
+  - Do'stlar bilan (`py/game_dostlar.py`, `static/js/game_dostlar.js`): hamma quradigan minora, birga musiqa eshitish, do'stlar albomi va
+    surat tanlovi (Neon shahar uchun ham), rahmat aytish (haftaning yordamchisi), klanlarning haftalik reytingi.
+  - **Radio** (`static/js/radio_ovoz.js`): 4 ta kanal (Mahalla FM, Chill FM, Tezlik FM, Doira FM) brauzerning o'zida yasaladi, Mahalla va Neon shahar bitta shu faylni ishlatadi.
 - Binolar **har soniyada pul** olib keladi (o'yinda bo'lmasangiz ham, 24 soatgacha).
 - Narx va daromadlarni `py/game.py` dagi `BUILDINGS`, `CARS`, `LAND_PRICE`, `MAX_PLOTS`, `TAXI_*` da o'zgartirasiz.
 
@@ -147,6 +165,10 @@ Shahar nomi bitta joyda: `static/js/build_shuto.mjs` dagi `NOM` (sayt matnlari �
   `static/js/shuto_ustaxona.js` — ularni alohida oqimda yasaydi (`ustaxona.js`), `static/js/shuto_mashina.js` — o'yinga ulaydi.
 - Shahar: `static/js/shuto_katta.mjs` — xaritasi (qaysi kvartalda nima), `static/js/shuto_oqim.js` — binolarni mashina atrofida ushlab
   turadi, `static/js/shuto_yangi.js` — chekka tumanlarning ko'chasi, bog'lari va inshootlari.
+- **O'yin rejimlari va musobaqalar** (`py/game_neon2.py`, `static/shuto/{rejim,quvish,musobaqa,radio}.js`, `rejim.css`):
+  haftalik chempionat va 60 soniyalik drift, arvoh bilan poyga, tomdan sakrash, kater sayri, politsiya bo'lib quvish,
+  mashinada berkinmachoq (yolg'iz va do'stlar bilan), 12 ta yashirin garaj, mashinalar ko'rgazmasi, surat tanlovi,
+  mashina radiosi (`Z`) hamda bo'ron va tuman kechasi.
 - `static/shuto/uylar.js`, `uylar.css` — uylar paneli (U va E tugmalari), ism yozuvlari va xaritadagi belgilar.
 - Diqqat: `uylar.json` da uy raqami (`id`) — egalik shunga bog'langan. Shahar binolari o'zgarsa, raqamlar ham siljiydi.
 
@@ -157,7 +179,7 @@ qanchalik zo'r bo'lsa, shunga qarab donat tashlaydi.
 
 - **Kompyuter**: PC'ga o'tirsa ish stoli ochiladi, unda YouTube, Steam va OBS. Ikkinchi va uchinchi monitor olinsa, bittasida
   o'yin, qolganlarida OBS va YouTube turadi. Esc — pauza, T — chatga yozish.
-- **Steam**: 9 ta o'yin (Kub yugur, Neon ilon, Minora, Ritm, Penalti, Nishon, Kosmos, Tungi poyga, Omon qol). Diskka yuklanadi,
+- **Steam**: 10 ta o'yin (Kub yugur, Neon ilon, Minora, Ritm, Penalti, Nishon, Kosmos, Tungi poyga, Omon qol, Futbol menejeri). Diskka yuklanadi,
   ba'zilari donat puliga olinadi. Internet va SSD qancha yaxshi bo'lsa, shuncha tez va ko'p sig'adi.
 - **OBS**: olingan kamera va mikrofon ulanadi, kamera tasvirning istalgan joyiga suriladi, efir yoki video yozish boshlanadi.
 - **Strim** 5-8 daqiqa: yaxshi o'yin «Qiziqish»ni ko'taradi, u tomoshabin va donatni belgilaydi. Chatga javob ham qo'shadi.
@@ -174,12 +196,16 @@ qanchalik zo'r bo'lsa, shunga qarab donat tashlaydi.
   kamera, monitor, qo'shimcha ekran, yoritish, klaviatura, sichqoncha, quloqchin, kreslo, internet va xona bezagi.
 - **PC ichi**: olingan qism avval omborga tushadi, keyin PC'ga qo'yiladi (bosib yoki surib). FPS, harorat va quvvat
   hisoblanadi: kuchsiz blok yoki eski korpus kuchli videokartani ko'tarmaydi.
+- **Studio, qisqa videolar va kibersport** (`py/game_strim2.py`, `static/css/strimer_yangi.css`): ikki kishilik birga strim,
+  strim jadvali, o'yinni tomoshabin tanlaydigan ovoz berish, homiy shartnomalari va «Yil strimeri» mukofoti (`strimer_studio.js`);
+  uzun o'yin yozuvidan 8–20 soniyalik tik (9:16) qisqa videolar lentasi (`strimer_qisqa.js`); rasm faylisiz JSON muqova
+  ustaxonasi (`strimer_muqova.js`); 3D sahnali kibersport finali (`strimer_arena.js`) va Futbol menejeri (`strimer_menejer.js`).
 - Donat hamyoni Mahalladan alohida (undan kuniga 30 000 so'mgacha Mahallaga o'tkaziladi). Pulni faqat server hisoblaydi
-  (`py/game_strim.py`: narxlar, FPS, donat; `py/game_strim_yt.py`: YouTube, yozuvlar, birovning efiri).
+  (`py/game_strim.py`: narxlar, FPS, donat; `py/game_strim_yt.py`: YouTube, yozuvlar, birovning efiri; `py/game_strim2.py`: studio, homiylar, kibersport).
 - Fayllar: `html/strimer.html`, `static/css/strimer.css`, `static/css/strimer_ilova.css` (oynalar), `static/css/strimer_kocha.css`
-  (telefon), `static/js/strimer*.js`: `strimer_yol.js` ko'cha qoidalari, `strimer_kocha.js` ko'chaning 3D ko'rinishi, `strimer_tel.js` telefon va efiri,
+  (telefon), `static/css/strimer_yangi.css`, `static/js/strimer*.js`: `strimer_yol.js` ko'cha qoidalari, `strimer_kocha.js` ko'chaning 3D ko'rinishi, `strimer_tel.js` telefon va efiri,
   `strimer_ish.js` ish stoli va efir, `strimer_youtube.js`, `strimer_steam.js`, `strimer_obs.js` oynalar, `strimer_seans.js`
-  yozib olish va takror, `strimer_oyinlar*.js` o'yinlar, `strimer_uy.js` va `strimer_pc.js` 3D uy va PC.
+  yozib olish va takror, `strimer_oyinlar*.js` va `strimer_menejer.js` o'yinlar, `strimer_studio.js`, `strimer_qisqa.js`, `strimer_muqova.js`, `strimer_arena.js`, `strimer_uy.js` va `strimer_pc.js` 3D uy va PC.
 
 ## Rust (tez hisoblar)
 
@@ -218,11 +244,22 @@ html/               Hamma HTML sahifalar
   darslar.html        Ochiq darslar (/darslar): kirmasdan o'qiladi, Google ko'radi — py/darslar.py
   maxfiylik.html      Maxfiylik sahifasi
   mini_ulash.html     Telegram mini app'ni hisobga ulash
+  avto.json           Blender mashinalari ro'yxati (static/avto/*.bin)
+blender/            Blender'da yasalgan mashinalar (umumiy.py, lochin*.py, avtobus.py, karvon.py, bagi.py, otochar.py, chiqarish.py, korish.py)
+miniapp/            Telegram Mini App (Vercel): neon poyga, AI, «Kod iloni» va haftalik natija kartochkasi (qoshimcha.js)
 py/                 Python qismi
   app.py              Server: sahifalar, kirish, odamlar, ball, reyting
   accounts.py         Profil, rasm (avatar), parol
   signin.py           Email kod, Google va GitHub bilan kirish
   game.py             Mahalla o'yini: xarita, pul, yerlar, binolar, mashinalar, do'stlar
+  game_mashina.py     Mashinalar olami: yong'in, karvon-uy, bagi sinovi, stiker, dvigatel, eski mashinalar
+  game_bayram.py      Mahalla bayramlari: Yangi yil davrasi, mushak, Qorbobo, Navro'z sumalagi
+  game_dostlar.py     Do'stlar bilan: minora, birga musiqa, albom, surat tanlovi, rahmat, klanlar reytingi
+  game_neon2.py       Neon shahar rejimlari: chempionat, drift, arvoh, kater, quvish, berkinmachoq, garajlar, bo'ron
+  game_strim*.py      Strimer uyi: kanal, PC, YouTube, birga strim, homiylar, qisqa videolar, kibersport
+  oqish.py            Mashqlar: o'qish yo'li, sinov testi, atamalar, haftalik loyiha, o'quvchi savollari
+  ustoz.py            Ustoz tahlili: qiyin mavzular xaritasi va guruhlarni solishtirish
+  tg_bot.py, tg_xabar.py  Telegram bot: vazifa eslatmasi, /savol, /viktorina, /natija, uy sotilishi xabari
   quiz.py             HTML/CSS savollari (yangi qavat uchun)
   homework.py         Uy vazifa API
   ai_check.py         AI tekshiruvchi (uy vazifa, kod, maslahat)

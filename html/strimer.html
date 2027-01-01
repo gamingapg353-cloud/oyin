@@ -12,8 +12,9 @@
   <link rel="stylesheet" href="{{ asset('css/strimer.css') }}">
   <link rel="stylesheet" href="{{ asset('css/strimer_ilova.css') }}">
   <link rel="stylesheet" href="{{ asset('css/strimer_kocha.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/strimer_yangi.css') }}">
   <script type="importmap">
-    { "imports": { "three": "{{ asset('vendor/three/three.module.js') }}", "strimer-asbob": "{{ asset('js/strimer_asbob.js') }}", "strimer-pc": "{{ asset('js/strimer_pc.js') }}", "strimer-uy": "{{ asset('js/strimer_uy.js') }}", "strimer-oyinlar": "{{ asset('js/strimer_oyinlar.js') }}", "strimer-oyinlar2": "{{ asset('js/strimer_oyinlar2.js') }}", "strimer-seans": "{{ asset('js/strimer_seans.js') }}", "strimer-gap": "{{ asset('js/strimer_gap.js') }}", "strimer-ovoz": "{{ asset('js/strimer_ovoz.js') }}", "strimer-ish": "{{ asset('js/strimer_ish.js') }}", "strimer-obs": "{{ asset('js/strimer_obs.js') }}", "strimer-yol": "{{ asset('js/strimer_yol.js') }}", "strimer-kocha": "{{ asset('js/strimer_kocha.js') }}", "strimer-tel": "{{ asset('js/strimer_tel.js') }}", "strimer-steam": "{{ asset('js/strimer_steam.js') }}", "strimer-youtube": "{{ asset('js/strimer_youtube.js') }}" } }
+    { "imports": { "three": "{{ asset('vendor/three/three.module.js') }}", "strimer-asbob": "{{ asset('js/strimer_asbob.js') }}", "strimer-pc": "{{ asset('js/strimer_pc.js') }}", "strimer-uy": "{{ asset('js/strimer_uy.js') }}", "strimer-oyinlar": "{{ asset('js/strimer_oyinlar.js') }}", "strimer-oyinlar2": "{{ asset('js/strimer_oyinlar2.js') }}", "strimer-seans": "{{ asset('js/strimer_seans.js') }}", "strimer-gap": "{{ asset('js/strimer_gap.js') }}", "strimer-ovoz": "{{ asset('js/strimer_ovoz.js') }}", "strimer-ish": "{{ asset('js/strimer_ish.js') }}", "strimer-obs": "{{ asset('js/strimer_obs.js') }}", "strimer-yol": "{{ asset('js/strimer_yol.js') }}", "strimer-kocha": "{{ asset('js/strimer_kocha.js') }}", "strimer-tel": "{{ asset('js/strimer_tel.js') }}", "strimer-steam": "{{ asset('js/strimer_steam.js') }}", "strimer-youtube": "{{ asset('js/strimer_youtube.js') }}", "strimer-menejer": "{{ asset('js/strimer_menejer.js') }}", "strimer-muqova": "{{ asset('js/strimer_muqova.js') }}", "strimer-qisqa": "{{ asset('js/strimer_qisqa.js') }}", "strimer-studio": "{{ asset('js/strimer_studio.js') }}", "strimer-arena": "{{ asset('js/strimer_arena.js') }}" } }
   </script>
 </head>
 <body data-rejim="yukla">
@@ -76,9 +77,9 @@
 
   <!-- Efir -->
   <section class="efir" id="efir" aria-label="Efir">
-    <div class="efir__ust"><b class="jonli"><i></i>JONLI</b><span title="Tomoshabinlar">{{ icon('eye', 18) }}<b id="e-odam">0</b></span><span title="Shu strimdagi donat">{{ icon('coins', 18) }}<b id="e-som">0</b></span><span title="Qolgan vaqt">{{ icon('clock', 18) }}<b id="e-vaqt">5:00</b></span><button type="button" class="tug tug--kichik" id="t-pauza">Pauza</button><button type="button" class="tug tug--kichik" id="t-tugat">Tugatish</button></div>
+    <div class="efir__ust"><b class="jonli"><i></i>JONLI</b><span title="Tomoshabinlar">{{ icon('eye', 18) }}<b id="e-odam">0</b></span><span title="Shu strimdagi donat">{{ icon('coins', 18) }}<b id="e-som">0</b></span><span title="Qolgan vaqt">{{ icon('clock', 18) }}<b id="e-vaqt">5:00</b></span><button type="button" class="tug tug--kichik" id="t-birga">{{ icon('user-plus', 16) }}<span>Mehmon va ovoz</span></button><button type="button" class="tug tug--kichik" id="t-pauza">Pauza</button><button type="button" class="tug tug--kichik" id="t-tugat">Tugatish</button></div>
     <div class="hayp" title="Qiziqish: baland bo'lsa odam ham, donat ham ko'payadi"><span>Qiziqish</span><div><i id="hayp"></i></div><b id="haypSon">30</b></div>
-    <div class="chatqut"><ol class="chat" id="chat" aria-label="Chat"></ol><form id="chatForm"><input id="chatYoz" maxlength="120" autocomplete="off" placeholder="Chatga yozish…" aria-label="Chatga yozish"><button class="tug tug--ikon" aria-label="Yuborish">{{ icon('send', 18) }}</button></form></div>
+    <div class="chatqut"><ol class="chat" id="chat" aria-label="Chat"></ol><div class="ovozq" id="ovozq" hidden></div><form id="chatForm"><input id="chatYoz" maxlength="120" autocomplete="off" placeholder="Chatga yozish…" aria-label="Chatga yozish"><button class="tug tug--ikon" aria-label="Yuborish">{{ icon('send', 18) }}</button></form></div>
     <div class="savol" id="savol" hidden></div>
     <div class="donat" id="donat" hidden aria-live="polite"></div>
   </section>
@@ -107,6 +108,12 @@
 
   <!-- YouTube knopkasi ochilganda -->
   <div class="sovrin" id="sovrin" role="status" hidden></div>
+
+  <!-- Birov birga strimga chaqirganda -->
+  <div class="taklif" id="taklif" role="alertdialog" aria-label="Birga strimga chaqiruv" hidden></div>
+
+  <!-- Kibersport sahnasi (strimer_arena.js) -->
+  <section class="arena" id="arena" aria-label="Kibersport sahnasi" hidden></section>
 
   <!-- Strim yakuni -->
   <section class="yakun" id="yakun" hidden></section>

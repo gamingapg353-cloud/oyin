@@ -15,6 +15,8 @@ function shuv(d, o = {}) {
 }
 const OV = {
   tugma: () => ton(1250, .05, { v: .05, tur: 'triangle' }),
+  // Katta zal: olomon gurullashi va qarsak (k — 0..1)
+  olqish: (k = .6) => { shuv(1.2 + k * 1.6, { tur: 'bandpass', f: 700, f2: 1150, v: .2 * k, q: .5 }); shuv(1 + k * 1.3, { tur: 'bandpass', f: 1700, f2: 2300, v: .1 * k, q: .8, kech: .05 }); for (let i = 0; i < 8 + k * 26; i++) shuv(.025, { tur: 'bandpass', f: 1300 + Math.random() * 1900, v: .07 * k, q: 1.5, kech: .1 + Math.random() * (1 + k * 1.4) }); },
   qadam: () => shuv(.09, { f: 320, v: .09 }),
   eshik: () => { shuv(.5, { f: 500, f2: 180, v: .06 }); ton(120, .12, { v: .08, kech: .02 }); },
   kalit: () => { shuv(.03, { tur: 'highpass', f: 2600, v: .16 }); ton(900, .03, { v: .05 }); },

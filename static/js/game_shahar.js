@@ -191,13 +191,13 @@ export function spot(car) {
     if (s.phase !== 'play') return { kind: 'fun', d: 1, text: "⚽ Mini-futbol — o'yinni boshlash", act: () => C.openTw('shFutbol') };
   }
   if (C.twNear(w.kitchen, 130)) return { kind: 'fun', d: 1, text: "🍲 Oshxona: palov, somsa, lag'mon pishirish", act: () => C.openTw('shKitchen') };
-  if (S.ny && C.twNear(w.qorbobo, 150)) return { kind: 'fun', d: 0, text: "🎅 Qorbobo — bugungi sovg'ani olish", act: qorbobo };
+  if (S.ny && C.twNear(w.qorbobo, 65)) return { kind: 'fun', d: 0, text: "🎅 Qorbobo — bugungi sovg'ani olish", act: qorbobo };
   if (C.twNear(w.board, 120)) return { kind: 'fun', d: 1, text: '🏛️ Shahar byudjeti', act: () => C.openTw('shBudget') };
   return null;
 }
 
 function qorbobo() {
-  C.twPost('/api/game/shahar/qorbobo', {}, (d) => { C.sound.cash(); C.toast(d.msg, 'success'); });
+  C.openTw('byQorbobo'); // savol va sovg'a oynasi: game_bayram.js
 }
 
 function guide(pt, label) {

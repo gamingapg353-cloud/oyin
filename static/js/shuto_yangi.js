@@ -33,7 +33,9 @@ export function yangi(scene, city, props, lands, ground) {
     for (let i = 0; i < 18; i++) { const u = r.r(-40, 40), v = r.pick([-1, 1]) * r.r(34, 41), s = r.chance(.5); const X = s ? u : v, Z = s ? v : u; if (abs(X) < 6 || abs(Z) < 6) continue; props.tree(x + X, .3, z + Z, r.r(.85, 1.2), r.pick(['sakura', 'sakura', 'green', 'teal'])); }
   };
 
+  const SUV = globalThis.__suv = [];      // suvdagi qayiq va orollar [x, z, radius]: kater ularga uriladi (static/shuto/rejim.js)
   const qayiq = (g, x, z, ry, r) => { // chiroqli kema
+    SUV.push([x, z, 4]);
     const k = r.r(.8, 1.7), rang = r.pick([LED, '#ff3d8b', '#ffb347', '#4aa3ff']); g.push(x, 0, z, 0, ry, 0, k); g.set('#e6e9ee', .04, .4); g.box(3, 1.1, 9, 0, .05, 0, { tx: 1.28, tz: 1.12 }); g.beam([0, .75, -4.6], [0, .95, -7.2], 2.6, .5); g.set('#6d4a30', 0, .7); g.box(3.4, .08, 9.4, 0, 1.14, 0); g.set('#e6e9ee', .04, .4); g.box(2.5, 1.5, 4, 0, 1.2, .8, { tx: .9, tz: .82 }); g.set('#ffd9a0', 1.6); g.box(2.55, .6, 3.1, 0, 1.75, .8, { tx: .95, tz: .92 }); g.set('#1b202c', 0, .5); g.box(2.6, .14, 4, 0, 2.7, .8); g.set(rang, 2.6); for (const s of [-1, 1]) g.box(.06, .09, 9.2, s * 1.9, .98, 0); g.set('#3a404d'); g.cyl(.07, .05, 3, 5, 0, 2.8, 1); g.set('#ff5a3a', 4); g.sphere(.14, 0, 5.9, 1, 6, 4); g.pop();
   };
   const suv = (g, c, w, x, z, r, m) => {
@@ -41,7 +43,7 @@ export function yangi(scene, city, props, lands, ground) {
     if (J) { // ko'l: biri — katta darvoza, qolganida orollar
       const a = Math.sign(x - J.x), b = Math.sign(z - J.z); if (a > 0 && b < 0) torii(g, x, .02, z, PI / 4, 2.1); else m.push(...lands.orol((isl) => { isl(x + r.r(-9, 9), z + r.r(-9, 9), r.r(11, 16), r.r(3.2, 5), 6); isl(x - a * r.r(26, 34), z + b * r.r(20, 32), r.r(5, 8), r.r(1.6, 2.6), 2); }));
       if (r.chance(.6)) qayiq(g, x + a * r.r(24, 32), z - b * r.r(18, 30), r() * TAU, r);
-    } else if (c === 2 || w === 21) m.push(...lands.orol((isl) => { const v = c === 2; for (const s of [-1, 1]) isl(x + (v ? r.r(-22, 22) : s * 21 + r.r(-8, 8)), z + (v ? s * 21 + r.r(-8, 8) : r.r(-22, 22)), r.r(5, 10), r.r(1.6, 3.4), 3); }));
+    } else if (c === 2 || w === 21) m.push(...lands.orol((isl) => { const v = c === 2; for (const s of [-1, 1]) { const o = [x + (v ? r.r(-22, 22) : s * 21 + r.r(-8, 8)), z + (v ? s * 21 + r.r(-8, 8) : r.r(-22, 22)), r.r(5, 10)]; isl(...o, r.r(1.6, 3.4), 3); SUV.push([o[0], o[1], o[2] * .82]); } }));
     else for (let i = 0, n = r.i(0, 2); i < n; i++) qayiq(g, x + r.r(-34, 34), z + r.r(-34, 34), r() * TAU, r); // dengiz
   };
   const port = (g, x, z, r) => { // konteynerlar va kran

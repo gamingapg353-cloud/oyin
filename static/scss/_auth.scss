@@ -223,7 +223,7 @@ $auth-move: 0.6s ease-in-out;
     gap: 6px;
     margin: 20px 0;
 
-    + .note {
+    +.note {
       margin-top: 0;
     }
 
@@ -397,6 +397,7 @@ $auth-move: 0.6s ease-in-out;
   }
 
   @media (prefers-reduced-motion: reduce) {
+
     .form-container,
     .toggle-container,
     .toggle,
@@ -526,7 +527,7 @@ $auth-move: 0.6s ease-in-out;
     list-style: disc;
   }
 
-  li + li {
+  li+li {
     margin-top: 8px;
   }
 
@@ -574,12 +575,12 @@ $auth-move: 0.6s ease-in-out;
   }
 
   legend,
-  form > label {
+  form>label {
     font-size: 14px;
     font-weight: 600;
   }
 
-  form > label {
+  form>label {
     display: grid;
     gap: 7px;
   }
@@ -638,7 +639,9 @@ $auth-move: 0.6s ease-in-out;
     font-weight: 600;
   }
 
-  .order-btn { margin-top: 14px; }
+  .order-btn {
+    margin-top: 14px;
+  }
 
   #order-ok {
     margin-top: 22px;
@@ -673,13 +676,13 @@ $auth-move: 0.6s ease-in-out;
     cursor: pointer;
   }
 
-  input:checked + span {
+  input:checked+span {
     border-color: transparent;
     background: var(--primary);
     color: var(--on-primary);
   }
 
-  input:focus-visible + span {
+  input:focus-visible+span {
     outline: 2px solid $auth-main;
     outline-offset: 2px;
   }

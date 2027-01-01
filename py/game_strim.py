@@ -63,6 +63,13 @@ KNOPKA = ("Bronza", "Kumush", "Oltin", "Olmos")
 PAUZA_SEK = 180                           # Esc bilan pauza strim vaqtidan yemaydigan muddat (jami)
 TASMA_BAYT = 400_000                      # bitta yozuvning eng katta hajmi (siqilmagan)
 _qulf = threading.RLock()
+# game_strim2 shu yerga ulanadi: efir boshlandi (db, key, k, s); hisobot keldi (db, key, k, s, b, now) -> javobga qo'shimcha;
+# hisobot hisoblandi (db, key, s, som, obuna); efir tugadi (db, key, s). YUTUQ(db, key) — xonadagi sovrinlar
+HAR_BOSHI: list = []
+HAR_PULS: list = []
+HAR_KEYIN: list = []
+HAR_OXIRI: list = []
+YUTUQ = None
 _efir: dict[str, dict] = {}               # hozir efirda: kim -> strim
 
 
@@ -169,6 +176,12 @@ KATALOG = {
         _d("LED lenta", 5000, "Stol orqasi rangli yonadi", k=.1),
         _d("Neon yozuv", 38000, "Devorda kanalingiz nomi", k=.25),
         _d("To'liq studiya", 250000, "Panellar, tokcha, haykalchalar", k=.45)]},
+    "studiya": {"nom": "Uyni studiyaga aylantirish", "tur": "stol", "d": [
+        _d("Oddiy xona", 0, "Oddiy chiroq, devorda aks-sado", k=0),
+        _d("Ovoz yutuvchi panellar", 60000, "Devor va shiftda panellar, ovoz tiniq", k=.15),
+        _d("Yashil fon va sofitlar", 220000, "Shiftda ferma, oltita sofit, yashil fon", k=.35),
+        _d("Podkast zali", 650000, "Mehmon stoli va mikrofonlari: birga strimda odam yana ko'p", k=.6),
+        _d("Katta studiya", 1800000, "Kinokamera, jonli efir tablosi, uy tashqarisida nomingiz", k=.95)]},
     # Ko'cha uchun: sek — batareya yetadigan vaqt, net — ko'pi bilan tomoshabin, kk — o'yinlardagi k kabi ko'paytma, zum — necha barobar yaqinlashtiradi
     "telefon": {"nom": "Telefon", "tur": "tel", "d": [
         _d("Eski telefon", 0, "Kamerasi xira, 2 daqiqaga yetadi", k=.1, sek=120, net=60, kk=.9, zum=1),
@@ -207,6 +220,7 @@ OYINLAR = {
     "ilon": {"nom": "Neon ilon", "izoh": "Yeb o'sing, dumingizga tegmang", "gpu": 4, "cpu": 8, "k": 1.1, "gb": 1, "narx": 0, "tur": "Klassika"},
     "minora": {"nom": "Minora", "izoh": "Qavatni aniq ustiga tashlang", "gpu": 6, "cpu": 10, "k": 1.25, "gb": 3, "narx": 0, "tur": "Aniqlik"},
     "ritm": {"nom": "Ritm", "izoh": "Notani musiqa bilan birga bosing", "gpu": 14, "cpu": 22, "k": 1.55, "gb": 8, "narx": 6000, "tur": "Musiqa"},
+    "menejer": {"nom": "Futbol menejeri", "izoh": "Jamoa yig'ing, taktika tanlang, kubokni oling", "gpu": 12, "cpu": 30, "k": 2.0, "gb": 14, "narx": 30000, "tur": "Futbol"},
     "penalti": {"nom": "Penalti", "izoh": "Darvozabonni aldab, gol uring", "gpu": 30, "cpu": 34, "k": 1.7, "gb": 24, "narx": 15000, "tur": "Futbol"},
     "nishon": {"nom": "Nishon", "izoh": "Robotlarni o'q uzishidan oldin uring", "gpu": 40, "cpu": 42, "k": 1.9, "gb": 30, "narx": 0, "tur": "Otishma"},
     "kosmos": {"nom": "Kosmos", "izoh": "Kemani boshqaring, boshliqni yenging", "gpu": 62, "cpu": 58, "k": 2.5, "gb": 38, "narx": 45000, "tur": "Kosmik jang"},
@@ -292,7 +306,7 @@ def _kanal(db, user: dict) -> dict:
 
 
 # Kameraning joyi: x, y — markazi, k — kattaligi (ekranga nisbatan)
-OBS = {"kam": False, "mik": False, "mikYoniq": True, "kamYoniq": True, "x": .115, "y": .845, "k": 1.0, "donat": True, "chat": False, "nom": ""}
+OBS = {"kam": False, "mik": False, "mikYoniq": True, "kamYoniq": True, "x": .115, "y": .845, "k": 1.0, "donat": True, "chat": False, "homiy": True, "nom": ""}
 
 
 def _k(u: dict, slot: str, nima: str = "k"):
@@ -333,10 +347,14 @@ def tosiq(u: dict, slot: str, d: int) -> str | None:
 
 
 def sifat(u: dict, obs: dict) -> float:
-    """Strim sifati: 1 (hech narsasi yo'q) dan 4.55 gacha. Mikrofon va kamera OBS'ga ulangan va yoniq bo'lsagina hisoblanadi."""
+    """Strim sifati: 1 (hech narsasi yo'q) dan sifat_eng() gacha. Mikrofon va kamera OBS'ga ulangan va yoniq bo'lsagina hisoblanadi."""
     mik, kam = obs["mik"] and obs["mikYoniq"], obs["kam"] and obs["kamYoniq"] and u["kamera"]
     return (1 + (_k(u, "mikrofon") if mik else 0) + (_k(u, "kamera") if kam else 0) + _k(u, "chiroq") * (1 if kam else .3)
-            + _k(u, "bezak") + _k(u, "monitor") + _k(u, "ekran"))
+            + _k(u, "bezak") + _k(u, "monitor") + _k(u, "ekran") + _k(u, "studiya"))
+
+
+def sifat_eng() -> float:
+    return 1 + sum(KATALOG[s]["d"][-1]["k"] for s in ("mikrofon", "kamera", "chiroq", "bezak", "monitor", "ekran", "studiya"))
 
 
 def _tel(u: dict) -> dict:
@@ -378,7 +396,7 @@ def _holat(db, k: dict) -> dict:
             "keyin": {s: {d: _keyin({**keyin, s: d}, s) for d in range(u[s] + 1, len(KATALOG[s]["d"]))} for s in PC},
             "hozir": {o: fps(keyin, o) for o in KORSAT},
             "qoyish": {s: t for s, d in k["ombor"].items() if (t := tosiq(u, s, d))},
-            "otkazdi": sh.day_count(db, k["player_key"], "strim_otkaz")}
+            "otkazdi": sh.day_count(db, k["player_key"], "strim_otkaz"), "yutuq": YUTUQ(db, k["player_key"]) if YUTUQ else {"kubok": 0, "yil": []}}
 
 
 @bp.get("/strimer")
@@ -408,8 +426,9 @@ def _moshina(db, key: str) -> dict | None:
 
 
 def yt_malumot() -> dict:
+    import game_strim2
     import game_strim_yt as yt
-    return {"mon": {"obuna": yt.MON_OBUNA, "kor": yt.MON_KOR, "som": yt.SOM_KOR}, "yozuvSek": yt.YOZUV_SEK}
+    return {**game_strim2.malumot(), "mon": {"obuna": yt.MON_OBUNA, "kor": yt.MON_KOR, "som": yt.SOM_KOR}, "yozuvSek": yt.YOZUV_SEK}
 
 
 @bp.get("/api/game/strimer")
@@ -599,7 +618,7 @@ def api_obs():
     with _qulf:
         k = _kanal(db, user)
         obs = k["obs"]
-        for f in ("kam", "mik", "mikYoniq", "kamYoniq", "donat", "chat"):
+        for f in ("kam", "mik", "mikYoniq", "kamYoniq", "donat", "chat", "homiy"):
             if isinstance(b.get(f), bool):
                 obs[f] = b[f]
         if obs["kam"] and not k["buyum"]["kamera"]:
@@ -625,7 +644,7 @@ def api_obs():
 def nishon_odam(s: dict, obuna: int) -> float:
     """Shu qiziqishda strimga necha kishi kelishi kerak (asta shunga yetadi)."""
     ravon = min(1.12, min(s["fps"], s["hz"]) / 60) ** .7
-    t = 14 * (s["kk"] or OYINLAR.get(s["oyin"], SUHBAT)["k"]) * ravon * (.35 + 1.15 * s["hype"] / 100) * s["sifat"] * (1 + obuna ** .55 / 7)
+    t = 14 * (s["kk"] or OYINLAR.get(s["oyin"], SUHBAT)["k"]) * ravon * (.35 + 1.15 * s["hype"] / 100) * s["sifat"] * (1 + obuna ** .55 / 7) * s.get("kuch", 1)
     return min(s["chegara"], t)
 
 
@@ -707,11 +726,15 @@ def api_boshla():
             # Birov kirib ko'rishi uchun: o'yin yozuvi, chat, kim ko'ryapti
             "kanal": k["nom"], "nom": f"{k['nom']} ko'chada" if kocha else k["obs"]["nom"] or f"{k['nom']} efirda", "obs": obs, "jihoz": {x: u[x] for x in jihoz},
             "tasma": [], "bayt": 0, "tik": 0, "gaplar": [], "gap_n": 0, "gap_ber": 0, "tomosha": {}, "hadya": [], "ovozlar": [],
-            "pauza": False, "pauza_sek": 0.0, "jami_hype": 0.0, "eng_hype": 0.0, "oyinlar": {}}
+            "pauza": False, "pauza_sek": 0.0, "jami_hype": 0.0, "eng_hype": 0.0, "oyinlar": {},
+            # game_strim2: yakunda ko'rinadigan xabarlar, keyingi hisobotda tushadigan donatlar, belgisi ko'rinadigan homiylar
+            "xulosa": [], "navbat": [], "homiylar": []}
+        for fn in HAR_BOSHI:
+            fn(db, user["key"], k, s)
         import game_strim_yt as yt
         yt._yozuv.pop(user["key"], None)
         yt.xabar_ber(db, user["key"], s)
-        return jsonify(ok=True, id=s["id"], fps=s["fps"], davom=s["davom"], nom=s["nom"])
+        return jsonify(ok=True, id=s["id"], fps=s["fps"], davom=s["davom"], nom=s["nom"], homiylar=s["homiylar"], jadval=bool(s.get("jadval")))
 
 
 def eskirgan(db) -> None:
@@ -725,7 +748,11 @@ def yakunla(db, key: str) -> int | None:
     """Efirni yopib, yozuvini kanalga video qilib qo'yadi."""
     import game_strim_yt as yt
     s = _efir.pop(key, None)
-    return yt.efir_video(db, key, s) if s else None
+    if not s:
+        return None
+    for fn in HAR_OXIRI:
+        fn(db, key, s)
+    return yt.efir_video(db, key, s)
 
 
 @bp.post("/api/game/strimer/puls")
@@ -765,13 +792,16 @@ def api_puls():
             s["pauza_sek"] += q
             s["tugaydi"] += q
         s["hype"] += max(-40, min(30, hype - s["hype"]))
+        qoshimcha = {}
+        for fn in HAR_PULS:
+            qoshimcha.update(fn(db, user["key"], k, s, b, now))
         s["jami_hype"] += s["hype"]
         s["eng_hype"] = max(s["eng_hype"], s["hype"])
         s["oyinlar"][s["oyin"]] = s["oyinlar"].get(s["oyin"], 0) + 1
         s["odam"] += (nishon_odam(s, k["obuna"]) * random.uniform(.93, 1.07) * (1 + min(.5, .1 * len(haqiqiy))) - s["odam"]) * .4
         s["odam"] = min(max(s["odam"], 1), s["chegara"])
         s["eng"] = max(s["eng"], round(s["odam"]))
-        donat = _donatlar(s, ulush)
+        donat, s["navbat"] = _donatlar(s, ulush) + s["navbat"], []
         # Rahmat aytilgan donatchi ba'zan yana tashlaydi
         for i in (b.get("rahmat") if isinstance(b.get("rahmat"), list) else [])[:6]:
             d = s["kutadi"].pop(i, None) if type(i) is int else None
@@ -790,11 +820,13 @@ def api_puls():
         db.execute("UPDATE strim_kanal SET pul = pul + ?, jami = jami + ?, obuna = obuna + ?, rekord = MAX(rekord, ?), strim = strim + ?, at = ? "
                    "WHERE player_key = ?", (jami, jami, obuna, s["eng"], int(s["n"] == 1), now, user["key"]))
         db.commit()
+        for fn in HAR_KEYIN:
+            fn(db, user["key"], s, jami, obuna)
         yangi = next((p for p in PLAKET if k["obuna"] < p <= k["obuna"] + obuna), None)
         if yangi and yangi >= 1000:
             sh.news_add(db, "🎥", f"{user['name']} strimda {som(yangi)} obunachiga yetdi!")
         return jsonify(odam=round(s["odam"]), donat=haq + donat, obuna=obuna, pul=k["pul"] + jami, jami=s["som"], plaket=yangi, gaplar=gaplar, haqiqiy=haqiqiy,
-                       vazifa=vazifa)
+                       vazifa=vazifa, **qoshimcha)
 
 
 def _vazifa(s: dict, bajardi, donat: list, now: float) -> dict | None:
@@ -836,5 +868,5 @@ def api_tugat():
             s["tik"] = b["tik"]
         video = yakunla(db, user["key"])
         k = _kanal(db, user)
-        return jsonify(ok=True, som=s["som"], obuna=s["obuna"], eng=s["eng"], donat=s["donat"], sek=round(time.time() - s["boshi"]), video=video,
+        return jsonify(ok=True, som=s["som"], obuna=s["obuna"], eng=s["eng"], donat=s["donat"], sek=round(time.time() - s["boshi"]), video=video, xulosa=s["xulosa"],
                        rekord=s["eng"] >= k["rekord"] and s["eng"] > 0, holat=_holat(db, k))

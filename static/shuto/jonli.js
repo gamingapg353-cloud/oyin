@@ -119,7 +119,7 @@
     return [p.x, p.z, p.h, p.vx, p.vz, p.steer, p.brake, p.slip, p.y || 0].map(r);
   };
   async function send() {
-    const body = { p: pos(), car: N.ownId(), col: paintNow(), busy: race.active || !!N.job };
+    const body = { p: pos(), car: N.ownId(), col: paintNow(), busy: N.holat || race.active || !!N.job };
     if (N.room?.state === 'run') { body.s = N.done ? race.path.len + 10 : race.s; if (N.hp !== undefined) body.hp = N.hp; }
     const t0 = now(), d = await N.api('/api/neon/sync', body), t = now() - (now() - t0) * 0.4;
     const seen = new Set();
@@ -171,7 +171,7 @@
     const a = asks[0];
     askBox.hidden = !a;
     if (!a) return;
-    askBox.innerHTML = `<small>${a.kind === 'derby' ? 'DERBIGA' : a.quiz ? 'SAVOLLI POYGAGA' : 'POYGAGA'} CHAQIRYAPTI</small><b>${esc(a.n)}</b><span>${esc(a.name)}</span><div><button class="hot" data-ok="1"><k>ENTER</k>KIRISH</button><button data-ok="0">YO'Q</button></div>`;
+    askBox.innerHTML = `<small>${{ derby: 'DERBIGA', quvish: 'QUVISHGA', berkin: 'BERKINMACHOQQA' }[a.kind] || (a.quiz ? 'SAVOLLI POYGAGA' : 'POYGAGA')} CHAQIRYAPTI</small><b>${esc(a.n)}</b><span>${esc(a.name)}</span><div><button class="hot" data-ok="1"><k>ENTER</k>KIRISH</button><button data-ok="0">YO'Q</button></div>`;
   }
   function answer(ok) {
     const a = asks.shift();
@@ -205,7 +205,7 @@
     watch(null);
     N.done = false;
     N.racing = r.id;
-    if (r.kind === 'derby') { N.call('derbi', r); return; }
+    if (r.kind !== 'race') { N.call(r.kind === 'derby' ? 'derbi' : r.kind, r); return; }   // ishlar.js, quvish.js
     pick(r.ev, r.pts, r.name);
     N.quiz = r.quiz;
     race.solo = true;
@@ -288,6 +288,7 @@
     try {
       const r = await N.api('/api/neon/finish', { id, t: d.t, pos: d.pos });
       N.last = r;
+      N.call('natija', r, d, run);
       line(`${r.pay ? `<b>+${som(r.pay)}</b> · ` : r.left ? '' : 'Bugungi poyga mukofotlari tugadi · '}jadvalda ${r.place}-o'rin${r.better && r.old ? ` · o'zingizdan ${(r.old - d.t).toFixed(2)} s tez` : ''}`);
       if (r.place === 1 && r.better) { N.say('Rekord!', `${race.event.name} — jadvalda 1-o'rin`); cheer(); }
     } catch (e) { line(esc(e.message)); }
@@ -313,7 +314,7 @@
   function watchBar() {
     const f = app.koz;
     if (!f) return;
-    const html = `<small>TOMOSHA</small><b>${esc(f.n)}</b><span>${Math.round(f.speed * 3.6 || 0)} km/soat${f.busy ? ' · poygada' : ''}</span><button data-w="q" class="hot"><k>SPACE</k>👏 QARSAK</button><button data-w="x"><k>ESC</k>CHIQISH</button>`;
+    const html = `<small>TOMOSHA</small><b>${esc(f.n)}</b><span>${Math.round(f.speed * 3.6 || 0)} km/soat${f.busy ? ` · ${(N.HOLAT?.[f.busy] || 'Poygada').toLowerCase()}` : ''}</span><button data-w="q" class="hot"><k>SPACE</k>👏 QARSAK</button><button data-w="x"><k>ESC</k>CHIQISH</button>`;
     if (bar.dataset.html !== html) { bar.dataset.html = html; bar.innerHTML = html; }
   }
   let clapAt = 0;
@@ -358,7 +359,7 @@
     g.setTransform(D * s, 0, 0, D * s, (b.width / 2 - ox * s) * D, (b.height / 2 - oz * s) * D);
     const px = 1 / s;
     for (const m of [...N.marks, ...(N.showRadars ? N.data.radars.map((r) => ({ ...r, col: '#ffe14d' })) : [])]) dot(g, m.x, m.z, 6 * px, m.col || '#ffe14d', m.t, px);
-    for (const f of N.friends.values()) if (f.x !== undefined) dot(g, f.x, f.z, 7 * px, '#ff5d92', f.n, px);
+    for (const f of N.friends.values()) if (f.x !== undefined && !N.yashir?.has(f.k)) dot(g, f.x, f.z, 7 * px, '#ff5d92', f.n, px);
     if (N.way) line(g, N.way, '#ffb347', 4 * px);
     if (drawing) {
       line(g, drawing.pts.map(([i, j]) => [W(i), W(j)]), '#ff5d92', 6 * px);
@@ -472,7 +473,7 @@
     let html = '';
     if (r) {
       const who = r.pl.map((p) => `<li class="${p.left ? 'left' : ''}">${esc(p.n)}${p.k === r.me ? ' (siz)' : ''}</li>`).join('');
-      html += `<section class="xona"><small>${r.kind === 'derby' ? 'DERBI' : r.quiz ? 'SAVOLLI POYGA' : 'BIRGA POYGA'}</small><h2>${esc(r.name)}</h2><ul>${who}</ul><div>${r.state !== 'lobby' ? '' : r.host ? `<button class="hot" data-a="boshla"${r.pl.length < 2 ? ' disabled' : ''}>BOSHLASH</button>` : '<p>Boshlanishini kuting…</p>'}<button data-a="chiq">CHIQISH</button></div>${r.state === 'lobby' && r.host ? "<p>Pastdagi ro'yxatdan do'stingizni chaqiring.</p>" : ''}</section>`;
+      html += `<section class="xona"><small>${{ derby: 'DERBI', quvish: 'QUVISH', berkin: 'BERKINMACHOQ' }[r.kind] || (r.quiz ? 'SAVOLLI POYGA' : 'BIRGA POYGA')}</small><h2>${esc(r.name)}</h2><ul>${who}</ul><div>${r.state !== 'lobby' ? '' : r.host ? `<button class="hot" data-a="boshla"${r.pl.length < 2 ? ' disabled' : ''}>BOSHLASH</button>` : '<p>Boshlanishini kuting…</p>'}<button data-a="chiq">CHIQISH</button></div>${r.state === 'lobby' && r.host ? "<p>Pastdagi ro'yxatdan do'stingizni chaqiring.</p>" : ''}</section>`;
     } else {
       html += `<section class="xona">${racePick()}<div><button class="hot" data-a="yolgiz">YOLG'IZ BOSHLASH</button><button data-a="och">DO'STLAR BILAN</button><button data-a="derbi">DERBI</button><label><input type="checkbox" data-a="quiz"${N.quizOn ? ' checked' : ''}> Savolli poyga — to'g'ri javob nitro beradi</label></div></section>`;
     }
@@ -480,7 +481,7 @@
     if (!people.rows.length) return `${html}<p class="yoq">Saytda hali boshqa odam yo'q.</p>`;
     return html + people.rows.map((p) => {
       const f = N.friends.get(p.key), here = !!f || p.here, busy = r?.pl.some((q) => q.k === p.key);
-      return `<div class="odam ${here ? 'here' : p.on ? 'on' : ''}"><b>${esc(p.name)}</b><span>${here ? (f?.busy ? 'Poygada' : 'Shaharda') : p.on ? 'Saytda' : p.friend ? "Do'stingiz" : 'Hozir yo\'q'}</span><i>${busy ? '<em>SHU YERDA</em>' : `<button data-a="chaqir" data-k="${p.key}">CHAQIRISH</button>`}${here && f ? `<button data-a="bor" data-k="${p.key}">YONIGA</button><button data-a="kor" data-k="${p.key}">TOMOSHA</button>` : ''}</i></div>`;
+      return `<div class="odam ${here ? 'here' : p.on ? 'on' : ''}"><b>${esc(p.name)}</b><span>${here ? (f?.busy ? N.HOLAT?.[f.busy] || 'Poygada' : 'Shaharda') : p.on ? 'Saytda' : p.friend ? "Do'stingiz" : 'Hozir yo\'q'}</span><i>${busy ? '<em>SHU YERDA</em>' : `<button data-a="chaqir" data-k="${p.key}">CHAQIRISH</button>`}${here && f ? `<button data-a="bor" data-k="${p.key}">YONIGA</button><button data-a="kor" data-k="${p.key}">TOMOSHA</button>` : ''}</i></div>`;
     }).join('');
   };
   ACTS.dost = async (a, k, el) => {
@@ -569,7 +570,7 @@
   function tags() {
     requestAnimationFrame(tags);
     v3 ||= new G.THREE.Vector3();
-    const list = root.classList.contains('nohud') || app.ui || app.kino ? [] : app.extra.filter((f) => f.model?.root.visible && f !== app.koz);
+    const list = root.classList.contains('nohud') || app.ui || app.kino ? [] : app.extra.filter((f) => (f.model?.root.visible || f.busy === 2) && f !== app.koz && !N.yashir?.has(f.k));
     while (tagBox.children.length < list.length) tagBox.append(document.createElement('b'));
     [...tagBox.children].forEach((el, i) => {
       const f = list[i];
@@ -596,7 +597,7 @@
     };
     if (!race.active) for (const r of N.data.radars) put(r.x, r.z, '#ffe14d', 2.6, false);
     for (const q of N.marks) put(q.x, q.z, q.col || '#ffb347', 5, true);
-    for (const f of N.friends.values()) if (f.x !== undefined) put(f.x, f.z, '#ff5d92', 4.5, f.far < 900 || !!N.racing);
+    for (const f of N.friends.values()) if (f.x !== undefined && !N.yashir?.has(f.k)) put(f.x, f.z, '#ff5d92', 4.5, f.far < 900 || !!N.racing);
     void p;
     g.restore();
   }

@@ -1,0 +1,110 @@
+// «Mashqlar»: o'qish yo'li, sinov testi, qadam-baqadam, atamalar, haftalik loyiha, savol tuzish (oqish.js)
+.oq-bar { width: 100%; height: 10px; border: 0; border-radius: 99px; overflow: hidden; background: var(--surface-2); accent-color: var(--success);
+  &::-webkit-progress-bar { background: var(--surface-2); }
+  &::-webkit-progress-value { background: var(--success); border-radius: 99px; }
+  &.is-past::-webkit-progress-value { background: var(--danger); }
+}
+.oq-h3 { margin: 14px 0 6px; font-size: 14px; color: var(--muted); }
+.oq-matn { line-height: 1.6; }
+.oq-kod { margin: 8px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--field); font: 14px/1.55 ui-monospace, Consolas, monospace; overflow-x: auto; white-space: pre; }
+.oq-out { min-height: 44px; margin: 0; }
+.oq-bosqich.is-yopiq { opacity: .6; }
+.oq-bosqich.is-otdi { border-color: var(--success); }
+.oq-darslar { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.oq-dars { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; min-height: 52px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  b { display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: 50%; background: var(--field); }
+  .oq-bar { grid-column: 1 / -1; }
+  &:hover:not(:disabled) { border-color: var(--primary); }
+  &:disabled { opacity: .55; cursor: not-allowed; }
+  &.is-otdi b { background: var(--success); color: #06210f; }
+}
+.oq-savol { padding: 12px 14px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 14px;
+  & + & { margin-top: 10px; }
+  &.is-togri { border-left-color: var(--success); }
+  &.is-xato { border-left-color: var(--danger); }
+}
+.oq-xato { color: var(--danger); font-weight: 600; }
+.quiz-opt.is-pick { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary) inset; }
+.oq-test__bosh { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+.oq-vaqt { flex-shrink: 0; font-variant-numeric: tabular-nums; &.is-kam { color: var(--danger); } }
+.oq-nuqta { display: flex; flex-wrap: wrap; gap: 6px; }
+.oq-nuqta__b { width: 34px; height: 34px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 700; cursor: pointer;
+  &.is-bor { background: var(--field); border-color: var(--success); }
+  &.is-on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+}
+.oq-foiz { display: grid; grid-template-columns: 70px minmax(0, 1fr) 46px; gap: 10px; align-items: center; margin: 6px 0; }
+.oq-ikki { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; @media (max-width: 760px) { grid-template-columns: minmax(0, 1fr); } }
+.oq-qator { position: relative; margin: 0; padding: 10px 0 10px 44px; max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--field); font: 14px/1.7 ui-monospace, Consolas, monospace;
+  li { padding: 0 10px; white-space: pre; border-left: 3px solid transparent; &::marker { color: var(--muted); } }
+  li.is-on { background: color-mix(in srgb, var(--gold) 24%, transparent); border-left-color: var(--gold); }
+}
+.oq-ong { min-width: 0; .oq-h3:first-child { margin-top: 0; } }
+.oq-vars { display: grid; gap: 6px; }
+.oq-var { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; padding: 7px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2);
+  code { overflow-wrap: anywhere; text-align: right; }
+  &.is-yangi { border-color: var(--gold); }
+}
+.oq-tahrir { margin-top: 10px; textarea { width: 100%; } }
+.oq-izoh { min-height: 44px; margin: 12px 0 4px; font-weight: 600; }
+.oq-sur { width: 100%; accent-color: var(--primary); }
+.oq-karta { display: grid; place-items: center; width: 100%; min-height: 190px; margin: 8px 0; padding: 20px; border: 1px solid var(--border-strong); border-radius: 20px; background: var(--surface-2); color: var(--text); font: 700 22px/1.4 inherit; font-family: inherit; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.oq-karta__orqa { display: none; font-size: 19px; }
+.oq-karta.is-orqa { border-color: var(--success); .oq-karta__orqa { display: block; } .oq-karta__old { color: var(--muted); font-size: 15px; } }
+.oq-talab, .oq-var-list { display: grid; gap: 4px; margin: 8px 0; padding-left: 22px; .is-togri { color: var(--success); font-weight: 600; } .is-xato { color: var(--danger); font-weight: 600; } }
+.oq-forma { display: grid; gap: 10px; }
+.oq-variant { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; align-items: center; input[type="radio"] { width: 20px; height: 20px; accent-color: var(--success); } }
+.oq-oyna .dialog__box { width: 860px; max-width: 94vw; }
+
+// Ustoz: qiyin mavzular xaritasi va guruhlar jadvali (keng jadval kartaning ichida suriladi)
+#sx-ustoz,
+#sx-ustoz .sx-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qm-quti {
+  overflow-x: auto;
+  margin: 10px 0;
+}
+
+.qm {
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-size: 13px;
+
+  th {
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: bottom;
+    font-weight: 600;
+
+    small {
+      display: block;
+      color: var(--muted);
+      font-weight: 400;
+    }
+  }
+
+  tbody th {
+    position: sticky;
+    left: 0;
+    background: var(--surface-solid);
+    white-space: nowrap;
+  }
+
+  td {
+    min-width: 62px;
+    padding: 8px;
+    border-radius: 8px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &-jami > * {
+    font-weight: 700;
+  }
+
+  &--past { background: rgba(239, 68, 68, 0.28); }
+  &--orta { background: rgba(245, 158, 11, 0.26); }
+  &--yaxshi { background: rgba(34, 197, 94, 0.24); }
+  &--yoq { color: var(--muted); }
+}

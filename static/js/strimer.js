@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { chizuvchi, aks, kanvas, tozala, clamp, aralash, yumshoq, chiqish, sakrab, rangli, nurli } from 'strimer-asbob';
 import { yangiPC, aylantir, RGB, joyi, qismNamuna } from 'strimer-pc';
 import { yangiUy, neonMat, ekranJoyi, ekranHaddi, yonJoyi, YON, plaket, jihozNamuna, TOSIQ, KALIT, NB, PCJ, POCHTA, STOL } from 'strimer-uy';
-import { EK } from 'strimer-oyinlar';
+import { EK, homiyChiz } from 'strimer-oyinlar';
 import { surat } from 'strimer-seans';
 import { yangiIsh } from 'strimer-ish';
 import { yangiTel } from 'strimer-tel';
@@ -17,7 +17,7 @@ const $ = (s) => document.getElementById(s), D = JSON.parse($('malumot').textCon
 let H = D.holat;                                                      // kanal: pul, obuna, o'rnatilgan buyumlar, PC kuchi
 const son = (n) => Math.round(n).toLocaleString('ru').replace(/,/g, ' '), el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m !== undefined) e.textContent = m; return e; };
 const kut = (s) => new Promise((r) => setTimeout(r, s * 1000)), barmoq = matchMedia('(pointer: coarse)').matches;
-const PCSLOT = ['gpu', 'cpu', 'plata', 'sovutgich', 'ram', 'ssd', 'quvvat', 'korpus'], STOLSLOT = ['mikrofon', 'kamera', 'monitor', 'ekran', 'chiroq', 'klaviatura', 'sichqoncha', 'quloqchin', 'kreslo', 'internet', 'bezak'], TELSLOT = ['telefon', 'stabil', 'petlichka', 'powerbank', 'operator'], OY = D.korsat;
+const PCSLOT = ['gpu', 'cpu', 'plata', 'sovutgich', 'ram', 'ssd', 'quvvat', 'korpus'], STOLSLOT = ['mikrofon', 'kamera', 'monitor', 'ekran', 'chiroq', 'klaviatura', 'sichqoncha', 'quloqchin', 'kreslo', 'internet', 'bezak', 'studiya'], TELSLOT = ['telefon', 'stabil', 'petlichka', 'powerbank', 'operator'], OY = D.korsat;
 
 function xabar(matn, tur = '') { const d = el('div', tur, matn); $('xabar').append(d); while ($('xabar').children.length > 2) $('xabar').firstChild.remove(); setTimeout(() => d.remove(), 2600 + matn.length * 32); }
 async function api(yol, body) {
@@ -83,7 +83,7 @@ const JOYLAR = {
   pc: () => { const k = sigdir(.56, .58, 34), a = PCJ.ry + silkin.x * .16, c = [PCJ.x, STOL + .247, PCJ.z], d = k.d + .113; return nuqta([c[0] + sin(a) * d, c[1] + .06 + silkin.y * -.06, c[2] + cos(a) * d], c, 34, k.ox, k.oy); },
 };
 // Yangi jihozni ko'rsatish joylari
-const KORISH = { kreslo: [[1.35, 1.5, .5], [-.35, .62, -1.6]], internet: [[1.45, 1.25, -1.35], [1.5, .68, -2.76]], bezak: [[0, 1.55, 1.5], [0, 1.35, -3]], chiroq: [[0, 1.55, 1], [0, 1.35, -3]], monitor: [[.35, 1.35, -1.25], [0, 1.1, -2.66]], ekran: [[.35, 1.3, -1.2], [.32, 1.06, -2.66]], quloqchin: [[.5, 1.2, -1.7], [.42, .85, -2.5]], mikrofon: [[-.15, 1.25, -1.65], [-.42, .95, -2.5]], kamera: [[.2, 1.4, -1.75], [0, 1.24, -2.66]] };
+const KORISH = { kreslo: [[1.35, 1.5, .5], [-.35, .62, -1.6]], internet: [[1.45, 1.25, -1.35], [1.5, .68, -2.76]], bezak: [[0, 1.55, 1.5], [0, 1.35, -3]], studiya: [[2.1, 1.85, 2.55], [-1.05, 1.35, -1.6]], chiroq: [[0, 1.55, 1], [0, 1.35, -3]], monitor: [[.35, 1.35, -1.25], [0, 1.1, -2.66]], ekran: [[.35, 1.3, -1.2], [.32, 1.06, -2.66]], quloqchin: [[.5, 1.2, -1.7], [.42, .85, -2.5]], mikrofon: [[-.15, 1.25, -1.65], [-.42, .95, -2.5]], kamera: [[.2, 1.4, -1.75], [0, 1.24, -2.66]] };
 const korJoy = (s) => { const k = KORISH[s] || [[0, 1.32, -1.75], [.05, .8, -2.4]]; return nuqta(k[0], k[1], fovga(64, 42)); };
 
 let maqsad = JOYLAR.kirish, otish = null, hoz = { p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 60, ox: 0, oy: 0 };
@@ -137,7 +137,7 @@ async function kochaga() {
 }
 let kochdi = 0;
 async function kir(togri) {
-  if (rejim !== 'kirish' || band) return; band = true; ovozBoshla(); chal('eshik'); Object.assign(odam, { x: 0, z: 9.4, yaw: 0, pitch: -.02 }); await rejimQoy('yur', 1.5); await ichkariga(); if (togri || efirga) { await rejimQoy('otir', 1.2); if (efirga) { ish.och('youtube', { efir: efirga }); efirga = ''; } } else xabar(barmoq ? "Yorliqni bosing yoki pastdan tanlang" : "Yaqin borib E ni bosing yoki pastdan tanlang");
+  if (rejim !== 'kirish' || band) return; band = true; ovozBoshla(); chal('eshik'); Object.assign(odam, { x: 0, z: 9.4, yaw: 0, pitch: -.02 }); await rejimQoy('yur', 1.5); await ichkariga(); if (togri || efirga || birga) { await rejimQoy('otir', 1.2); if (birga) { const kim = birga; birga = ''; if (!await ish.taklifSora(kim)) xabar('Bu chaqiruv tugagan', 'xato'); } else if (efirga) { ish.och('youtube', { efir: efirga }); efirga = ''; } } else xabar(barmoq ? "Yorliqni bosing yoki pastdan tanlang" : "Yaqin borib E ni bosing yoki pastdan tanlang");
 }
 
 // ================================================================ Yurish
@@ -178,6 +178,7 @@ function yonChiz(k, ilova) {
   const x = k.x, e = ish.I.efir, l = ish.odamlar; x.textBaseline = 'middle'; const g = x.createLinearGradient(0, 0, 640, 360); g.addColorStop(0, '#1d1038'); g.addColorStop(1, '#0b0914'); x.fillStyle = g; x.fillRect(0, 0, 640, 360); if (pcOchiq || quvvat < .5) { x.fillStyle = '#020203'; x.fillRect(0, 0, 640, 360); k.t.needsUpdate = true; return; }
   if (ilova === 'obs') { x.drawImage(ek1.c, 20, 20, 384, 216); yoz(x, e ? 'JONLI' : 'OBS', 424, 44, 30, e ? '#ff5a6b' : '#fff'); yoz(x, son(e ? e.odam : H.obuna), 424, 100, 48, '#fff', 800, 200); yoz(x, e ? 'tomoshabin' : 'obunachi', 424, 140, 22, '#a9a3bd', 700); if (e) yoz(x, `${son(e.som)} so'm`, 424, 200, 30, '#ffce4a', 800, 200); const m = max(10, ...l), n = max(2, l.length); x.beginPath(); l.forEach((v, i) => x.lineTo(20 + i / (n - 1) * 600, 344 - v / m * 90)); x.strokeStyle = '#c4a8ff'; x.lineWidth = 5; x.stroke(); }
   else if (ilova === 'youtube') { x.fillStyle = e ? '#ff3b4e' : '#fff'; x.fillRect(0, 0, 640, 46); yoz(x, e ? `Chat · ${son(e.odam)} kishi` : 'YouTube', 20, 25, 26, e ? '#fff' : '#17131f'); if (e) ish.chatTar.slice(-7).forEach((c, i) => { yoz(x, c.ism, 20, 78 + i * 41, 23, c.rang); const w = x.measureText(c.ism).width; yoz(x, c.gap, 32 + w, 78 + i * 41, 23, '#e9e4f7', 500, 590 - w); }); else { yoz(x, H.nom, 320, 160, 56, '#fff', 800, 580, 'center'); yoz(x, `${son(H.obuna)} obunachi`, 320, 230, 32, '#c4a8ff', 700, 580, 'center'); } }
+  else if (ilova === 'studio') { yoz(x, 'Studio', 24, 40, 36, '#c4a8ff'); yoz(x, H.nom, 24, 120, 50, '#fff', 800, 590); yoz(x, e ? (ish.I.mehmon ? `Mehmon: ${ish.I.mehmon.nom}` : 'Jonli efir') : `${H.strim} ta strim`, 24, 178, 28, e ? '#ff5a6b' : '#a9a3bd', 700, 590); const n = H.yutuq?.kubok || 0; yoz(x, n ? `${n} ta kubok` : 'Kibersport sahnasi kutyapti', 24, 250, 30, '#ffce4a', 800, 590); (e?.homiylar || []).slice(0, 2).forEach((h, i) => homiyChiz(x, h, 24 + i * 290, 290, 46)); }
   else { yoz(x, 'Steam', 24, 34, 32, '#7fd0ff'); Object.keys(H.kutub.disk).slice(0, 6).forEach((o, i) => { x.drawImage(surat(o), 24 + i % 3 * 204, 70 + floor(i / 3) * 140, 184, 104); }); }
   k.t.needsUpdate = true;
 }
@@ -185,7 +186,7 @@ function yonChiz(k, ilova) {
 // ================================================================ Yuqori hisob
 let korPul = H.pul, korOb = H.obuna;
 function hisobYur(dt) { const y = (a, b) => abs(b - a) < 1 ? b : a + (b - a) * min(1, dt * 6); const p = y(korPul, H.pul), o = y(korOb, H.obuna); if (p !== korPul || !$('pul').dataset.b) { korPul = p; $('pul').textContent = son(p); $('pul').dataset.b = 1; } if (o !== korOb || !$('obuna').dataset.b) { korOb = o; $('obuna').textContent = son(o); $('obuna').dataset.b = 1; } }
-function holatQoy(h) { H = { ...H, ...h }; const n = Object.keys(H.ombor).length; $('omborSoni').hidden = !n; $('omborSoni').textContent = n; const q = kutilgan(); if (uy.knopka(H.knopka) || uy.pochta.visible !== q) { uy.pochta.visible = q; soya(); } }
+function holatQoy(h) { H = { ...H, ...h }; const n = Object.keys(H.ombor).length; $('omborSoni').hidden = !n; $('omborSoni').textContent = n; const q = kutilgan(); const sv = uy.sovrin(H.yutuq); if (uy.knopka(H.knopka) || sv || uy.pochta.visible !== q) { uy.pochta.visible = q; soya(); } }
 const kutilgan = () => D.plaket.filter((p) => H.obuna >= p).length > H.knopka;
 const zarb = () => { const h = $('pul').parentElement; h.classList.remove('zarb'); void h.offsetWidth; h.classList.add('zarb'); };
 
@@ -194,7 +195,7 @@ const fpsRang = (f) => f >= 55 ? 'fps2' : f >= 30 ? 'fps1' : 'fps0';
 function yakun(r, kocha) {
   const b = $('yakun'), dl = el('dl'); for (const [k, v] of [["Eng ko'p tomoshabin", son(r.eng)], ['Yangi obunachi', '+' + son(r.obuna)], ['Donatlar', r.donat + ' ta'], ['Efir vaqti', (r.sek > 59 ? `${floor(r.sek / 60)} daqiqa ` : '') + `${r.sek % 60} soniya`]]) dl.append(el('dt', '', k), el('dd', '', v)); const t = el('div', 'son tushum', '0'), q = el('div', 'qator'), tug_ = (m, s, f) => { const c = el('button', 'tug' + s, m); c.type = 'button'; c.onclick = f; return c; };
   q.append(tug_("Do'konga o'tish", ' tug--asosiy', () => { if (kocha) slot = 'telefon'; yolga('dokon'); }), kocha ? tug_("Ko'chada qolish", '', () => yolga('yur')) : tug_('Kompyuterga', '', () => yolga('otir'))); if (r.video) q.append(tug_("Yozuvini ko'rish", '', async () => { await yolga('otir'); ish.och('youtube', { video: r.video }); }));
-  b.replaceChildren(...(r.rekord && H.strim > 1 ? [el('span', 'rek', 'Yangi rekord!')] : []), el('h2', '', kocha ? "Ko'cha efiri tugadi" : 'Strim tugadi'), t, dl, q); b.hidden = false; rejimQoy('yakun', 1.5); chal(r.rekord ? 'rekord' : 'tugadi'); if (r.som && !kocha) tangaSoch(40); anim(1.4, (k) => { t.replaceChildren(son(r.som * k), el('small', '', "so'm donat")); }, chiqish);
+  const xl = r.xulosa?.length ? [el('ul', 'xulosa')] : []; for (const m of r.xulosa || []) xl[0].append(el('li', '', m)); b.replaceChildren(...(r.rekord && H.strim > 1 ? [el('span', 'rek', 'Yangi rekord!')] : []), el('h2', '', kocha ? "Ko'cha efiri tugadi" : 'Strim tugadi'), t, dl, ...xl, q); b.hidden = false; rejimQoy('yakun', 1.5); chal(r.rekord ? 'rekord' : 'tugadi'); if (r.som && !kocha) tangaSoch(40); anim(1.4, (k) => { t.replaceChildren(son(r.som * k), el('small', '', "so'm donat")); }, chiqish);
 }
 
 // YouTube qutisi: qopqog'i ochiladi, knopka ko'tariladi va devorga osiladi
@@ -233,11 +234,11 @@ async function sotibOl(s, d, t) {
   chal('oldi'); zarb(); holatQoy(r.holat); if (KAT[s].tur === 'pc') { xabar(`${KAT[s].d[d].nom} omborda. Endi PC'ga qo'ying`); band = false; rafChiz(); vitrinaChiz(); return; }
   if (KAT[s].tur === 'tel' || tashda) { if (KAT[s].tur !== 'tel') { uy.hammasi(H.buyum); soya(); } const n = KAT[s].d[d].nom; xabar(s === 'operator' ? `${n} yollandi. Ko'chada telefonni ushlab, yoningizda yuradi` : `${n} endi sizniki${r.eski ? `. Eskisi ${son(r.eski)} so'mga sotildi` : ''}`, 'zor'); band = false; rafChiz(); vitrinaChiz(); return; }
   // Xonaga qo'yiladi: do'kon chetga chiqadi, yangi jihoz ustidan tushadi
-  $('dokon').classList.add('chetda'); await kochir(() => korJoy(s), .8); uy.kreslo.visible = s === 'kreslo'; const eskiG = uy.bor[s]; if (eskiG) { chal('uchdi'); await anim(.35, (k) => eskiG.scale.setScalar(max(.001, 1 - k))); } uy.hammasi(H.buyum); const g = uy.bor[s]; if (s === 'kreslo') g.visible = true; else uy.kreslo.visible = false; const y0 = g.position.y; const yumaloq = s === 'bezak' || s === 'chiroq';
+  $('dokon').classList.add('chetda'); await kochir(() => korJoy(s), .8); uy.kreslo.visible = s === 'kreslo'; const eskiG = uy.bor[s]; if (eskiG) { chal('uchdi'); await anim(.35, (k) => eskiG.scale.setScalar(max(.001, 1 - k))); } uy.hammasi(H.buyum); const g = uy.bor[s]; if (s === 'kreslo') g.visible = true; else uy.kreslo.visible = false; const y0 = g.position.y; const yumaloq = s === 'bezak' || s === 'chiroq' || s === 'studiya';
   chal(yumaloq ? 'yondi' : 'chiq'); await anim(yumaloq ? .7 : .55, (k) => { g.position.y = y0 + (yumaloq ? 0 : (1 - k) * .35); if (yumaloq) oltin = (1 - k) * .6; }, yumaloq ? yumshoq : sakrab); g.position.y = y0; soya(); chal('tiq'); xabar(`${KAT[s].d[d].nom} qo'yildi${r.eski ? `. Eskisi ${son(r.eski)} so'mga sotildi` : ''}`, 'zor'); await kut(1.3); band = false; if (rejim !== 'dokon') return; uy.kreslo.visible = false; rafChiz(); vitrinaChiz(); $('dokon').classList.remove('chetda'); kochir(JOYLAR.dokon, .7);
 }
 // Buyum rasmi: shu sahnaning o'zida, chetda chiziladi (yorug'lik soni bir xil — qayta yig'ilmaydi)
-const rasmKesh = {}, namKam = new THREE.PerspectiveCamera(30, 440 / 319, .02, 60), NUR = Object.values(uy.nur), QARA = { gpu: [.35, .45, 1], ssd: [.4, .5, 1], ram: [.6, .35, 1], plata: [.35, .2, 1], cpu: [.35, .3, 1], quvvat: [.7, .5, 1], korpus: [.55, .22, 1], monitor: [.3, .18, 1], bezak: [.25, .16, 1], chiroq: [.2, .1, 1], ekran: [.3, .16, 1], klaviatura: [.25, 1.1, 1], sichqoncha: [.35, 1.1, 1], kreslo: [.7, .4, 1], internet: [.5, .7, 1], telefon: [.1, .12, 1], stabil: [.3, .15, 1], petlichka: [.25, .35, 1], powerbank: [.45, .3, 1], operator: [.35, .1, 1] };
+const rasmKesh = {}, namKam = new THREE.PerspectiveCamera(30, 440 / 319, .02, 60), NUR = Object.values(uy.nur), QARA = { gpu: [.35, .45, 1], ssd: [.4, .5, 1], ram: [.6, .35, 1], plata: [.35, .2, 1], cpu: [.35, .3, 1], quvvat: [.7, .5, 1], korpus: [.55, .22, 1], monitor: [.3, .18, 1], bezak: [.25, .16, 1], studiya: [.5, .3, 1], chiroq: [.2, .1, 1], ekran: [.3, .16, 1], klaviatura: [.25, 1.1, 1], sichqoncha: [.35, 1.1, 1], kreslo: [.7, .4, 1], internet: [.5, .7, 1], telefon: [.1, .12, 1], stabil: [.3, .15, 1], petlichka: [.25, .35, 1], powerbank: [.45, .3, 1], operator: [.35, .1, 1] };
 function namunalar(s, l) {
   const chizil = l.filter(([d, c]) => { const k = rasmKesh[s + d]; if (k) c.getContext('2d').drawImage(k, 0, 0, c.width, c.height); return !k; }); if (!chizil.length) return;
   const bekit = sahna.children.filter((o) => !NUR.includes(o) && !o.isLight && o.visible); bekit.forEach((o) => { o.visible = false; }); const nurlar = NUR.map((n) => [n, n.intensity, n.position.clone(), n.isSpotLight ? n.target.position.clone() : null]), aniqE = [sahna.environmentIntensity, sahna.fog, sahna.background, RGB.quvvat.value, RGB.oltin.value, ch.yakun.ekv.value];
@@ -301,7 +302,7 @@ function kanalOyna() {
   const l = [el('h2', '', 'Kanalim'), f, el('h3', '', 'Hisob'), el('p', '', `${son(H.obuna)} obunachi, ${H.strim} ta strim, eng ko'pi ${son(H.rekord)} tomoshabin. Jami donat: ${son(H.jami)} so'm.`)];
   if (D.owner) { const o = el('button', 'tug', "+1 000 000 so'm"); o.type = 'button'; o.style.marginTop = '8px'; o.onclick = async () => { try { holatQoy((await api('/owner', { ol: 1 })).holat); chal('oldi'); zarb(); kanalOyna(); if (rejim === 'dokon') { rafChiz(); vitrinaChiz(); } } catch (x) { xabar(x.message, 'xato'); } }; l.push(el('h3', '', 'Owner'), el('p', '', "Hamma narsani sinab ko'rish uchun. Buni faqat siz ko'rasiz."), o); } else { const g = el('form'), n = el('input'), t = el('button', 'tug', "O'tkazish"); n.type = 'number'; n.inputMode = 'numeric'; n.min = 100; n.step = 100; n.placeholder = "Necha so'm"; n.setAttribute('aria-label', "Necha so'm"); g.append(n, t); g.onsubmit = async (e) => { e.preventDefault(); try { const r = await api('/otkaz', { som: round(+n.value) }); holatQoy(r.holat); xabar(`Mahallaga ${son(r.som)} so'm o'tdi`, 'zor'); chal('oldi'); kanalOyna(); } catch (x) { xabar(x.message, 'xato'); } }; l.push(el('h3', '', "Mahallaga pul o'tkazish"), el('p', '', `Donat pulingizni Mahalladagi hisobga o'tkazasiz. Kuniga ${son(D.otkazKun)} so'mgacha, bugun ${son(max(0, D.otkazKun - H.otkazdi))} qoldi.`), g); g.style.marginTop = '10px'; } oynaOch(...l);
 }
-async function topOyna() { const u = el('ol', 'top'); oynaOch(el('h2', '', 'Top strimerlar'), u); try { const r = await api('/top'); if (!r.top.length) return u.append(el('p', '', "Hali hech kim strim qilmagan. Birinchi bo'ling!")); r.top.forEach((q, i) => { const li = el('li', q.men ? 'men' : ''), d = el('div'); d.append(el('b', '', q.nom), el('small', '', `${q.kim}, eng ko'pi ${son(q.rekord)} tomoshabin`)); li.append(el('b', '', i + 1), d, el('b', '', son(q.obuna))); u.append(li); }); } catch (x) { u.append(el('p', '', x.message)); } }
+async function topOyna() { const u = el('ol', 'top'), yl = el('button', 'tug', 'Yil strimeri'); yl.type = 'button'; yl.onclick = async () => { oyna.close(); if (rejim === 'kirish') await kir(1); else await yolga('otir'); ish.och('studio', 'yil'); }; oynaOch(el('h2', '', 'Top strimerlar'), u, yl); try { const r = await api('/top'); if (!r.top.length) return u.append(el('p', '', "Hali hech kim strim qilmagan. Birinchi bo'ling!")); r.top.forEach((q, i) => { const li = el('li', q.men ? 'men' : ''), d = el('div'); d.append(el('b', '', q.nom), el('small', '', `${q.kim}, eng ko'pi ${son(q.rekord)} tomoshabin`)); li.append(el('b', '', i + 1), d, el('b', '', son(q.obuna))); u.append(li); }); } catch (x) { u.append(el('p', '', x.message)); } }
 
 // ================================================================ Tugma, sichqoncha, barmoq
 const joys = { x: 0, y: 0 }, bosil = new Map(); let nishonda = null;
@@ -330,17 +331,25 @@ for (const b of $('yol').children) b.onclick = () => { ovozBoshla(); yolga(b.dat
 
 // ================================================================ Asosiy aylanish
 let oldin = 0;
+// Kibersport: uy o'rniga katta sahna chiziladi (strimer_arena.js faqat kerak bo'lganda yuklanadi)
+let arena = null;
+async function arenaga(r) {
+  if (band || arena) return; band = true; const qayt = async (tozalash) => { await parda(1); arena = null; tozalash?.(); muhit(.3, .035); ish.body(); joyla(); await parda(0); ish.och('studio', 'kiber'); };
+  try { const { yangiArena } = await import('strimer-arena'); await parda(1); ish.qoyvor(); muhit(0, .02); arena = await yangiArena({ D, el, son, api, xabar, chal, barmoq, joy: $('arena'), get H() { return H; }, holatQoy, chiqish: qayt }, r); ch.chiz(arena.sahna, arena.kam, soniya); await parda(0); } catch (x) { arena = null; await parda(0); throw x; } finally { band = false; }
+}
 function kadr(ms) {
   requestAnimationFrame(kadr); const xom = (ms - oldin) / 1000; oldin = ms; if (document.hidden) return; moslash(xom); const dt = clamp(xom, .001, .05); soniya += dt;
+  if (arena) { animYur(dt); arena.kadr(dt); return ch.chiz(arena.sahna, arena.kam, soniya); }
   yurish(dt); tashYangi(); tel.yur(dt); animYur(dt); const yaqinE = hypot(odam.x, odam.z - 3.1) < 1.9 && rejim === 'yur' ? 1 : 0; if (yaqinE !== eshik) { eshik = yaqinE; chal('eshik'); } if (abs(uy.eshik - eshik) > .02 && floor(ms / 90) !== floor((ms - xom * 1000) / 90)) soya();
   yonT = max(0, yonT - dt); oltin = max(0, oltin - dt * .55); RGB.vaqt.value += dt; RGB.oltin.value = min(1, oltin); RGB.quvvat.value += (quvvat - RGB.quvvat.value) * min(1, dt * (quvvat ? 2.2 : 7)); aylantir(dt, RGB.quvvat.value * (ish.I.holat === 'oyin' ? 1.5 : 1)); pc.yangila(dt);
-  uy.yangila(soniya, dt, { eshik, chiroq, quvvat: 1, oltin: min(1, oltin) }); const b = H.buyum.korpus, ich = rejim === 'pc' ? 1 : 0; uy.nur.pc.intensity += ((ich ? (pc.eshikM ? .62 : b ? .3 : .08) : [0, .05, .09, .13][b] * RGB.quvvat.value) - uy.nur.pc.intensity) * min(1, dt * 4); uy.nur.pc.position.z += (PCJ.z + (ich ? .55 : .2) - uy.nur.pc.position.z) * min(1, dt * 4); uy.nur.ekran.intensity = pcOchiq ? .05 : .5 + (ish.I.efir ? .5 : 0); if (quti3.visible) quti3.material.opacity = .55 + .45 * sin(soniya * 7);
+  uy.yangila(soniya, dt, { eshik, chiroq, quvvat: 1, oltin: min(1, oltin), efir: !!ish.I.efir }); const b = H.buyum.korpus, ich = rejim === 'pc' ? 1 : 0; uy.nur.pc.intensity += ((ich ? (pc.eshikM ? .62 : b ? .3 : .08) : [0, .05, .09, .13][b] * RGB.quvvat.value) - uy.nur.pc.intensity) * min(1, dt * 4); uy.nur.pc.position.z += (PCJ.z + (ich ? .55 : .2) - uy.nur.pc.position.z) * min(1, dt * 4); uy.nur.ekran.intensity = pcOchiq ? .05 : .5 + (ish.I.efir ? .5 : 0); if (quti3.visible) quti3.material.opacity = .55 + .45 * sin(soniya * 7);
   silkin.x += (sich.x - silkin.x) * min(1, dt * 3); silkin.y += (sich.y - silkin.y) * min(1, dt * 3); kamera(dt); ekranlar(dt); yorliqlar(); hisobYur(dt); tangaYur(dt); uchqunYur(dt); ch.chiz(sahna, kam, soniya);
 }
-ish = yangiIsh({ D, KAT, $, el, son, api, xabar, barmoq, ekranda, yolga, rejimQoy, holatQoy, tangaSoch, zarb, yakun, kutilgan, pochtaOch, muhit, yonSoni, joyla: () => joyla(), qayta: () => { ish?.body(); joyla(); }, oltin: (v) => { oltin = max(oltin, v); }, dokon: (s) => { if (s) slot = s; yolga('dokon'); }, get H() { return H; }, get rejim() { return rejim; }, get joy() { return joy; } });
+ish = yangiIsh({ D, KAT, $, el, son, api, xabar, barmoq, ekranda, yolga, rejimQoy, holatQoy, tangaSoch, zarb, yakun, kutilgan, pochtaOch, muhit, yonSoni, joyla: () => joyla(), qayta: () => { ish?.body(); joyla(); }, arena: arenaga, oltin: (v) => { oltin = max(oltin, v); }, dokon: (s) => { if (s) slot = s; yolga('dokon'); }, get H() { return H; }, get rejim() { return rejim; }, get joy() { return joy; } });
 tel = yangiTel({ D, KAT, $, el, son, api, xabar, barmoq, odam, sahna, ch, uy, pc, rejimQoy, holatQoy, yakun, bandmi: () => ish.bandmi(), diskYangi: () => ish.diskYangi(), toxta: () => { tug.clear(); joys.x = joys.y = 0; }, get H() { return H; }, get rejim() { return rejim; }, get band() { return band; } });
 let efirga = new URLSearchParams(location.search).get('efir') || ''; if (efirga) { $('t-kir').textContent = "Efirni ko'rish"; history.replaceState(null, '', location.pathname); }
+let birga = new URLSearchParams(location.search).get('birga') || ''; if (birga) { $('t-kir').textContent = "Birga strimga qo'shilish"; history.replaceState(null, '', location.pathname); }
 document.body.dataset.rejim = rejim = 'kirish'; holatQoy({}); olcham(); hoz = { ...hoz, ...maqsad() }; EK.stol(ek1.x, 0, H); ek1.t.needsUpdate = true; nbChiz(); uy.yon.forEach((_, i) => yonChiz([ek2, ek3][i], ish.E[i + 2].ilova));
 ch.chiz(sahna, kam, 0); requestAnimationFrame((ms) => { oldin = ms; requestAnimationFrame(kadr); setTimeout(() => $('parda').classList.add('ketdi'), 250); });
 document.fonts?.ready.then(() => { nbT = 9; });
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.__s = { get H() { return H; }, get efir() { return ish.I.efir; }, get rejim() { return rejim; }, get band() { return band; }, ish, tel, odam, uy, pc, ch, kam, sahna, holatQoy, rejimQoy, yolga, pochtaOch, ekranlarJoyi, chol: () => tezO, donat: (som, zor) => ish.donatQosh({ id: 999, ism: 'neon_fox', som, zor, gap: 'Yangi videokartaga' }), aniq: () => [aniq, ch.past] };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.__s = { get H() { return H; }, get efir() { return ish.I.efir; }, get rejim() { return rejim; }, get band() { return band; }, get arena() { return arena; }, ish, tel, odam, uy, pc, ch, kam, sahna, holatQoy, rejimQoy, yolga, pochtaOch, ekranlarJoyi, chol: () => tezO, donat: (som, zor) => ish.donatQosh({ id: 999, ism: 'neon_fox', som, zor, gap: 'Yangi videokartaga' }), aniq: () => [aniq, ch.past] };

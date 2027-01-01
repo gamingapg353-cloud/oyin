@@ -16,6 +16,7 @@ from flask import Blueprint, jsonify, request
 from werkzeug.security import generate_password_hash
 
 import config
+from game_fun import TASHKENT
 from core import (avatar_url, bump_session_version, current_user, get_db, get_setting, login_required,
                   owner_required, set_setting)
 
@@ -50,7 +51,7 @@ def deadline_mark(db, hw_id: int, user_id: int) -> int:
     row = db.execute("SELECT deadline FROM homeworks WHERE id = ?", (hw_id,)).fetchone()
     if not row or not row["deadline"]:
         return 0
-    late = datetime.now() > datetime.fromisoformat(row["deadline"])
+    late = datetime.now(TASHKENT).replace(tzinfo=None) > datetime.fromisoformat(row["deadline"])   # muddat Toshkent vaqtida yoziladi, server soati esa boshqa
     points = DEADLINE_PENALTY if late else DEADLINE_BONUS
     cur = db.execute("INSERT OR IGNORE INTO deadline_marks (homework_id, user_id, points, at) VALUES (?, ?, ?, ?)",
                      (hw_id, user_id, points, time.time()))

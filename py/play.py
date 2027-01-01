@@ -406,6 +406,9 @@ def _src_project(db, ref):
 # --------------------------------------------------------------------------- #
 #  Sertifikat: kursning hamma darsini o'tgan o'quvchiga
 # --------------------------------------------------------------------------- #
+YOL_CERT = 0        # kurs emas, «O'qish yo'li» sertifikati
+
+
 def _cert_code(key: str, course: int) -> str:
     sig = hmac.new(current_app.secret_key.encode(), f"cert:{key}:{course}".encode(), hashlib.sha256).hexdigest()[:8]
     return f"{key}-{course}-{sig}"
@@ -423,6 +426,11 @@ def certificates(db, key: str) -> list:
         if n == len(lessons):
             out.append({"course": c["id"], "title": c["title"], "emoji": c["emoji"], "lessons": n, "date": last,
                         "score": round(avg or 0), "code": _cert_code(key, c["id"])})
+    import oqish
+    tugadi = oqish.tugatdi(db, key)                      # HTML → CSS → JS → Python yo'li
+    if tugadi:
+        out.append({"course": YOL_CERT, "title": "Dasturlash yo'li: HTML, CSS, JS, Python", "emoji": "🛤️", "lessons": 16, "date": tugadi,
+                    "score": oqish.ortacha(db, key), "code": _cert_code(key, YOL_CERT)})
     return out
 
 

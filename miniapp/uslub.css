@@ -256,6 +256,19 @@ button.qator:active { background: rgba(255, 255, 255, .04); }
 .svet.yashil { background: #15803d; }
 .svet.kut { background: #7f1734; }
 .svet.bosh { background: var(--bet-2); }
+.ilon-kod { background: var(--bet-2); border-radius: 18px; padding: 10px 14px; display: grid; gap: 4px; min-height: 62px; transition: background .3s; }
+.ilon-kod p { display: flex; align-items: center; gap: 10px; margin: 0; }
+.ilon-kod small { flex: 1; }
+.ilon-kod b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ilon-kod i { color: #fb7185; font-style: normal; letter-spacing: 2px; }
+.ilon-kod s { color: rgba(148, 163, 184, .35); text-decoration: none; }
+.ilon-kod.tayyor { background: #15803d; }
+.ilon-kod div { display: flex; flex-wrap: wrap; gap: 4px 8px; font: 700 16px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+.ilon-kod span { opacity: .45; }
+.ilon-kod span.bor, .ilon-kod span.shu { opacity: 1; }
+.ilon-kod span.shu { color: #facc15; }
+#ilon { flex: 1; min-height: 380px; width: 100%; border-radius: 24px; touch-action: none; display: block; background: #0b1430; }
+.karta-rasm { display: block; width: 100%; border-radius: 22px; -webkit-touch-callout: default; user-select: auto; }
 #minora { flex: 1; min-height: 300px; width: 100%; border-radius: 24px; touch-action: none; display: block; background: #0b1430; }
 .avto { display: grid; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--chiziq); }
 .avto > div:first-child { display: flex; align-items: center; gap: 12px; }

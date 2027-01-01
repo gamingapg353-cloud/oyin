@@ -28,7 +28,8 @@ LINK_TTL = 15 * 60        # owner ulash havolasi
 WAIT_TTL = 10 * 60        # «Ustozga xabar» bosilgandan keyin matn kutiladi
 MSG_DAY = 3               # bir odam kuniga ustozga nechta xabar yubora oladi
 ALERT_BURST = 30          # 10 daqiqada owner'ga ko'pi bilan
-CMDS_VER = "5"
+CMDS_VER = "6"
+UPDATES = ["message", "callback_query"]   # Telegram bizga nimalarni yuboradi
 RETRY = 300               # yo'l yopiq bo'lsa, soniyada bir qayta urinish
 KEEP_SECS = 3 * 86400     # navbatdagi xabar shuncha turadi
 KEEP_MAX = 200
@@ -40,15 +41,20 @@ BTN_QUIZ = "🎯 Viktorina"
 BTN_MSG = "✍️ Ustozga xabar"
 BTN_REPORT = "📊 Hisobot"
 BTN_HELP = "ℹ️ Yordam"
-KEYBOARD = {"keyboard": [[{"text": BTN_GAME}], [{"text": BTN_QUIZ}, {"text": BTN_MSG}], [{"text": BTN_REPORT}, {"text": BTN_HELP}]],
+BTN_DAILY = "❓ Kunlik savol"
+BTN_WEEK = "🏆 Haftam"
+KEYBOARD = {"keyboard": [[{"text": BTN_GAME}], [{"text": BTN_DAILY}, {"text": BTN_WEEK}], [{"text": BTN_QUIZ}, {"text": BTN_MSG}], [{"text": BTN_REPORT}, {"text": BTN_HELP}]],
             "resize_keyboard": True, "is_persistent": True}
-BUTTONS = {BTN_GAME.lower(): "oyin", BTN_QUIZ.lower(): "viktorina", BTN_MSG.lower(): "xabar", BTN_REPORT.lower(): "hisobot", BTN_HELP.lower(): "yordam"}
+BUTTONS = {BTN_GAME.lower(): "oyin", BTN_QUIZ.lower(): "viktorina", BTN_MSG.lower(): "xabar", BTN_REPORT.lower(): "hisobot", BTN_HELP.lower(): "yordam",
+           BTN_DAILY.lower(): "savol", BTN_WEEK.lower(): "natija"}
 WORDS = {"oyin": "oyin", "o'yin": "oyin", "poyga": "oyin", "game": "oyin", "ai": "oyin", "viktorina": "viktorina", "викторина": "viktorina", "quiz": "viktorina", "kahoot": "viktorina", "kod": "viktorina",
          "pin": "viktorina", "hisobot": "hisobot", "hisob": "hisobot", "hisoblar": "hisobot", "hisobim": "hisobot", "yordam": "yordam", "help": "yordam", "menu": "yordam", "salom": "start",
-         "assalomu alaykum": "start", "bekor": "bekor", "stop": "stop"}
-COMMANDS = [("oyin", "🏁 Neon mini poyga va AI"), ("viktorinapin", "🎯 Viktorina: PIN yozing → kirish kodini olasiz"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
-            ("hisobot", "📊 Ota-ona: haftalik hisobot"), ("obuna", "🔔 Viktorina boshlansa xabar berish"),
+         "assalomu alaykum": "start", "bekor": "bekor", "stop": "stop", "savol": "savol", "kunlik savol": "savol",
+         "natija": "natija", "haftam": "natija", "natijam": "natija"}
+COMMANDS = [("oyin", "🏁 Neon mini poyga va AI"), ("savol", "❓ Kunlik savol: 🔥 va so'm"), ("natija", "🏆 Haftalik natijam"), ("viktorinapin", "🎯 Viktorina: PIN yozing → kirish kodini olasiz"), ("xabar", "✍️ Ustozga xabar, taklif yoki shikoyat"),
+            ("hisobot", "📊 Ota-ona: haftalik hisobot"), ("obuna", "🔔 Har kuni savol, viktorina boshlansa xabar"),
             ("stop", "🔕 Xabarlarni to'xtatish"), ("yordam", "ℹ️ Yordam")]
+GROUP_COMMANDS = [("viktorina", "🎯 Guruhda viktorina (html, css, js, python)"), ("tugat", "🏁 Viktorinani tugatish")]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tg_chats (
@@ -201,6 +207,7 @@ def setup(token: str) -> dict:
             main_ok = main_ok or (scope == "all_private_chats" and not lang)
         else:
             errors.append(str(res.get("description") or res.get("error_code") or "?"))
+    _post(token, "setMyCommands", {"commands": [{"command": c, "description": d} for c, d in GROUP_COMMANDS], "scope": {"type": "all_group_chats"}}, timeout=15)
     if get_setting("mini_url"):   # havola shu yerda qo'yilmagan bo'lsa — tugmaga tegilmaydi: owner uni BotFather'da o'zi sozlaydi
         _post(token, "setChatMenuButton", menu_button(), timeout=15)
     if main_ok:
@@ -219,11 +226,13 @@ def check_hook(token: str, site: str) -> list | None:
     want, secret, out = f"https://{site}/tg/hook", get_setting("tg_secret"), []
     res = _post(token, "getWebhookInfo", {}, timeout=15)
     info = res.get("result") or {}
-    if res.get("ok") and info.get("url") != want and secret:
+    eski = info.get("url") == want and "callback_query" not in (info.get("allowed_updates") or UPDATES)   # tugmalar bosilishi kelmayapti
+    if res.get("ok") and (info.get("url") != want or eski) and secret:
         before = re.sub(r"^https?://([^/]+).*$", r"\1", str(info.get("url") or ""))
-        out.append(f"ℹ️ Bot avval boshqa joyga ulangan edi: {before}" if before else
-                   "ℹ️ Bot avval hech qayerga ulanmagan edi — bu token boshqa dasturda (masalan, alohida bot serverida) ham ishlatilayotgan bo'lishi mumkin")
-        hook = _post(token, "setWebhook", {"url": want, "secret_token": secret, "allowed_updates": ["message"]}, timeout=15)
+        if not eski:
+            out.append(f"ℹ️ Bot avval boshqa joyga ulangan edi: {before}" if before else
+                       "ℹ️ Bot avval hech qayerga ulanmagan edi — bu token boshqa dasturda (masalan, alohida bot serverida) ham ishlatilayotgan bo'lishi mumkin")
+        hook = _post(token, "setWebhook", {"url": want, "secret_token": secret, "allowed_updates": UPDATES}, timeout=15)
         if hook.get("ok") or hook.get("error_code"):
             out.append("🔧 Bot saytga qayta ulandi" if hook.get("ok") else f"⚠️ Bot saytga ulanmadi: {str(hook.get('description') or '')[:120]}")
             res = _post(token, "getWebhookInfo", {}, timeout=15)
@@ -261,9 +270,10 @@ def tick(db) -> None:
             with app.app_context():
                 if not flush(get_db()):
                     return
-                if get_setting("tg_cmds") != CMDS_VER and setup(token).get("down"):
+                yangi = get_setting("tg_cmds") != CMDS_VER
+                if yangi and setup(token).get("down"):
                     return
-                if get_setting("tg_rehook") and get_setting("tg_site"):
+                if (yangi or get_setting("tg_rehook")) and get_setting("tg_site"):
                     check_hook(token, get_setting("tg_site"))
         except Exception as err:  # noqa: BLE001
             print("[tg tick]", type(err).__name__)
@@ -368,7 +378,10 @@ def _help(owner: bool) -> str:
              f"{BTN_GAME} — 60 soniyalik poyga: ball yig'ing, so'm yuting, AI'ga savol bering",
              f"{BTN_MSG} — ustozga savol, taklif yoki shikoyat yozish (javobi shu yerga keladi)",
              f"{BTN_REPORT} — " + ("hamma o'quvchilarning hisobi" if owner else "ota-onalar uchun farzandining haftalik hisoboti"),
-             "/obuna — viktorina boshlanganda xabar beraman", "/stop — xabarlarni to'xtatish"]
+             f"{BTN_DAILY} — har kuni bitta savol: to'g'ri javobga so'm va 🔥",
+             f"{BTN_WEEK} — haftalik natijangiz va kartochkasi",
+             "/obuna — kunlik savolni o'zim yuboraman, viktorina boshlanganda ham aytaman", "/stop — xabarlarni to'xtatish",
+             "Meni guruhga qo'shsangiz, /viktorina deb yozing: hamma birga o'ynaydi"]
     if owner:
         lines += ["", "👑 Siz — sayt egasisiz:", "/hisobot — hammaning hisobi (/hisobot Ali — bitta odamniki)", "/holat — saytning hozirgi holati",
                   "Kimdir xabar yozsa — o'sha xabarga «Reply» qilib javob yozing, men unga yetkazaman."]
@@ -553,6 +566,12 @@ def on_message(db, msg: dict) -> None:
     import portal
     chat = msg.get("chat") if isinstance(msg.get("chat"), dict) else {}
     chat_id = chat.get("id")
+    if chat.get("type") in ("group", "supergroup") and isinstance(chat_id, int):
+        import tg_xabar
+        javob = tg_xabar.guruh(db, msg)
+        if javob:
+            g.tg_answer = javob
+        return
     if chat.get("type") != "private" or not isinstance(chat_id, int):
         return
     g.tg_chat = chat_id
@@ -626,15 +645,19 @@ def on_message(db, msg: dict) -> None:
         rows = db.execute("SELECT user_id FROM tg_parents WHERE chat_id = ?", (chat_id,)).fetchall()
         _send(chat_id, "\n\n———\n\n".join(filter(None, (portal.report_text(db, r["user_id"]) for r in rows)))
               or "Hisobot ota-onalar uchun. Ustoz bergan havolani oching — farzandingizga ulanasiz.", keyboard=True)
+    elif cmd in ("savol", "natija"):
+        import tg_xabar
+        matn, tugmalar = (tg_xabar.savol_xabari if cmd == "savol" else tg_xabar.natija_xabari)(db, chat_id)
+        _send(chat_id, matn, tugmalar, keyboard=not tugmalar)
     elif cmd == "obuna":
-        db.execute("UPDATE tg_chats SET quiz = 1 WHERE chat_id = ?", (chat_id,))
+        db.execute("UPDATE tg_chats SET quiz = 1, savol = 1 WHERE chat_id = ?", (chat_id,))
         db.commit()
-        _send(chat_id, "🔔 Yaxshi! Jonli viktorina boshlanganda PIN'ini shu yerga yuboraman.\nTo'xtatish: /stop", keyboard=True)
+        _send(chat_id, "🔔 Yaxshi! Har kuni soat 16:00 da kunlik savolni, jonli viktorina boshlanganda esa PIN'ini shu yerga yuboraman.\nTo'xtatish: /stop", keyboard=True)
     elif cmd == "stop":
-        db.execute("UPDATE tg_chats SET quiz = 0, wait = NULL WHERE chat_id = ?", (chat_id,))
+        db.execute("UPDATE tg_chats SET quiz = 0, savol = 0, wait = NULL WHERE chat_id = ?", (chat_id,))
         had = db.execute("DELETE FROM tg_parents WHERE chat_id = ?", (chat_id,)).rowcount
         drop(db, chat_id)
-        _send(chat_id, "🔕 To'xtatildi: viktorina xabarlari" + (" va haftalik hisobot" if had else "") + " kelmaydi.\nQayta yoqish: /obuna", keyboard=True)
+        _send(chat_id, "🔕 To'xtatildi: kunlik savol va viktorina xabarlari" + (" va haftalik hisobot" if had else "") + " kelmaydi.\nQayta yoqish: /obuna", keyboard=True)
     elif cmd == "holat" and owner:
         _send(chat_id, _status(), keyboard=True)
     elif cmd is None and waiting:

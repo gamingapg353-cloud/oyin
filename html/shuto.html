@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{{ asset('shuto/shahar.css') }}">
 <link rel="stylesheet" href="{{ asset('shuto/uylar.css') }}">
 <link rel="stylesheet" href="{{ asset('shuto/jonli.css') }}">
+<link rel="stylesheet" href="{{ asset('shuto/rejim.css') }}">
 <link rel="stylesheet" href="{{ asset('css/garaj.css') }}"></head>
 <body><canvas id="c"></canvas><div id="ui"></div>
 <!-- O'yinchining Mahalladagi mashinalari (py/game_shuto.py) -->
@@ -18,4 +19,8 @@
 <script src="{{ asset('shuto/jonli.js') }}"></script>
 <script src="{{ asset('shuto/haydash.js') }}"></script>
 <script src="{{ asset('shuto/ishlar.js') }}"></script>
+<script src="{{ asset('shuto/rejim.js') }}"></script>
+<script src="{{ asset('shuto/quvish.js') }}"></script>
+<script src="{{ asset('shuto/musobaqa.js') }}"></script>
+<script src="{{ asset('shuto/radio.js') }}" data-ovoz="{{ asset('js/radio_ovoz.js') }}"></script>
 <script src="{{ asset('shuto/shahar.js') }}" data-kvartal="{{ asset('shuto/kvartal.js') }}" data-ustaxona="{{ asset('shuto/ustaxona.js') }}" data-avto='{% include 'avto.json' %}'></script></body></html>

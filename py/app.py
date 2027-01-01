@@ -63,13 +63,18 @@ import game_olam
 import game_hodisa
 import game_yol
 import game_maydon
+import game_bayram
+import game_dostlar
 import game_kod
 import oylik
 import game_shuto
 import game_garaj
 import game_neon
+import game_mashina
+import game_neon2
 import game_strim
 import game_strim_yt
+import game_strim2
 import site_tilla
 import kod_oyin
 import josus
@@ -79,6 +84,8 @@ import mini
 import mini_plus  # noqa: F401 — manzillari mini.bp ga qo'shiladi
 import site_plus
 import learn
+import oqish
+import ustoz
 import portal
 import tts
 import ai_backup
@@ -162,13 +169,18 @@ app.register_blueprint(game_olam.bp)
 app.register_blueprint(game_hodisa.bp)
 app.register_blueprint(game_yol.bp)
 app.register_blueprint(game_maydon.bp)
+app.register_blueprint(game_bayram.bp)
+app.register_blueprint(game_dostlar.bp)
 app.register_blueprint(game_kod.bp)
 app.register_blueprint(oylik.bp)
 app.register_blueprint(game_shuto.bp)
 app.register_blueprint(game_garaj.bp)
 app.register_blueprint(game_neon.bp)
+app.register_blueprint(game_neon2.bp)
+app.register_blueprint(game_mashina.bp)
 app.register_blueprint(game_strim.bp)
 app.register_blueprint(game_strim_yt.bp)
+app.register_blueprint(game_strim2.bp)
 app.register_blueprint(site_tilla.bp)
 app.register_blueprint(kod_oyin.bp)
 app.register_blueprint(josus.bp)
@@ -190,6 +202,8 @@ app.register_blueprint(game_life.bp)
 app.register_blueprint(game_city.bp)
 app.register_blueprint(game_town.bp)
 app.register_blueprint(learn.bp)
+app.register_blueprint(oqish.bp)
+app.register_blueprint(ustoz.bp)
 app.register_blueprint(portal.bp)
 app.register_blueprint(tts.bp)
 app.register_blueprint(ai_backup.bp)

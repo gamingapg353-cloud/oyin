@@ -1,0 +1,363 @@
+// Mashinalar olami (game_mashina.js, game_ichki.js)
+.mx-hud {
+  position: fixed;
+  top: 150px;
+  left: 50%;
+  z-index: 12;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  @media (max-width: 560px) {
+    top: 196px;
+    font-size: 17px;
+  }
+}
+
+.mx-stikerlar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.mx-stiker {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2;
+    border-radius: 9px;
+    background: repeating-conic-gradient(rgba(127, 127, 127, 0.28) 0 25%, transparent 0 50%) 0 / 16px 16px;
+    object-fit: contain;
+  }
+
+  small {
+    color: var(--muted);
+  }
+}
+
+.mx-muharrir {
+  display: grid;
+  gap: 10px;
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--primary);
+  }
+}
+
+.mx-tuval {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: repeating-conic-gradient(rgba(127, 127, 127, 0.22) 0 25%, transparent 0 50%) 0 / 20px 20px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+// ---------------- Ichki sahnalar ----------------
+.ichki {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  color: #f8fafc;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &__maydon {
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  &__bosh {
+    position: absolute;
+    top: unquote("max(12px, env(safe-area-inset-top))");
+    right: 14px;
+    left: 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+
+    .btn {
+      pointer-events: auto;
+    }
+  }
+
+  &__nom {
+    display: grid;
+    padding: 8px 16px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.72);
+
+    strong {
+      font-size: 17px;
+    }
+
+    small {
+      color: #cbd5e1;
+      font-size: 13px;
+    }
+  }
+
+  &__xabar {
+    position: absolute;
+    top: 84px;
+    left: 50%;
+    width: max-content;
+    max-width: unquote("min(620px, calc(100% - 28px))");
+    margin: 0;
+    padding: 9px 16px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.84);
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: center;
+    transform: translateX(-50%);
+    pointer-events: none;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &.is-ok {
+      background: rgba(6, 95, 70, 0.92);
+    }
+
+    &.is-xato {
+      background: rgba(153, 27, 27, 0.92);
+    }
+  }
+
+  &__panel {
+    position: absolute;
+    right: 14px;
+    bottom: unquote("max(14px, env(safe-area-inset-bottom))");
+    left: 14px;
+    display: grid;
+    gap: 10px;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 12px;
+    border-radius: 18px;
+    background: rgba(15, 23, 42, 0.8);
+
+    small {
+      color: #cbd5e1;
+    }
+
+    .is-xira {
+      opacity: 0.55;
+    }
+  }
+
+  &__qator {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  &__tugma {
+    display: grid;
+    flex: 1 0 auto;
+    align-content: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 8px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    strong {
+      font-size: 14px;
+      white-space: nowrap;
+    }
+
+    small {
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    &:hover:not(:disabled),
+    &:focus-visible {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    &.is-on {
+      border-color: #fbbf24;
+      background: rgba(251, 191, 36, 0.24);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  &__narx {
+    color: #6ee7b7;
+  }
+
+  &__kuch {
+    position: relative;
+    overflow: hidden;
+    padding: 5px 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    font-size: 13px;
+
+    i {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: rgba(251, 191, 36, 0.42);
+      transition: width 0.6s;
+    }
+
+    span {
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  &__ranglar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__rang {
+    width: 40px;
+    height: 40px;
+    border: 2px solid rgba(127, 127, 127, 0.5);
+    border-radius: 50%;
+    cursor: pointer;
+
+    &.is-on {
+      outline: 3px solid #fbbf24;
+      outline-offset: 2px;
+    }
+  }
+
+  &__chok {
+    position: relative;
+    height: 30px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, #b91c1c, #f59e0b 40%, #22c55e 46%, #22c55e 54%, #f59e0b 60%, #b91c1c);
+
+    i {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 6px;
+      border-radius: 4px;
+      background: #fff;
+      box-shadow: 0 0 0 2px #0f172a;
+      transform: translateX(-50%);
+    }
+  }
+
+  &__parda {
+    position: absolute;
+    inset: 0;
+    background: #020617;
+    opacity: 0;
+    transition: opacity 0.9s;
+    pointer-events: none;
+
+    &.is-on {
+      opacity: 1;
+    }
+  }
+
+  @media (max-height: 460px) {
+    &__xabar {
+      top: 62px;
+      font-size: 13px;
+    }
+
+    &__panel {
+      gap: 6px;
+      padding: 8px 10px;
+    }
+
+    &__tugma {
+      min-height: 42px;
+      padding: 5px 12px;
+    }
+  }
+}
+
+// Ichki sahnada shahar tugmalari yashirinadi: sahna, xabarlar va aloqa belgisi qoladi
+.is-ichki > *:not(.ichki):not(#world):not(#toast):not(#conn):not(#rotate-hint) {
+  visibility: hidden;
+}
+
+.is-ichki #toast {
+  z-index: 31;
+}
+
+// Tik telefonda yuqori qator: pul o'qiladigan bo'lib, tugmalar ekranga sig'adi
+@media (max-width: 480px) and (orientation: portrait) {
+  .hud--top {
+    gap: 5px;
+  }
+
+  .hud--top .hud-btn {
+    width: auto;
+    min-width: 37px;
+    height: 42px;
+    padding: 0 7px;
+  }
+
+  .hud--top .hud-money {
+    flex-shrink: 0;
+    padding: 8px 9px;
+  }
+
+  .hud--top .hud-money__icon,
+  .hud--top #money-unit,
+  .hud--top #rate {
+    display: none;
+  }
+
+  .hud--top .hud-money__text {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .hud--top .hud-money__text strong {
+    font-size: 14px;
+  }
+}

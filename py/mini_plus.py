@@ -56,7 +56,7 @@ _lock = threading.RLock()
 _oxirgi: dict[int, dict] = {}   # tg_id -> oxirgi poyga: chaqiruv shundan yasaladi
 _chiq: dict[int, tuple] = {}    # tg_id -> («nima chiqaradi» to'g'ri javobi, ketma-ket)
 _xona: dict[str, dict] = {}     # jonli poyga xonalari
-_kichik: dict[str, tuple] = {}  # raqam -> (tg_id, svetofor yoki minora, boshlangan vaqti)
+_kichik: dict[str, tuple] = {}  # raqam -> (tg_id, svetofor, minora yoki ilon, boshlangan vaqti)
 
 
 def upgrade(db) -> None:
@@ -500,11 +500,26 @@ def api_study():
         return no
     otgan = json.loads(me["bilim"] or "[]")
     rek = {}
-    for o, tartib in (("svetofor", "ASC"), ("minora", "DESC")):
+    for o, tartib in (("svetofor", "ASC"), ("minora", "DESC"), ("ilon", "DESC")):
         rows = db.execute(f"SELECT r.tg_id, u.name, r.v FROM mini_rek r JOIN mini_users u ON u.tg_id = r.tg_id WHERE r.o = ? ORDER BY r.v {tartib}, r.at LIMIT 5", (o,)).fetchall()
         meniki = db.execute("SELECT v FROM mini_rek WHERE o = ? AND tg_id = ?", (o, me["tg_id"])).fetchone()
         rek[o] = {"men": meniki["v"] if meniki else None, "top": [{"name": r["name"], "v": r["v"], "me": r["tg_id"] == me["tg_id"]} for r in rows]}
     return jsonify(mavzular=mini_dars.royxat(), otgan=otgan, karta=mini_dars.KARTA, rekord=rek, pay={"dars": DARS_PAY, "chiqar": CHIQ_PAY, "chiqar_qoldi": max(0, CHIQ_DAY - _bugun(me, "chiq_pul"))})
+
+
+@bp.post("/api/mini/hafta")
+def api_week_card():
+    """Haftalik natija kartochkasi uchun raqamlar (o'zi yoki yagona farzandi)."""
+    import tg_xabar
+    db = get_db()
+    me, no = _kir(db, _body())
+    if no:
+        return no
+    key = _hisob(db, me)
+    if key is None:
+        return _err(ULA)
+    h = tg_xabar.hafta(db, key)
+    return jsonify(hafta=h) if h else _err("Haftalik natija o'quvchilar uchun")
 
 
 @bp.post("/api/mini/dars")
@@ -571,18 +586,20 @@ def eng_kam_vaqt(o: str, v: int) -> float:
     """Shu natijaga yetish uchun kamida necha soniya o'ynash kerak (sonlar bolim.js dagi o'yindan)."""
     if o == "svetofor":
         return 5 * (1.2 + v / 1000)   # 5 urinish, har birida yashil kamida 1.2 soniyada yonadi
+    if o == "ilon":
+        return sum(4 * max(95, 190 - n * 3) for n in range(v)) / 1000   # keyingi bo'lak ilon boshidan kamida 4 qadam uzoqda chiqadi (qoshimcha.js)
     return sum(100 / min(150 + n * 9, 460) for n in range(1, v + 1))   # yuk eng tor telefonda ham har qavatda 100 pikseldan ko'p yuradi
 
 
 @bp.post("/api/mini/rekord")
 def api_record():
-    """Svetofor (ms, kichigi yaxshi) va minora (qavat, kattasi yaxshi). O'yin boshida `bosh` bilan raqam olinadi: raqamsiz yoki juda tez kelgan natija yozilmaydi."""
+    """Svetofor (ms, kichigi yaxshi), minora (qavat) va ilon (bo'lak), kattasi yaxshi. O'yin boshida `bosh` bilan raqam olinadi: raqamsiz yoki juda tez kelgan natija yozilmaydi."""
     db, data, now = get_db(), _body(), time.time()
     me, no = _kir(db, data)
     if no:
         return no
     o, v, tg = data.get("o"), _int(data.get("v"), 100000), me["tg_id"]
-    if o not in ("svetofor", "minora"):
+    if o not in ("svetofor", "minora", "ilon"):
         return _err("Natija yozilmadi")
     if data.get("bosh"):
         if len(_kichik) > 3000:

@@ -24,6 +24,7 @@
   }
   async function begin(kind) {
     if (N.room?.state === 'run') return N.note('Avval poygani tugating', true);
+    N.rejim?.yop(false);
     if (race.active) app.act.free();
     if (kind === 'taxi' && G.CARS[player().model.type].own?.id === 'kamaz') return N.note("KAMAZ'da taksi bo'lmaydi — G bilan yengil mashinaga o'ting", true);
     const d = await ask(kind);
@@ -115,6 +116,7 @@
   let D = null, list, pool = [];
   const el = (a) => [A.x + (A.a - 5) * cos(a), A.z + (A.b - 5) * sin(a)];
   function setup(n) {
+    N.rejim?.yop(false);
     if (race.active) app.act.free();
     if (job) quit();
     N.close(); N.watch(null);

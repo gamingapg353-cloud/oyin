@@ -8,11 +8,12 @@ import { chal, ovozBoshla } from 'strimer-ovoz';
 import { yangiYoutube } from 'strimer-youtube';
 import { yangiSteam } from 'strimer-steam';
 import { yangiObs } from 'strimer-obs';
+import { yangiStudio, ovozChiz } from 'strimer-studio';
 
 const { min, max, floor, round, random, abs, hypot, atan2, PI, log10 } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, tanla = (l) => l[floor(random() * l.length)], kut = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
-export const BELGI = { youtube: 'YouTube', steam: 'Steam', obs: 'OBS' };
+export const BELGI = { youtube: 'YouTube', steam: 'Steam', obs: 'OBS', studio: 'Studio' };
 
 export function yangiIsh(c) {
   const { D, KAT, $, el, son, api, xabar, barmoq } = c, O = D.oyinlar;
@@ -26,7 +27,7 @@ export function yangiIsh(c) {
   const fps = () => I.holat === 'oyin' ? c.H.pc.fps[I.oyin] : 60;
 
   // ================================================================ Ekranlar va oynalar
-  const E = { 1: { d: $('ekr1'), ilova: null }, 2: { d: $('ekr2'), ilova: null }, 3: { d: $('ekr3'), ilova: null } }, oynalar = {}, YASA = { youtube: yangiYoutube, steam: yangiSteam, obs: yangiObs };
+  const E = { 1: { d: $('ekr1'), ilova: null }, 2: { d: $('ekr2'), ilova: null }, 3: { d: $('ekr3'), ilova: null } }, oynalar = {}, YASA = { youtube: yangiYoutube, steam: yangiSteam, obs: yangiObs, studio: yangiStudio };
   for (const n of [2, 3]) { let q = null; try { q = localStorage.getItem('strimer-ekran' + n); } catch { /* xotira yopiq */ } E[n].ilova = YASA[q] ? q : n === 2 ? 'obs' : 'youtube'; }
   const nechta = () => 1 + c.yonSoni();
   const belgi = (nom, s) => { const k = document.createElement('canvas'), q = 2; k.width = k.height = s * q; k.style.width = k.style.height = s + 'px'; k.className = 'belgi'; belgiChiz(k.getContext('2d'), nom, 0, 0, s * q); return k; };
@@ -37,7 +38,7 @@ export function yangiIsh(c) {
     b.append(belgi(nom, n === 1 ? 22 : 18), el('b', '', BELGI[nom]), el('span', 'ilova__orta')); if (n === 1) b.append(x); else b.append(almash(nom, n)); r.append(b, ich); r.hidden = true; (n === 1 ? $('oynalar') : E[n].d).append(r); const o = oynalar[k] = { nom, n, r, orta: b.children[2], i: null, kor: false }; o.i = YASA[nom](ilovaCtx(n), ich, o.orta); return o;
   }
   // Yon ekranda qaysi oyna turishini tanlash
-  function almash(nom, n) { const d = el('span', 'ilova__almash'); for (const k of ['obs', 'youtube', 'steam']) { const b = el('button', k === nom ? 'shu' : ''); b.type = 'button'; b.title = BELGI[k]; b.setAttribute('aria-label', `${n}-ekranda ${BELGI[k]}`); b.append(belgi(k, 18)); b.onclick = () => { if (k === nom) return; chal('tugma'); yonQoy(n, k); try { localStorage.setItem('strimer-ekran' + n, k); } catch { /* xotira yopiq */ } c.qayta(); }; d.append(b); } return d; }
+  function almash(nom, n) { const d = el('span', 'ilova__almash'); for (const k of ['obs', 'youtube', 'studio', 'steam']) { const b = el('button', k === nom ? 'shu' : ''); b.type = 'button'; b.title = BELGI[k]; b.setAttribute('aria-label', `${n}-ekranda ${BELGI[k]}`); b.append(belgi(k, 18)); b.onclick = () => { if (k === nom) return; chal('tugma'); yonQoy(n, k); try { localStorage.setItem('strimer-ekran' + n, k); } catch { /* xotira yopiq */ } c.qayta(); }; d.append(b); } return d; }
   const korsat = (o, k) => { if (o.kor === k) return; o.kor = k; o.r.hidden = !k; o.i.kor?.(k); };
   function yonQoy(n, nom) { E[n].ilova = nom; for (const k in YASA) if (oynalar[k + n]) korsat(oynalar[k + n], k === nom && E[n].kor); if (nom && E[n].kor) korsat(oyna(nom, n), true); body(); }
   function och(nom, arg, n = 1) {
@@ -96,6 +97,7 @@ export function yangiIsh(c) {
   let sekT = 0, stolT = 0;
   function yur(dt) {
     stolT += dt; if (stolT > .5) { stolT = 0; if (tegishli()) stolYangila(); for (const o in c.H.kutub.disk) if (!YUKLANGAN.has(o) && qoldi(o) <= 0) { YUKLANGAN.add(o); xabar(`${O[o].nom} yuklab olindi`, 'zor'); chal('oldi'); ich('yangila'); } }
+    if ((taklifT -= dt) < 0) { taklifT = 24; if (!I.efir && !document.hidden) taklifSora(); }
     I.gapT = max(0, I.gapT - dt); if (I.holat === 'yukla') { I.yukT += dt; if (I.yukT > c.H.pc.och + .5) oyinBoshla(); } if (I.efir) efirYur(dt);
     const yuradi = (I.holat === 'oyin' ? !toxtaganmi() : I.holat === 'yoq' && seans.yozilyapti) && (!I.efir || I.efir.bosqich === 'oyin') && !document.hidden;
     if (yuradi) { if (I.qotdi > 0) I.qotdi -= dt; else { I.acc = min(I.acc + dt, .1); while (I.acc >= 1 / 60) { I.acc -= 1 / 60; boshqarYur(); seans.qadam(); } if (I.holat === 'oyin' && fps() < 30 && (I.qotT -= dt) < 0) { I.qotT = 8 + random() * 9; I.qotdi = .35; I.hype = max(0, I.hype - 3); if (I.efir && random() < .6) kopGap('qotdi', 1); } } }
@@ -112,7 +114,7 @@ export function yangiIsh(c) {
     if (stolmi && !(I.tor && I.holat === 'yoq' && (e || I.yozuv))) EK.stol(x, t, c.H, !tegishli() || document.body.dataset.kochyapti ? true : 'nom'); else if (I.holat === 'yukla') return EK.yukla(x, min(1, I.yukT / c.H.pc.och), O[I.oyin].nom, c.H.pc.och); else chiqish(x, t); if (sanoq) EK.sanoq(x, max(1, 3 - floor(e.t / .75)));
   }
   // OBS ga chiqadigan rasm (tomoshabin ko'radigani)
-  const chiqish = (x, t, obs) => kadrChiz(x, seans.m, { t, nom: c.H.nom, jihoz: jihoz(), kam: { ...obsJoy(), yoniq: kamYoniq() && (obs || !!I.efir || !!I.yozuv || I.holat === 'yoq') }, gap: I.gapT > 0, fps: I.qotdi > 0 ? floor(fps() * .4) : fps(), qotdi: I.qotdi > 0, belgi: I.efir?.bosqich === 'oyin' ? 'JONLI' : I.yozuv ? 'YOZUV' : '', pauza: !obs && toxtaganmi() && I.pauza && (tegishli() ? ' ' : true), donat: obs && c.H.obs.donat && I.efir?.donat, chat: obs && c.H.obs.chat && I.efir ? chatTar.slice(-4) : null });
+  const chiqish = (x, t, obs) => kadrChiz(x, seans.m, { t, nom: c.H.nom, jihoz: jihoz(), kam: { ...obsJoy(), yoniq: kamYoniq() && (obs || !!I.efir || !!I.yozuv || I.holat === 'yoq') }, gap: I.gapT > 0, fps: I.qotdi > 0 ? floor(fps() * .4) : fps(), qotdi: I.qotdi > 0, belgi: I.efir?.bosqich === 'oyin' ? 'JONLI' : I.yozuv ? 'YOZUV' : '', pauza: !obs && toxtaganmi() && I.pauza && (tegishli() ? ' ' : true), donat: obs && c.H.obs.donat && I.efir?.donat, homiylar: obs && c.H.obs.homiy && I.efir ? I.efir.homiylar : null, chat: obs && c.H.obs.chat && I.efir ? chatTar.slice(-4) : null });
 
   // ================================================================ Boshqarish: klaviatura, sichqoncha, barmoq
   const bosilgan = new Set(), barmoqlar = new Map(); let joyst = null;
@@ -160,7 +162,7 @@ export function yangiIsh(c) {
   async function efirBoshla() {
     if (I.band || I.efir) return; if (I.yozuv) return xabar("Avval yozuvni to'xtating", 'xato'); if (I.holat === 'yukla') return xabar("O'yin ochilsin, keyin", 'xato'); I.band = true; ovozBoshla(); const oyin = I.holat === 'oyin' ? I.oyin : 'suhbat'; let r; try { r = await api('/boshla', { oyin }); } catch (e) { I.band = false; return xabar(e.message, 'xato'); } I.band = false;
     chatTar.length = 0; odamlar.length = 0; odamlar.push(0); for (const u of chatlar) u.replaceChildren(); I.hype = 30; I.hypeJ = I.hypeN = 0; I.haqiqiy = [];
-    I.efir = { id: r.id, davom: r.davom, nom: r.nom, bosqich: 'sanoq', t: 0, sn: 0, odam: 0, odamM: 0, som: 0, chatT: 1, savolT: 12 + random() * 5, savollar: [...SAVOL].sort(() => random() - .5), donatlar: [], rahmat: [], qoshimcha: 0, pauzaJ: 0, yozT: 0 }; $('savol').hidden = $('donat').hidden = true; hud(); if (I.holat === 'oyin') { ichkariYop(); I.korin = 'oyin'; I.pauza = false; } await Promise.resolve(); c.rejimQoy('efir', .9); chal('kalit'); stolYangila(); ich('yangila');
+    I.efir = { id: r.id, davom: r.davom, nom: r.nom, bosqich: 'sanoq', t: 0, sn: 0, odam: 0, odamM: 0, som: 0, chatT: 1, savolT: 12 + random() * 5, savollar: [...SAVOL].sort(() => random() - .5), donatlar: [], rahmat: [], qoshimcha: 0, pauzaJ: 0, yozT: 0, homiylar: r.homiylar || [] }; I.mehmon = null; ovozQoy(null); if (r.jadval) setTimeout(() => xabar("Jadvaldagi vaqtida chiqdingiz: tomoshabin ko'proq keladi", 'zor'), 1200); $('savol').hidden = $('donat').hidden = true; hud(); if (I.holat === 'oyin') { ichkariYop(); I.korin = 'oyin'; I.pauza = false; } await Promise.resolve(); c.rejimQoy('efir', .9); chal('kalit'); stolYangila(); ich('yangila');
     const u = c.H.obs, b = c.H.buyum; if (b.kamera && !u.kam || b.mikrofon && !u.mik) setTimeout(() => xabar(`${b.kamera && !u.kam ? 'Kamera' : 'Mikrofon'} OBS'ga ulanmagan. OBS'da «Ulash»ni bosing`), 3600);
   }
   function efirYur(dt) {
@@ -175,7 +177,7 @@ export function yangiIsh(c) {
   async function puls() {
     const e = I.efir, rahmat_ = e.rahmat, tasma = seans.ol(); e.rahmat = []; let r;
     try { r = await api('/puls', { id: e.id, hype: round(I.hype * 10) / 10, rahmat: rahmat_, tasma, tik: seans.tik, oyin: I.holat === 'oyin' ? I.oyin : 'suhbat', pauza: toxtaganmi() }); } catch (x) { if (I.efir !== e) return; if (x.kod === 409) return efirTugat(); seans.qaytar(tasma); e.rahmat = rahmat_; return xabar(x.message, 'xato'); }
-    if (r.pul !== null) c.holatQoy({ pul: r.pul, obuna: c.H.obuna + r.obuna, jami: c.H.jami + r.donat.reduce((a, d) => a + d.som, 0) }); if (I.efir !== e) return; e.odamM = r.odam; e.som = r.jami; odamlar.push(r.odam); e.donatlar.push(...r.donat); for (const g of r.gaplar) chatQosh(g.ism, g.matn, 'haq');
+    if (r.pul !== null) c.holatQoy({ pul: r.pul, obuna: c.H.obuna + r.obuna, jami: c.H.jami + r.donat.reduce((a, d) => a + d.som, 0) }); if (I.efir !== e) return; e.odamM = r.odam; e.som = r.jami; odamlar.push(r.odam); mehmonQoy(r.mehmon); ovozQoy(r.ovoz); e.donatlar.push(...r.donat); for (const g of r.gaplar) chatQosh(g.ism, g.matn, 'haq');
     for (const n of r.haqiqiy) if (!I.haqiqiy.includes(n)) { chatQosh(n, 'efirga kirdi', 'haq'); xabar(`${n} efiringizni ko'ryapti`, 'zor'); chal('yaxshi'); I.hype = clamp(I.hype + 6, 0, 100); } I.haqiqiy = r.haqiqiy; if (r.plaket) { xabar(`${son(r.plaket)} obunachi! YouTube sizga knopka yubordi`, 'zor'); chal('rekord'); c.tangaSoch(50); }
   }
   function savolBer() {
@@ -191,9 +193,27 @@ export function yangiIsh(c) {
   function donatYop() { if (!I.efir) return; clearTimeout(I.efir.donatT); I.efir.donat = null; $('donat').hidden = true; }
   function rahmat() { const e = I.efir; if (!e?.donat) return; e.rahmat.push(e.donat.id); chatQosh(c.H.nom, `Rahmat, ${e.donat.ism}!`, 'men'); I.hype = clamp(I.hype + 5, 0, 100); I.gapT = 1.4; chal('yaxshi'); donatYop(); }
   async function efirTugat() {
-    const e = I.efir; if (!e || e.bosqich === 'tugadi') return; const sanoq = e.bosqich === 'sanoq'; e.bosqich = 'tugadi'; clearTimeout(e.donatT); I.savol = null; $('savol').hidden = $('donat').hidden = true; rekordSaqla(); let r = null; const tasma = sanoq ? [] : seans.ol(), tik = seans.tik; for (let i = 0; i < 3 && !r; i++) try { r = await api('/tugat', { id: e.id, tasma, tik }); } catch (x) { if (x.kod) break; await kut(1.2); }
+    const e = I.efir; if (!e || e.bosqich === 'tugadi') return; const sanoq = e.bosqich === 'sanoq'; e.bosqich = 'tugadi'; I.mehmon = null; ovozQoy(null); clearTimeout(e.donatT); I.savol = null; $('savol').hidden = $('donat').hidden = true; rekordSaqla(); let r = null; const tasma = sanoq ? [] : seans.ol(), tik = seans.tik; for (let i = 0; i < 3 && !r; i++) try { r = await api('/tugat', { id: e.id, tasma, tik }); } catch (x) { if (x.kod) break; await kut(1.2); }
     seans.yozishniTugat(); I.efir = null; I.holat = 'yoq'; I.oyin = ''; I.pauza = I.chatda = false; I.korin = 'stol'; seans.yop(); ichkariYop(); stolYangila(); if (!r) { try { c.holatQoy(await api('')); } catch { /* keyin yangilanadi */ } xabar('Strim uzildi, donat saqlandi', 'xato'); return c.rejimQoy('otir'); } diskYangi(); c.holatQoy(r.holat); ich('yangila'); c.yakun(r);
   }
+  // ---------------------------------------------------------------- Birga strim: mehmon serverdan keladi va tasmaga yoziladi (tomoshabin ham, yozuv ham uni ko'rsin)
+  let taklifT = 3; I.mehmon = null;
+  function mehmonQoy(q) {
+    const m = I.mehmon; I.mehmon = q || null; if (!q) { if (m) { seans.mehmon(''); chatQosh(m.nom, 'efirdan chiqdi', 'haq'); xabar(`${m.nom} efirdan chiqdi`); ich('yangila'); } return; }
+    if (!m || m.kim !== q.kim) { seans.mehmon(q.nom, q.jihoz); chatQosh(q.nom, 'mehmon bo\'lib kirdi', 'haq'); xabar(`${q.nom} efiringizda!`, 'zor'); chal('rekord'); I.hype = clamp(I.hype + 15, 0, 100); kopGap('zor', 4); ich('yangila'); } else if (q.kayf[0] !== m.kayf[0]) { seans.mehmon(q.nom, q.jihoz, D.kayf.indexOf(q.kayf[1]) + 1); chal('tugma'); I.hype = clamp(I.hype + 2, 0, 100); if (random() < .5) kopGap('zor', 1); }
+  }
+  // Birov chaqirdimi? jim = false bo'lsa natijasini qaytaradi
+  async function taklifSora(darrov) {                        // darrov: havoladagi kanal, tugmani bosib kelgan odam qayta bosmaydi
+    let r; try { r = await api('/yangi'); } catch { return null; } const t = r.taklif, q = $('taklif'); if (!t || I.efir) { q.hidden = true; return null; } if (!q.hidden && q.dataset.kim === t.kim && darrov !== t.kim) return t; q.dataset.kim = t.kim; const a = el('button', 'tug tug--asosiy tug--kichik', "Qo'shilish"), b = el('button', 'tug tug--kichik', "Yo'q"), m = el('div'); a.type = b.type = 'button'; m.append(el('b', '', t.nom), el('span', '', 'sizni birga strimga chaqiryapti'));
+    b.onclick = () => { q.hidden = true; chal('tugma'); api('/birga', { amal: 'yoq' }).catch(() => {}); }; a.onclick = async () => { if (bandmi()) return xabar("Avval yozuvni to'xtating", 'xato'); a.disabled = true; try { const z = await api('/birga', { amal: 'ha' }); q.hidden = true; if (!tegishli()) { await c.yolga('otir'); } och('youtube', { efir: z.kanal }); } catch (x) { xabar(x.message, 'xato'); q.hidden = true; } };
+    q.replaceChildren(m, a, b); q.hidden = false; if (darrov && darrov === t.kim) a.onclick(); else chal('savol'); return t;
+  }
+  // ---------------------------------------------------------------- Keyingi o'yinga ovoz berish
+  const ovozlar = new Set([$('ovozq')]); I.ovoz = null;
+  const ovozJoy = (u) => { const v = I.ovoz, e = I.efir; if (!v || !e || v.golib && !v.muhlat && !v.bajarildi || v.bajarildi && performance.now() - (I.ovozT || 0) > 12000) u.hidden = true; else ovozChiz(yordam, u, v, null, (o) => oyna_(o)); };
+  function ovozQoy(v) { const m = I.ovoz; I.ovoz = v || null; if (v?.golib && !(m?.id === v.id && m.golib)) { chal('rekord'); xabar(`Tomoshabinlar «${O[v.golib].nom}»ni tanladi`, 'zor'); } if (v?.bajarildi && !(m?.id === v.id && m.bajarildi)) { I.ovozT = performance.now(); kopGap('zor', 5); I.hype = clamp(I.hype + 12, 0, 100); } for (const u of ovozlar) ovozJoy(u); }
+  const ovozUla = (u) => { ovozlar.add(u); ovozJoy(u); return () => ovozlar.delete(u); };
+
   // Chatga yozish: o'yin ketayotgan bo'lsa pauza bo'lib turadi
   function chatFokus() { if (!I.efir) return xabar("Chat efir paytida ishlaydi"); const yon = [2, 3].map((n) => oynalar['youtube' + n]).find((o) => o?.kor); if (yon) { I.chatda = true; I.pauza = false; yon.i.chatFokus?.(); } else { if (I.tor && E[1].ilova) yop(1); $('chatYoz').focus(); } body(); }
   const chatInput = (i) => { i.addEventListener('focus', () => { I.chatda = true; body(); }); i.addEventListener('blur', () => { I.chatda = false; if (I.pauza) pauzaChiz(); body(); }); };
@@ -217,7 +237,7 @@ export function yangiIsh(c) {
   async function obsQoy(o, jim) { Object.assign(c.H.obs, o); if ('x' in o || 'k' in o || 'kam' in o || 'kamYoniq' in o) seans.kamera(obsJoy(), kamYoniq()); try { const r = await api('/obs', o); c.H.obs = r.obs; c.H.pc.sifat = r.sifat; } catch (x) { xabar(x.message, 'xato'); try { c.holatQoy(await api('')); } catch { /* keyin */ } } if (!jim) ich('yangila'); }
   const diskYangi = () => { diskVaqt = performance.now(); };
 
-  const yordam = nusxa(c, { get H() { return c.H; }, get rejim() { return c.rejim; }, get joy() { return c.joy; }, I, O, seans, son, el, belgi, chatUla, chatYoz, chatInput, chatQosh, efirBoshla, efirTugat, yozuvBoshla, yozuvTugat, yozuvSek, obsQoy, oyna: oyna_, strimBilan, oynaBoladimi, davom, chal, vaqt: () => performance.now() / 1000, qoldi, yukFoiz, ornatilgan, kamYoniq, obsJoy, jihoz, chiqish, odamlar, toxtaganmi, bandmi, tor: () => I.tor, holatQoyJim: (h) => { if (h.kutub) diskYangi(); c.holatQoy(h); }, holatQoy: (h) => { if (h.kutub) diskYangi(); c.holatQoy(h); for (const o in c.H.kutub.disk) if (qoldi(o) > 0) YUKLANGAN.delete(o); stolYangila(); ich('yangila'); } });
-  $('t-pauza').onclick = () => pauza(); $('t-pauza2').onclick = () => pauza(); $('t-tugat').onclick = efirTugat; $('t-tozuv').onclick = yozuvTugat;
-  return { I, E, seans, yur, chiz, tez, tugma, tugmaYuq, bosildi, surildi, qoyib, qoyvor, joyla, och, yop, davom, pauza, oyna: oyna_, efirBoshla, efirTugat, yozuvBoshla, yozuvTugat, bandmi, ket, chatTar, odamlar, hodisa, savolBer, donatQosh: (d) => I.efir.donatlar.push(d), yangila: () => { stolYangila(); ich('yangila'); }, chiqish, body, tegishli, oynalar, diskYangi, yordam };
+  const yordam = nusxa(c, { get H() { return c.H; }, get rejim() { return c.rejim; }, get joy() { return c.joy; }, I, O, seans, son, el, belgi, chatUla, chatYoz, chatInput, chatQosh, efirBoshla, efirTugat, yozuvBoshla, yozuvTugat, yozuvSek, obsQoy, oyna: oyna_, strimBilan, oynaBoladimi, davom, chal, vaqt: () => performance.now() / 1000, qoldi, yukFoiz, ornatilgan, kamYoniq, obsJoy, jihoz, chiqish, odamlar, toxtaganmi, bandmi, arena: (r) => c.arena(r), mehmonQoy, ovozQoy, ovozUla, ovozChiz: (u, v, f) => ovozChiz(yordam, u, v, f), tor: () => I.tor, holatQoyJim: (h) => { if (h.kutub) diskYangi(); c.holatQoy(h); }, holatQoy: (h) => { if (h.kutub) diskYangi(); c.holatQoy(h); for (const o in c.H.kutub.disk) if (qoldi(o) > 0) YUKLANGAN.delete(o); stolYangila(); ich('yangila'); } });
+  $('t-pauza').onclick = () => pauza(); $('t-pauza2').onclick = () => pauza(); $('t-birga').onclick = () => och('studio', 'birga'); $('t-tugat').onclick = efirTugat; $('t-tozuv').onclick = yozuvTugat;
+  return { I, E, seans, yur, chiz, tez, tugma, tugmaYuq, bosildi, surildi, qoyib, qoyvor, joyla, och, yop, davom, pauza, oyna: oyna_, efirBoshla, efirTugat, yozuvBoshla, yozuvTugat, bandmi, ket, chatTar, odamlar, hodisa, savolBer, donatQosh: (d) => I.efir.donatlar.push(d), yangila: () => { stolYangila(); ich('yangila'); }, taklifSora, chiqish, body, tegishli, oynalar, diskYangi, yordam };
 }

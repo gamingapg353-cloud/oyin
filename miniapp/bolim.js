@@ -4,6 +4,7 @@
   const { $, so, el, son, tost, titra, tugma, oyna, matn, kichraytir, init, tg, has } = window.Mini, M = window.Mini;
   const ICH = $('ichki-ichi');
   const IK = {
+    ilon: 'M5 18.5h7a3 3 0 0 0 0-6H9a3.5 3.5 0 0 1 0-7h7.5M19.5 5.5a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0z', kubok: 'M8 4.5h8v5a4 4 0 0 1-8 0zM8 6H4.5c0 3 1.2 4.6 3.7 4.8M16 6h3.5c0 3-1.2 4.6-3.7 4.8M12 13.5v3.5M8.5 19.5h7M10 17h4',
     ong: 'm9.5 6 6 6-6 6', kitob: 'M12 6.6C10 5.2 7.4 4.7 4 5v13c3.4-.3 6 .2 8 1.6 2-1.4 4.6-1.9 8-1.6V5c-3.4-.3-6 .2-8 1.6zM12 6.6v13', karta: 'M8.5 4.5h11v11h-11zM8.5 8.5h-4v11h11v-4', savol: 'M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13', chiroq: 'M12 3.5a4 4 0 0 1 4 4v9a4 4 0 0 1-8 0v-9a4 4 0 0 1 4-4zM12 8h.01M12 12h.01M12 16h.01',
     qavat: 'M5 19.5h14M7 19.5v-5h11v5M5.5 14.5v-5h10v5M8 9.5v-5h9v5', uy: 'M7 4h7.5L18 7.5V20H7zM14 4v4h4M10 12h5M10 15.5h5', qong: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4', mashina: 'M4 16.5v-4l2-5h12l2 5v4zM4 12.5h16M7 16.5V19M17 16.5V19M7.5 14.5h.01M16.5 14.5h.01',
     oila: 'M8.5 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19.5c.3-3.5 2.5-5.5 5.5-5.5s5.2 2 5.5 5.5M17 13a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM15.5 15.5c2.7-.7 5 .8 5.5 4', toj: 'M4 18.5h16M4.5 15.5 3.5 7l5 3.5L12 5l3.5 5.5 5-3.5-1 8.5z', telefon: 'M7.5 3.5h9v17h-9zM11 17.5h2', ulash: 'M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
@@ -40,7 +41,8 @@
       qator('karta', 'Kod kartochkalari', 'Bir tomoni savol, bir tomoni javob', () => sahifa('Kod kartochkalari', chizKartaTanlov)),
       qator('savol', 'Bu kod nima chiqaradi?', oq ? `Har to'g'ri javob ${oq.pay.chiqar} so'm, bugun yana ${oq.pay.chiqar_qoldi} ta` : 'JavaScript va Python', () => sahifa('Nima chiqaradi?', () => chiqar())),
       qator('chiroq', 'Svetofor', oq && oq.rekord.svetofor.men ? `Rekordingiz ${oq.rekord.svetofor.men} ms` : 'Yashil yonishi bilan bosing', () => sahifa('Svetofor', chizSvetofor)),
-      qator('qavat', 'Minora', oq && oq.rekord.minora.men ? `Rekordingiz ${oq.rekord.minora.men} qavat` : 'Yuklarni ustma-ust qo\'ying', () => sahifa('Minora', chizMinora))));
+      qator('qavat', 'Minora', oq && oq.rekord.minora.men ? `Rekordingiz ${oq.rekord.minora.men} qavat` : 'Yuklarni ustma-ust qo\'ying', () => sahifa('Minora', chizMinora)),
+      qator('ilon', 'Kod iloni', oq && oq.rekord.ilon && oq.rekord.ilon.men ? `Rekordingiz ${oq.rekord.ilon.men} bo'lak` : 'Kod bo\'laklarini tartibi bilan yeng', () => sahifa('Kod iloni', window.Qoshimcha.ilon))));
     q.append(el('p', 'bolim', 'Darslarim'), royxat(
       qator('uy', 'Uy vazifa', ulangan ? 'Ko\'rish va topshirish' : 'Hisobingiz ulangan bo\'lsa ochiladi', () => sahifa('Uy vazifa', vazifalar)),
       qator('qong', 'Jonli viktorina', 'Ustoz bergan PIN bilan kiriladi', () => sahifa('Jonli viktorina', viktorina))));
@@ -220,6 +222,7 @@
     q.append(el('p', 'bolim', `Bugungi 3 ta vazifa, har biri ${son(m.ish_pay * m.x)} so'm`)); const olish = (id, matn1, tayyor, oldi) => { const b = tugma(oldi ? 'Olindi' : matn1, async (x) => { x.disabled = true; try { const d = await so('ish', { id }); M.yangi(d.me); pulli(d.pay); chizHisob(); } catch (e) { tost(e.message); x.disabled = false; } }, 'kichik'); b.disabled = oldi || !tayyor; return b; };
     q.append(royxat(...m.ishlar.map((v) => { const r = qator(null, v.nom, '', null, olish(v.id, 'Olish', v.bor >= v.kerak, v.ol)), y = el('div', `yoy${v.bor >= v.kerak ? ' tayyor' : ''}`), i = el('i'); i.style.width = `${v.bor / v.kerak * 100}%`; y.append(i); r.firstChild.append(el('small', '', `${son(v.bor)} / ${son(v.kerak)}`), y); return r; }), qator(null, 'Uchalasini bajarsangiz', `Yana ${son(m.ish_all.som * m.x)} so'm`, null, olish('all', 'Olish', m.ish_all.bor, m.ish_all.ol))));
     q.append(el('p', 'bolim', 'Bo\'limlar'), royxat(
+      m.linked && !m.owner && qator('kubok', 'Haftalik natijam', 'O\'rningiz, darslar va kartochka', () => sahifa('Haftalik natijam', window.Qoshimcha.hafta)),
       qator('mashina', 'Garaj va do\'kon', 'Mashina olish, bo\'yash va ijara puli', () => sahifa('Garaj va do\'kon', garaj)),
       (m.ota || m.linked) && !(m.owner && !m.ota) && qator('oila', 'Ota-ona sahifasi', 'Ball, davomat va uy vazifa', () => sahifa('Ota-ona sahifasi', oila)),
       m.owner && qator('toj', 'Owner sahifasi', 'Ball berish, e\'lon, kim onlayn', () => sahifa('Owner sahifasi', owner)),
@@ -278,6 +281,6 @@
 
   // ---------------------------------------------------------------- Bo'lim almashganda
   function och(name) { if (name === 'oqish') { chizOqish(); oqishni(); } else if (name === 'hisob') { chizHisob(); if (init) so('top').then((d) => { M.yangi(d.me); if (M.tab === 'hisob' && $('ichki').hidden) chizHisob(); }).catch(() => {}); } }
-  window.Bolim = { och, yop, orqaga };
+  window.Bolim = { och, yop, orqaga, sahifa, ich: ICH, izoh, xato, rekordlar, rekordBosh, rekordYoz, tozala: (f) => { toza = f; } };
   if (M.tab !== 'poyga') och(M.tab);
 })();

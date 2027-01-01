@@ -1,1 +1,19 @@
-{"lochin": {"toliq": "{{ asset('avto/lochin.bin') }}", "yengil": "{{ asset('avto/lochin_yengil.bin') }}"}}
+{
+    {%- for m in ("lochin",
+        "sport",
+        "ipak",
+        "karvon",
+        "bagi",
+        "otochar") %
+    }
+        {
+        {
+            "" if loop.first else ", "
+        }
+    }"{{ m }}": {
+        "toliq": "{{ asset('avto/' ~ m ~ '.bin') }}",
+        "yengil": "{{ asset('avto/' ~ m ~ '_yengil.bin') }}"
+    }
+    {%- endfor %
+    }
+}

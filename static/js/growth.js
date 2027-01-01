@@ -103,6 +103,41 @@
     } catch (err) { fail(err); }
   };
 
+  // ---------------- Qiyin mavzular xaritasi, guruhlarni solishtirish (owner) ----------------
+  const daraja = (f) => (f < 50 ? 'past' : f < 75 ? 'orta' : 'yaxshi');
+  async function qiyinKarta(karta, rejaga) {
+    const tanlov = h('div.sx-row'), joy = h('div');
+    karta.append(h('p.sx-muted', "Imtihon, dars testi va sinov testlaridagi javoblardan. Katakda to'g'ri javoblar foizi: qizil qiyin, yashil oson."), tanlov, joy);
+    const st = { kun: 30, guruh: '' };
+    const chiz = async () => {
+      const d = await api(`/api/qiyin?kun=${st.kun}&guruh=${st.guruh}`);
+      const kun = h('select.input.sx-w-auto', { 'aria-label': 'Muddat' }, d.kunlar.map((k) => h('option', { value: k, selected: k === d.kun }, k === 365 ? '1 yil' : `${k} kun`)));
+      const gr = h('select.input.sx-w-auto', { 'aria-label': 'Guruh' }, h('option', { value: '' }, 'Hamma guruhlar'), d.guruhlar.map((g) => h('option', { value: g.id, selected: g.id === d.guruh }, g.name)));
+      kun.addEventListener('change', () => { st.kun = kun.value; chiz().catch(fail); });
+      gr.addEventListener('change', () => { st.guruh = gr.value; chiz().catch(fail); });
+      tanlov.replaceChildren(kun, gr);
+      if (!d.qatorlar.length) { joy.replaceChildren(h('p', "Bu muddatda test yechilmagan. Imtihon yoki dars testi o'tkazsangiz, xarita o'zi to'ladi.")); return; }
+      const eng = d.ustunlar[0];
+      joy.replaceChildren(
+        h('p', h('b', `Eng qiyin: ${eng.topic} — ${eng.nom}`), ` (${eng.foiz}% to'g'ri, ${eng.n} ta javob) `, btn('btn btn--ghost btn--sm', '✨ Shu mavzuga reja', () => rejaga(`${eng.topic}: ${eng.nom}`))),
+        h('div.qm-quti', h('table.qm', h('thead', h('tr', h('th', "O'quvchi"), d.ustunlar.map((u) => h('th', h('small', u.topic), u.nom)))),
+          h('tbody', h('tr.qm-jami', h('th', 'Hamma'), d.ustunlar.map((u) => h(`td.qm--${daraja(u.foiz)}`, { title: `${u.n} ta javob` }, `${u.foiz}%`))),
+            d.qatorlar.map((q) => h('tr', h('th', q.name), q.h.map((k) => (k ? h(`td.qm--${daraja(k[0])}`, { title: `${k[1]} ta javob` }, `${k[0]}%`) : h('td.qm--yoq', '·')))))))),
+        d.savollar.length ? h('h4', 'Eng ko\'p xato qilingan savollar') : '',
+        ...d.savollar.map((s) => h('div.rk-row', h('div.rk-head', h('b', s.savol), h('span.sx-muted', `${s.foiz}% to'g'ri, ${s.n} ta javob`)), h('small.sx-muted', `${s.topic}, ${s.nom}. Javobi: ${s.javob}`))));
+    };
+    await chiz();
+  }
+  async function guruhKarta(karta) {
+    const d = await api('/api/guruhlar/solishtir');
+    if (d.guruhlar.length < 2) { karta.append(h('p.sx-muted', "Solishtirish uchun o'quvchisi bor kamida 2 ta guruh kerak. Guruhlar bo'limida tuzasiz.")); if (!d.guruhlar.length) return; }
+    const f = (v) => (v === null ? h('td.qm--yoq', '·') : h(`td.qm--${daraja(v)}`, `${v}%`));
+    karta.append(h('p.sx-muted', "Chiziq: bitta o'quvchiga to'g'ri keladigan haftalik ball. Jadval: so'nggi 30 kun."), h('div.gr-box', chart(d.haftalar, d.guruhlar), legend(d.guruhlar)),
+      h('div.qm-quti', h('table.qm', h('thead', h('tr', ['Guruh', "O'quvchi", 'Shu hafta ball', 'Davomat', 'Uy vazifa', 'Testlar', '7 kunda kirgan'].map((t) => h('th', t)))),
+        h('tbody', d.guruhlar.map((g) => h('tr', h('th', g.name), h('td', g.odam), h('td', g.data[g.data.length - 1]), f(g.davomat), f(g.vazifa), f(g.test), f(g.faol)))))));
+    if (d.guruhsiz) karta.append(h('p.sx-muted', `Guruhga qo'shilmagan o'quvchilar: ${d.guruhsiz} ta.`));
+  }
+
   // ---------------- Ustoz yordamchisi (owner) ----------------
   viewLoaders.ustoz = async () => {
     const root = $('sx-ustoz');
@@ -142,6 +177,14 @@
         }), tip);
       }
     } catch (err) { fail(err); }
+    // Qiyin mavzular xaritasi va guruhlar (ustoz.py)
+    const xarita = h('div.sx-card', h('h3', '🗺️ Qiyin mavzular xaritasi'));
+    root.append(xarita);
+    const rejaga = (mavzu) => { topic.value = mavzu; topic.scrollIntoView({ block: 'center' }); toast('Mavzu rejaga yozildi, «Reja tuzish» ni bosing'); };
+    await qiyinKarta(xarita, rejaga).catch(fail);
+    const guruhlar = h('div.sx-card', h('h3', '👥 Guruhlarni solishtirish'));
+    root.append(guruhlar);
+    await guruhKarta(guruhlar).catch(fail);
     // O'quvchilarni solishtirish
     const cmp = h('div.sx-card', h('h3', "📈 O'quvchilarni solishtirish (oyma-oy)"));
     root.append(cmp);

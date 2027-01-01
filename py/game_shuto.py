@@ -182,6 +182,8 @@ def api_buy(house: int):
         import classroom
         classroom.notify(sold["to"], f"🏠 {current_user()['name']} Neon shahardagi uyingizni ({HOUSES[house]['a']}) "
                                      f"{_som(sold['price'])}ga sotib oldi", "/shuto", tg=False)
+        import tg_xabar
+        tg_xabar.uy_sotildi(db, sold["to"], f"🏠 {current_user()['name']} Neon shahardagi uyingizni ({HOUSES[house]['a']}) {_som(sold['price'])}ga sotib oldi", "/shuto")
     return _state(db, key, ok="Uy endi sizniki")
 
 

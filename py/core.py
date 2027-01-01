@@ -478,6 +478,10 @@ def init_db() -> None:
         game_yol.upgrade(db)
         import game_maydon  # voleybol, bilyard, karaoke, ralli, rassom devori, bayramlar
         game_maydon.upgrade(db)
+        import game_bayram  # Yangi yil davrasi, mushak, sumalak
+        game_bayram.upgrade(db)
+        import game_dostlar  # minora, birga musiqa, albom, rahmat, klanlar reytingi
+        game_dostlar.upgrade(db)
         import oylik  # oy yakuni, birga 1000 km, g'oyalar
         oylik.upgrade(db)
         import game_shuto  # Neon shahar: uylarning egalari
@@ -486,20 +490,30 @@ def init_db() -> None:
         game_garaj.upgrade(db)
         import game_neon  # Neon jonli: poygalar, radarlar, yo'llar
         game_neon.upgrade(db)
+        import game_neon2  # Neon musobaqalari, arvoh, garajlar, ko'rgazma
+        game_neon2.upgrade(db)
+        import game_mashina  # yong'in, karvon-uy, bagi sinovi, stiker, dvigatel, eski mashinalar
+        game_mashina.upgrade(db)
         import game_strim  # Strimer uyi: kanal, donat, PC qismlari
         game_strim.upgrade(db)
         import game_strim_yt  # Strimer uyi: videolar, izohlar, obunalar
         game_strim_yt.upgrade(db)
+        import game_strim2  # Strimer uyi: birga strim, jadval, homiylar, qisqa videolar, kibersport
+        game_strim2.upgrade(db)
         import site_tilla  # tilla yomg'iri va 2 barobar pul
         site_tilla.upgrade(db)
         import kod_oyin  # robot, CSS parkovka, Python rasm
         kod_oyin.upgrade(db)
+        import oqish  # o'qish yo'li, sinov testi, haftalik loyiha
+        oqish.upgrade(db)
         import josus  # Josusni top
         josus.upgrade(db)
         import buyurtma  # «Menga ham yasab bering» va reklama videosi
         buyurtma.upgrade(db)
         import mini  # Telegram mini app: neon poyga va AI
         mini.upgrade(db)
+        import tg_xabar  # bot: vazifa muddati, kunlik savol, guruh viktorinasi, haftalik natija
+        tg_xabar.upgrade(db)
         import site_plus  # e'lon banneri, promo-kod, avtomatik zaxira
         site_plus.upgrade(db)
         import signin  # email kod, Google va GitHub bilan kirish
@@ -585,6 +599,7 @@ def init_db() -> None:
         known = {"bmw", "mercedes", "lambo", "tesla", "jiguli", "damas", "range", "porsche", "bugatti", "plane", "bus", "bike", "skate",
                  "carpet", "horse", "heli", "camel", "kitcar", "cyber", "ferrari", "mclaren", "rolls", "koenig",
                  "maybach", "phantom", "revuelto", "pagani", "bolide", "kamaz", "alochi", "lochin", "mavsum",
+                 "sport", "ipak", "karvon", "bagi", "otochar",
                  "velo_sport", "moped", "moto", "moto_sport", "heli_mini"}   # yangi mashina shu yerga ham yoziladi: ro'yxatda yo'g'i egasidan ketadi
         for key, cars_json in db.execute("SELECT player_key, cars FROM game_players").fetchall():
             cars = json.loads(cars_json or "[]")

@@ -28,7 +28,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS strim_video (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     player_key TEXT NOT NULL,
-    tur TEXT NOT NULL,                     -- 'strim' (efir yozuvi) yoki 'video' (OBS yozuvi)
+    tur TEXT NOT NULL,                     -- 'strim' (efir yozuvi), 'video' (OBS yozuvi) yoki 'qisqa' (game_strim2)
     nom TEXT NOT NULL DEFAULT '',
     muqova INTEGER NOT NULL DEFAULT 0,     -- muqova ko'rinishi
     oyin TEXT NOT NULL,
@@ -109,7 +109,7 @@ def _nishon(obuna: int, m: dict, oyin: str, sek: int, bugun: int, nom: str, stri
 
 
 def _bugun(db, key: str) -> int:
-    return db.execute("SELECT COUNT(*) FROM strim_video WHERE player_key = ? AND chiqdi > ?", (key, time.time() - 86400)).fetchone()[0]
+    return db.execute("SELECT COUNT(*) FROM strim_video WHERE player_key = ? AND chiqdi > ? AND tur != 'qisqa'", (key, time.time() - 86400)).fetchone()[0]
 
 
 def yangila(db, key: str) -> dict:
@@ -142,7 +142,8 @@ def _saqla(db, key: str, tur: str, nom: str, oyin: str, sek: int, m: dict, tasma
     siq = zlib.compress(json.dumps(tasma, separators=(",", ":")).encode(), 9)
     if tasma and len(siq) <= TASMA_SIQ:
         db.execute("INSERT INTO strim_tasma (video, data) VALUES (?, ?)", (vid, siq))
-    db.execute("DELETE FROM strim_tasma WHERE video IN (SELECT id FROM strim_video WHERE player_key = ? ORDER BY id DESC LIMIT -1 OFFSET ?)", (key, TASMA_SAQLA))
+    db.execute("DELETE FROM strim_tasma WHERE video IN (SELECT id FROM strim_video WHERE player_key = ? AND (tur = 'qisqa') = ? ORDER BY id DESC LIMIT -1 OFFSET ?)",
+               (key, tur == "qisqa", TASMA_SAQLA * (2 if tur == "qisqa" else 1)))
     db.commit()
     return vid
 
@@ -154,7 +155,8 @@ def efir_video(db, key: str, s: dict) -> int | None:
         return None
     oyin = max(s["oyinlar"], key=s["oyinlar"].get)
     m = {"sifat": round(s["sifat"], 2), "hype": round(s["jami_hype"] / s["n"]), "jihoz": s["jihoz"], "obs": _korin(s["obs"]), "fps": s["fps"], "hz": s["hz"],
-         "eng": s["eng"], "som": s["som"], "tik": s["tik"], "kk": s["kk"]}
+         "eng": s["eng"], "som": s["som"], "tik": s["tik"], "kk": s["kk"],
+         "homiylar": s["homiylar"] if s["obs"].get("homiy", True) else [], "mehmon": s.get("mehmonlar", [])}
     obuna = db.execute("SELECT obuna FROM strim_kanal WHERE player_key = ?", (key,)).fetchone()["obuna"]
     return _saqla(db, key, "strim", s["nom"], oyin, sek, m, [h for b in s["tasma"] for h in b], time.time(),
                   _nishon(obuna, m, oyin, sek, _bugun(db, key), s["nom"], True))
@@ -168,10 +170,11 @@ def _korin(obs: dict) -> dict:
 def _qator(v, kanal: str = "", egasi: bool = False) -> dict:
     kor = _kor(v) + v["haq"]
     d = {"id": v["id"], "kim": v["player_key"], "kanal": kanal, "tur": v["tur"], "nom": v["nom"], "muqova": v["muqova"], "oyin": v["oyin"], "sek": v["sek"],
-         "kor": kor, "layk": v["layk"] + int(kor * .055), "yosh": round(time.time() - (v["chiqdi"] or v["at"])), "chiqdi": bool(v["chiqdi"])}
+         "kor": kor, "layk": v["layk"] + int(kor * .055), "yosh": round(time.time() - (v["chiqdi"] or v["at"])), "chiqdi": bool(v["chiqdi"]), "dizayn": json.loads(v["dizayn"]) if v["dizayn"] else None}
     if egasi:
         d["pul"] = v["pul"]
         d["osyapti"] = bool(v["chiqdi"]) and v["kor"] < v["nishon"] * .97
+        d["yozuv"] = v["tur"] != "qisqa" and v["oyin"] != st.KOCHA      # bundan qisqa video kesib olsa bo'ladi
     return d
 
 
@@ -194,7 +197,7 @@ def api_bosh():
     with st._qulf:
         st.eskirgan(db)
         yangi = yangila(db, men)
-    qator = db.execute("SELECT v.*, k.nom AS kanal FROM strim_video v JOIN strim_kanal k USING (player_key) WHERE v.chiqdi > 0 ORDER BY v.chiqdi DESC LIMIT 120").fetchall()
+    qator = db.execute("SELECT v.*, k.nom AS kanal FROM strim_video v JOIN strim_kanal k USING (player_key) WHERE v.chiqdi > 0 AND v.tur != 'qisqa' ORDER BY v.chiqdi DESC LIMIT 120").fetchall()
     har, chiq = {}, []
     for v in qator:             # bitta kanal hamma joyni egallab olmasin
         har[v["player_key"]] = har.get(v["player_key"], 0) + 1
@@ -225,9 +228,11 @@ def api_kanal(key: str):
     k = _egasi(db, key)
     if not k:
         return _err("Bunday kanal yo'q", 404)
-    v = db.execute("SELECT * FROM strim_video WHERE player_key = ? AND chiqdi > 0 ORDER BY chiqdi DESC LIMIT 30", (key,)).fetchall()
+    import game_strim2 as s2
+    v, qisqa = (db.execute(f"SELECT * FROM strim_video WHERE player_key = ? AND chiqdi > 0 AND tur {x} 'qisqa' ORDER BY chiqdi DESC LIMIT 30", (key,)).fetchall() for x in ("!=", "="))
     return jsonify(kim=key, nom=k["nom"], obuna=k["obuna"], kor=k["kor"], knopka=k["knopka"], rekord=k["rekord"], men=key == men, azo=_azomi(db, men, key),
-                   jonli=next((x for x in _jonli(men) if x["kim"] == key), None), videolar=[_qator(x, k["nom"]) for x in v])
+                   jonli=next((x for x in _jonli(men) if x["kim"] == key), None), videolar=[_qator(x, k["nom"]) for x in v],
+                   qisqa=[_qator(x, k["nom"]) for x in qisqa], jadval=s2.jadval_kanal(db, key, men), yutuq=s2.yutuqlar(db, key))
 
 
 def _azomi(db, men: str, kanal: str) -> bool:
@@ -286,7 +291,7 @@ def api_video(vid: int):
     return jsonify(video=_qator(v, k["nom"], v["player_key"] == men), kanal={"kim": k["player_key"], "nom": k["nom"], "obuna": k["obuna"], "knopka": k["knopka"]},
                    azo=_azomi(db, men, v["player_key"]), men=v["player_key"] == men, laykim=bool(lay and lay["layk"]), izohlar=_izohlar(db, vid),
                    tasma=base64.b64encode(t["data"]).decode() if t else None, tik=m.get("tik", v["sek"] * 60), jihoz=m["jihoz"], obs=m["obs"], fps=m["fps"], hz=m["hz"],
-                   eng=m.get("eng"), som=m.get("som"))
+                   eng=m.get("eng"), som=m.get("som"), homiylar=m.get("homiylar", []), mehmon=m.get("mehmon", []), dan=m.get("dan", 0))
 
 
 @bp.post("/api/game/strimer/yt/layk")
@@ -428,7 +433,8 @@ def api_yozuv():
 def api_yukla():
     """Yozuvni YouTube'ga chiqarish: nomi va muqovasi bilan. Chiqqan videoning nomini o'zgartirish ham shu yerda."""
     b, user, db = _json(), current_user(), get_db()
-    key, nom, muqova = user["key"], _matn(b.get("title"), 60), b.get("muqova")
+    import game_strim2 as s2
+    key, nom, muqova, dizayn = user["key"], _matn(b.get("title"), 60), b.get("muqova"), None
     v = _video(db, b.get("video"))
     if not v or v["player_key"] != key:
         return _err("Yozuv topilmadi", 404)
@@ -438,6 +444,12 @@ def api_yukla():
         return _err("Bunday nom mumkin emas")
     if type(muqova) is not int or not 0 <= muqova < MUQOVA:
         return _err("Muqovani tanlang")
+    if b.get("dizayn") is not None:
+        dizayn = s2.dizayn_ol(b["dizayn"])
+        if not dizayn:
+            return _err("Muqova buzilgan, qaytadan yasang")
+        if mod.bad_word(s2.dizayn_matn(dizayn)):
+            return _err("Muqovadagi yozuv mumkin emas")
     with st._qulf:
         k, chiqdi, nishon = st._kanal(db, user), v["chiqdi"], v["nishon"]
         if not chiqdi:
@@ -445,7 +457,10 @@ def api_yukla():
             if bugun >= KUN_VIDEO:
                 return _err("Bugunga yetarli video qo'ydingiz, ertaga davom etasiz")
             chiqdi, nishon = time.time(), _nishon(k["obuna"], json.loads(v["malumot"]), v["oyin"], v["sek"], bugun, nom, False)
-        db.execute("UPDATE strim_video SET nom = ?, muqova = ?, chiqdi = ?, nishon = ? WHERE id = ?", (nom, muqova, chiqdi, nishon, v["id"]))
+            if dizayn:
+                nishon = int(nishon * (1 + s2.muqova_kuchi(dizayn) / 400))      # o'zi yasagan yaxshi muqova: 25% gacha ko'p ko'rish
+        db.execute("UPDATE strim_video SET nom = ?, muqova = ?, dizayn = ?, chiqdi = ?, nishon = ? WHERE id = ?",
+                   (nom, muqova, json.dumps(dizayn, ensure_ascii=False) if dizayn else "", chiqdi, nishon, v["id"]))
         db.commit()
     return jsonify(ok=True, video=_qator(_video(db, v["id"]), k["nom"], True))
 
@@ -530,14 +545,19 @@ def api_efir(key: str):
         if not s:
             return jsonify(tirik=False, kanal=k["nom"])
         men = st._kanal(db, user)
-        if user["key"] != key:
+        import game_strim2 as s2
+        m = s2._mehmon(s)
+        if m and m["key"] == user["key"]:
+            m["at"] = time.time()                # mehmon shu so'rovlar bilan efirda turadi
+        elif user["key"] != key:
             s["tomosha"][user["key"]] = {"ism": men["nom"], "at": time.time()}
         if dan < 0 or dan > len(s["tasma"]):        # endi kirdi: oxirgi o'yin boshlangan bo'lakdan
             dan = next((i for i in range(len(s["tasma"]) - 1, -1, -1) if any(h[1] in ("b", "s") for h in s["tasma"][i])), 0)
         return jsonify(tirik=True, son=int(s["boshi"]), kim=key, kanal=s["kanal"], nom=s["nom"], obuna=k["obuna"], knopka=k["knopka"], azo=_azomi(db, user["key"], key),
                        odam=round(s["odam"]), haqiqiy=st.tomoshabinlar(s), oyin=s["oyin"], fps=s["fps"], hz=s["hz"], obs=_korin(s["obs"]), jihoz=s["jihoz"], hype=round(s["hype"]),
                        pauza=s["pauza"], tik=s["tik"], sek=round(time.time() - s["boshi"]), som=s["som"], bolak=s["tasma"][dan:], dan=len(s["tasma"]),
-                       gaplar=[g for g in s["gaplar"] if g["id"] > gap], ovozlar=s["ovozlar"], pul=men["pul"], men=user["key"] == key)
+                       gaplar=[g for g in s["gaplar"] if g["id"] > gap], ovozlar=s["ovozlar"], pul=men["pul"], men=user["key"] == key,
+                       mehmon=s2.mehmon_korin(s, user["key"]), ovoz=s2.ovoz_korin(s, user["key"]), homiylar=s["homiylar"] if s["obs"].get("homiy", True) else [])
 
 
 @bp.post("/api/game/strimer/yt/gap")

@@ -1,0 +1,53 @@
+// Do'stlar bilan birga (game_dostlar.js): suratlar albomi
+.ds-suratlar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.ds-surat {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    background: var(--border);
+  }
+
+  figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 10px;
+  }
+
+  span,
+  small {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: var(--muted);
+  }
+}
+
+.ds-yangi {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+
+  img {
+    width: 100%;
+    max-height: 320px;
+    border-radius: 14px;
+    object-fit: contain;
+    background: #0b1220;
+  }
+}

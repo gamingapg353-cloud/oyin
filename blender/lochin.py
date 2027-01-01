@@ -15,9 +15,10 @@ import asbob
 importlib.reload(asbob)
 from asbob import Profil, Qurilma, V, Yuza, mat, oraliq, silliq, soyala, yum
 
-NOM = 'Lochin 4x4'
+NOM = 'Lochin Sport' if globals().get('SPORT') else 'Lochin 4x4'
 Q = globals().get('SIFAT') or (float(sys.argv[sys.argv.index('--') + 1]) if '--' in sys.argv and len(sys.argv) > sys.argv.index('--') + 1 else 1.0)
-asbob.BOYOQ = '#ea580c'
+SPORT = globals().get('SPORT', False)       # blender/lochin_sport.py: past osma, yo'l shinasi, kapotda havo olgich, dumida qanot
+asbob.BOYOQ = '#1746d1' if SPORT else '#ea580c'
 
 mat('boyoq', '#ffffff', 0, .24, .25, 1)
 mat('plastik', '#17191d', 0, .72, 0)
@@ -49,7 +50,7 @@ mat('oyna', '#07090c', 0, .03, .1, tiniq=.50)
 mat('shisha', '#c8d4e2', 0, .02, 0, tiniq=.07)
 mat('tutun', '#0c0d10', 0, .04, 0, tiniq=.45)
 
-OLD, ORQA, R = -1.60, 1.66, .415          # o'qlarning joyi va g'ildirak radiusi
+OLD, ORQA, R = -1.60, 1.66, (.395 if SPORT else .415)          # o'qlarning joyi va g'ildirak radiusi
 WX, SW = .865, .30                         # g'ildirak o'rtasi va eni
 
 # ---------------- Yon sirt: pastdan yuqoriga, yelkadan ichkariga buriladi ----------------
@@ -98,8 +99,12 @@ def lochin():
 
     # ---------- Ostona va zinapoya ----------
     b.quti((.86, .03, .43), (.13, 2.10, .13), 'plastik', .02, 2, sim=True)
-    b.quti((.975, .03, .405), (.15, 1.86, .045), 'plastik', .018, 3, sim=True)
-    for i in range(b.seg(16, 5)):
+    if SPORT:                                                                          # past yubka
+        b.tortma([(.955, -1.02, .44), (.955, 1.06, .44)], yum([(-.05, -.09), (.05, -.085), (.062, -.03), (.02, .06), (-.05, .07)], [0, .015, .02, .02, 0], 3), 'boyoq', sim=True)
+        b.quti((.985, .02, .350), (.11, 2.06, .018), 'gloss', .006, 2, sim=True)
+    else:
+        b.quti((.975, .03, .405), (.15, 1.86, .045), 'plastik', .018, 3, sim=True)
+    for i in range(0 if SPORT else b.seg(16, 5)):
         b.quti((.98, -.80 + i * 1.66 / (b.seg(16, 5) - 1), .430), (.10, .035, .010), 'toqtemir', .003, 1, sim=True)
 
     # ---------- Kapot ----------
@@ -153,7 +158,9 @@ def lochin():
 
     # ---------- Old bamper ----------
     yol = asbob.yum3([(-1.000, -2.09, 0), (-.985, -2.30, 0), (-.64, -2.505, 0), (.64, -2.505, 0), (.985, -2.30, 0), (1.000, -2.09, 0)], .10, b.seg(4, 2))
-    b.tortma([(p.x, p.y, 0) for p in yol], yum([(-.10, .47), (.035, .43), (.062, .50), (.062, .66), (.030, .725), (-.10, .735)], [0, .02, .03, .03, .015, 0], b.seg(3, 1)), 'plastik')
+    b.tortma([(p.x, p.y, 0) for p in yol], yum([(-.10, .47), (.035, .43), (.062, .50), (.062, .66), (.030, .725), (-.10, .735)], [0, .02, .03, .03, .015, 0], b.seg(3, 1)), 'boyoq' if SPORT else 'plastik')
+    if SPORT:
+        sport_oldi(b)
     b.panel(Yuza(lambda x, z: V((x, -2.572 + (.62 - z) * .10, z)), (0, -1, 0)), yum([(-.40, .475), (.40, .475), (.47, .545), (-.47, .545)], .012, 3), 'temir', r=.005, d=.02)   # tagidagi himoya
     b.panel(Yuza(lambda x, z: V((x, -2.48 - (z - .33) * .55, z)), (0, -1, -.6)), yum([(-.42, .33), (.42, .33), (.42, .47), (-.42, .47)], .02, 3), 'temir', r=.005, d=.012, orqa=True)
     for x in (-.24, -.08, .08, .24):
@@ -173,7 +180,7 @@ def lochin():
         x0 = lambda y, z: C(z2s(max(.5, z)))[0].x + yon_dx(y)
         kes = yum([(-.02, -.030), (.074, -.018), (.084, .010), (.070, .050), (.010, .066), (-.02, .066)], [0, .012, .018, .02, .006, 0], b.seg(3, 1))
         # kesim: birinchi son — tashqariga, ikkinchisi — yoy markazidan nariga
-        b.tortma([(x0(y, z), y, z) for y, z in a], [(z, -x) for x, z in kes][::-1], 'plastik', tepa=(-1, 0, 0), sim=True)
+        b.tortma([(x0(y, z), y, z) for y, z in a], [(z, -x) for x, z in kes][::-1], 'boyoq' if SPORT else 'plastik', tepa=(-1, 0, 0), sim=True)
         if Q > .6:
             for i in range(1, len(a) - 1, 3):
                 (y, z), n = a[i], (V(a[i + 1]) - V(a[i - 1])).normalized()
@@ -215,8 +222,17 @@ def lochin():
         b.quti((s * .60, 2.50, .640), (.42, .13, .012), 'toqtemir', .005, 1)
         b.quti((s * .70, 2.610, .525), (.13, .012, .035), 'qizilk', .006, 2)
     b.quti((0, 2.56, .415), (.075, .12, .075), 'toqtemir', .008, 2)                     # tirkama ilgagi
-    b.quvur([(-.52, 1.9, .37), (-.52, 2.40, .37), (-.56, 2.60, .36)], .036, 'temir', 14, yumaloq=.10)
-    b.aylanma([(.029, .0), (.029, -.08)], 'tirqish', 14, (-.56, 2.603, .36), 'Y')
+    if SPORT:
+        for s in (1, -1):
+            for x in (.44, .55):                                                           # to'rtta mo'ri
+                b.quvur([(s * x, 2.10, .40), (s * x, 2.585, .43)], .044, 'xrom', 18)
+                b.aylanma([(0, .0), (.037, .0)], 'tirqish', 18, (s * x, 2.5875, .43), 'Y')
+                b.aylanma([(.044, -.01), (.050, .0), (.046, .006), (.037, .002)], 'xrom', 18, (s * x, 2.586, .43), 'Y')
+        for x in (-.22, -.11, 0, .11, .22):                                                # diffuzor
+            b.quti((x, 2.50, .40), (.014, .26, .13), 'gloss', .004, 1)
+    b.quvur([(-.52, 1.9, .37), (-.52, 2.40, .37), (-.56, 2.60, .36)] if not SPORT else [(-.45, 1.0, .38), (-.45, 1.9, .38)], .036, 'temir', 14, yumaloq=.10)
+    if not SPORT:
+        b.aylanma([(.029, .0), (.029, -.08)], 'tirqish', 14, (-.56, 2.603, .36), 'Y')
 
     # ---------- Kabina ----------
     zt, zb = 1.795, 1.080                                                               # kabina yon devorining tepasi va pasti
@@ -260,15 +276,16 @@ def lochin():
     b.panel(ich_tom, [(-.76, -.50), (.76, -.50), (.76, .96), (-.76, .96)], 'tikuv', r=0)
 
     # tomdagi yukxona: ikki reyka, ko'ndalang quvurlar, LED chiroq
-    b.quvur([(.665, -.42, 1.845), (.665, -.36, 1.925), (.665, .84, 1.935), (.665, .90, 1.860)], .016, 'qora', 10, sim=True, yumaloq=.06)
-    for y in (-.10, .30, .70):
-        b.quvur([(-.665, y, 1.930), (.665, y, 1.930)], .012, 'qora', 8)
-        b.quti((.665, y, 1.892), (.028, .06, .075), 'qora', .006, 1, sim=True)
-    b.quti((0, -.445, 1.922), (1.16, .060, .062), 'gloss', .014, 3)
-    n = b.seg(12, 6)
-    for i in range(n):
-        b.quti((-.515 + i * 1.03 / (n - 1), -.476, 1.922), (.070, .008, .036), 'led', .004, 1)
-    b.quti((.555, -.43, 1.885), (.035, .045, .07), 'qora', .005, 1, sim=True)
+    if not SPORT:
+        b.quvur([(.665, -.42, 1.845), (.665, -.36, 1.925), (.665, .84, 1.935), (.665, .90, 1.860)], .016, 'qora', 10, sim=True, yumaloq=.06)
+        for y in (-.10, .30, .70):
+            b.quvur([(-.665, y, 1.930), (.665, y, 1.930)], .012, 'qora', 8)
+            b.quti((.665, y, 1.892), (.028, .06, .075), 'qora', .006, 1, sim=True)
+        b.quti((0, -.445, 1.922), (1.16, .060, .062), 'gloss', .014, 3)
+        n = b.seg(12, 6)
+        for i in range(n):
+            b.quti((-.515 + i * 1.03 / (n - 1), -.476, 1.922), (.070, .008, .036), 'led', .004, 1)
+        b.quti((.555, -.43, 1.885), (.035, .045, .07), 'qora', .005, 1, sim=True)
     b.quti((0, .93, 1.905), (.045, .13, .055), 'gloss', .02, 3, tor=(.35, .45))              # antenna
 
     # kabina orqa devori
@@ -319,14 +336,17 @@ def lochin():
     b.quti((0, 2.455, 1.100), (1.52, .075, .022), 'plastik', .010, 2)
     b.quti((0, 1.095, 1.100), (1.56, .05, .022), 'plastik', .010, 2)
     # sport yoyi
-    b.quvur([(-.80, 1.27, 1.11), (-.70, 1.235, 1.600), (.70, 1.235, 1.600), (.80, 1.27, 1.11)], .034, 'gloss', 14, yumaloq=.13)
-    b.quvur([(-.752, 1.262, 1.36), (.752, 1.262, 1.36)], .022, 'gloss', 10)
-    b.quvur([(.705, 1.240, 1.545), (.79, 1.90, 1.125)], .028, 'gloss', 12, sim=True)
-    for y in (1.27, 1.90):
-        b.quti((.80, y, 1.120), (.12, .15, .014), 'toqtemir', .004, 1, sim=True)
-    for s in (1, -1):
-        b.quti((s * .24, 1.205, 1.648), (.17, .07, .070), 'gloss', .016, 3)
-        b.quti((s * .24, 1.168, 1.648), (.135, .008, .042), 'drl', .004, 1)
+    if SPORT:
+        sport_orqasi(b)
+    else:
+        b.quvur([(-.80, 1.27, 1.11), (-.70, 1.235, 1.600), (.70, 1.235, 1.600), (.80, 1.27, 1.11)], .034, 'gloss', 14, yumaloq=.13)
+        b.quvur([(-.752, 1.262, 1.36), (.752, 1.262, 1.36)], .022, 'gloss', 10)
+        b.quvur([(.705, 1.240, 1.545), (.79, 1.90, 1.125)], .028, 'gloss', 12, sim=True)
+        for y in (1.27, 1.90):
+            b.quti((.80, y, 1.120), (.12, .15, .014), 'toqtemir', .004, 1, sim=True)
+        for s in (1, -1):
+            b.quti((s * .24, 1.205, 1.648), (.17, .07, .070), 'gloss', .016, 3)
+            b.quti((s * .24, 1.168, 1.648), (.135, .008, .042), 'drl', .004, 1)
 
     # ---------- Mayda narsalar ----------
     for s in (1, -1):                                                                     # ko'zgular
@@ -344,7 +364,10 @@ def lochin():
         z = .825 + i * .047
         b.panel(SIDE, [(-1.024, z2s(z)), (-.986, z2s(z)), (-.986, z2s(z + .022)), (-1.024, z2s(z + .022))], 'tirqish', r=0, kot=.0075, sim=True)
     for s in (1, -1):
-        b.yozuv('4x4', (s * .948, 2.30, .730), 'oq', .058, .010, .15, (math.pi / 2, 0, s * math.pi / 2))
+        if SPORT:
+            b.yozuv('SPORT', (s * .954, -.40, .800), 'oq', .120, .010, .52, (math.pi / 2, 0, s * math.pi / 2))
+        else:
+            b.yozuv('4x4', (s * .948, 2.30, .730), 'oq', .058, .010, .15, (math.pi / 2, 0, s * math.pi / 2))
 
     # ---------- Tagi ----------
     b.quti((0, .05, .47), (1.50, 3.9, .05), 'qora', 0)
@@ -353,8 +376,12 @@ def lochin():
         b.quvur([(-.74, y, R), (.74, y, R)], .045, 'toqtemir', 10)
         b.aylanma([(0, -.12), (.09, -.10), (.13, 0), (.09, .10), (0, .12)], 'toqtemir', 14, (.12, y, R), 'Y')
         b.quvur([(.56, y - .06, .42), (.60, y - .10, .80)], .035, 'support', 10, sim=True)
-    b.quti((.94, OLD + .60, .335), (.17, .012, .20), 'shina', .004, 1, (-.05, 0, 0), sim=True)      # loy to'sgichlar
-    b.quti((.94, ORQA + .60, .335), (.17, .012, .22), 'shina', .004, 1, (-.05, 0, 0), sim=True)
+    for y in () if SPORT else (OLD + .60, ORQA + .60):                                       # loy to'sgichlar
+        b.quti((.94, y, .335), (.17, .012, .20 if y < 0 else .22), 'shina', .004, 1, (-.05, 0, 0), sim=True)
+    if SPORT:
+        sport_kapot(b, KAP, TOM, T)
+        sport_tyuning(kit, qanot)
+        return b, o, kit, qanot
 
     # ---------- Tyuning: to'plam (kit) va spoyler ----------
     k = kit
@@ -371,7 +398,65 @@ def lochin():
     return b, o, kit, qanot
 
 
+# ---------------- Lochin Sport ----------------
+def sport_oldi(b):
+    # bamper ostidagi lab va havo teshiklari
+    b.panel(Yuza(lambda x, y: V((x, y, .405)), (0, 0, 1)), yum([(-.99, -2.18), (-.93, -2.47), (-.60, -2.66), (.60, -2.66), (.93, -2.47), (.99, -2.18)], [0, .08, .08, .08, .08, 0], 4), 'gloss', r=.006, d=.020, orqa=True)
+    for s in (1, -1):
+        b.quti((s * .80, -2.50, .470), (.014, .22, .11), 'gloss', .004, 1, (0, 0, s * .25))
+
+
+def sport_kapot(b, KAP, TOM, T):
+    K = lambda x, t, h: KAP.P(x, t) + V((0, 0, h))
+    b.panel(KAP, yum([(-.20, .30), (.20, .30), (.20, .92), (-.20, .92)], .05, 4), 'plastik', r=.004, d=.004, kot=.004)
+    # ko'tarilgan havo olgich: oldi ochiq, orqaga qarab pasayadi
+    n = b.seg(8, 4)
+    H = lambda t: .085 * (1 - silliq(.45, .95, t))
+    U = Yuza(lambda x, t: K(x, t, H(t) * (1 - .35 * (x / .19) ** 4) + .006), (0, -.2, 1), oraliq(-.19, .19, 8), oraliq(.34, .94, n))
+    b.panel(U, yum([(-.185, .36), (.185, .36), (.17, .94), (-.17, .94)], .03, 4), 'boyoq', r=.008, d=.02)
+    for s in (1, -1):
+        v = [tuple(K(s * .185, t, h)) for t in oraliq(.36, .94, n) for h in (0, H(t) * .66)]
+        b.qosh(v, [(s, 0, 0)] * len(v), [[i * 2, i * 2 + 2, i * 2 + 3, i * 2 + 1] for i in range(len(v) // 2 - 1)], 'boyoq')
+    v = [tuple(K(x, .375, h)) for x in (-.18, .18) for h in (.0, .075)]
+    b.qosh(v, [(0, -1, 0)] * 4, [[0, 1, 3, 2]], 'tirqish')
+    # oq poyga yo'llari: kapot va tomda
+    for s in (1, -1):
+        b.panel(KAP, [(s * .225, .035), (s * .345, .035), (s * .345, 1.46), (s * .225, 1.46)], 'oq', r=0, kot=.0035)
+        u = T.uz / 2
+        b.panel(TOM, [(-.535, u + s * .225), (-.535, u + s * .345), (.985, u + s * .345), (.985, u + s * .225)], 'oq', r=0, kot=.0035)
+
+
+def sport_orqasi(b):
+    # yopiq bort va kabina orqasidagi qiya tom
+    b.panel(Yuza(lambda x, y: V((x, y, 1.118 + .018 * (1 - (x / .8) ** 2))), (0, 0, 1), oraliq(-.82, .82, 8)), yum([(-.80, 1.10), (.80, 1.10), (.80, 2.44), (-.80, 2.44)], .03, 3), 'plastik', r=.010, d=.02)
+    for y in (1.55, 2.00):
+        b.panel(Yuza(lambda x, y: V((x, y, 1.1185 + .018 * (1 - (x / .8) ** 2))), (0, 0, 1), oraliq(-.82, .82, 8)), [(-.78, y), (.78, y), (.78, y + .010), (-.78, y + .010)], 'tirqish', r=0, kot=.001)
+    for s in (1, -1):
+        v = [(s * .735, 1.02, 1.80), (s * .865, 1.05, 1.10), (s * .865, 1.95, 1.115), (s * .80, 1.90, 1.125), (s * .715, 1.02, 1.78), (s * .80, 1.05, 1.10)]
+        b.qosh(v[:3], [(s, .1, .2)] * 3, [[0, 1, 2]], 'boyoq')
+        b.qosh([v[0], v[2], v[3], v[4]], [(0, .6, .8)] * 4, [[0, 1, 2, 3]], 'boyoq')
+        b.qosh([v[4], v[3], v[5]], [(-s, 0, 0)] * 3, [[0, 1, 2]], 'boyoq')
+    b.tortma([(-.84, 2.43, 1.125), (.84, 2.43, 1.125)], yum([(-.06, 0), (.07, 0), (.085, .055), (.06, .060)], [0, .01, .01, .02], 3), 'boyoq', tepa=(0, 0, 1))     # dumchasi
+
+
+def sport_tyuning(k, qanot):
+    for s in (1, -1):                                                                        # kit: qo'shimcha qanotchalar va yon pichoqlar
+        for z in (.52, .62):
+            k.quti((s * .915, -2.425, z), (.11, .26, .012), 'gloss', .004, 1, (.06, 0, -s * 1.02))
+        k.quti((s * 1.055, .02, .345), (.07, 2.00, .012), 'gloss', .004, 1)
+        for y in (-.95, 1.00):
+            k.quti((s * 1.060, y, .385), (.012, .18, .09), 'gloss', .004, 1)
+    k.quti((0, -2.655, .398), (1.28, .10, .012), 'gloss', .004, 1)
+    for s in (1, -1):                                                                        # katta qanot
+        qanot.quti((s * .46, 2.36, 1.27), (.022, .16, .30), 'gloss', .006, 2, (-.20, 0, 0))
+        qanot.quti((s * .88, 2.44, 1.455), (.016, .36, .17), 'gloss', .006, 2)
+    qanot.tortma([(-.87, 2.44, 1.43), (.87, 2.44, 1.43)], yum([(-.15, .0), (.14, .035), (.16, .055), (.02, .035), (-.14, .016)], [.008, .008, .004, .05, .006], 3), 'gloss', tepa=(0, 0, 1))
+
+
 def gildirak(o='old'):
+    if SPORT:
+        import umumiy
+        return umumiy.gildirak('Lochin sport', R, SW, .285, Q, 'kegay', 'yol', n_kegay=10, old=1 if o == 'old' else 0)
     g = Qurilma(f'Lochin gildirak {o}', Q)
     t = Qurilma(f'Lochin tormoz {o}', Q)
     h, D = SW / 2, .248                                     # yarim eni, disk radiusi
@@ -443,6 +528,9 @@ def yasa():
     k = bpy.data.collections.new(NOM)
     s.collection.children.link(k)
     b, o, kit, qanot = lochin()
+    if SPORT:                                               # osma pastroq
+        for q in (b, o, kit, qanot):
+            q.v = [(x, y, z - .070) for x, y, z in q.v]
     old = gildirak('old')
     gl = [(old, OLD, 1), ((old[0], gildirak('orqa')[1]), ORQA, 0)]
     # soya hisobi uchun g'ildiraklar joyida tursin
@@ -475,6 +563,8 @@ def yasa():
                 w.location = (sx * WX, y, R)
                 w.scale = (sx, 1, 1)
     s['mashina'] = {'id': 'lochin', 'eni': 2.06, 'osma': 1.0, 'tom_chiroq': 1, 'rang': asbob.BOYOQ, 'raqam_old': [.612, -2.580, 0.0], 'raqam_orqa': [.530, 2.615, 0.0]}
+    if SPORT:
+        s['mashina'] = {'id': 'sport', 'eni': 2.06, 'osma': .55, 'rang': asbob.BOYOQ, 'raqam_old': [.542, -2.580, 0.0], 'raqam_orqa': [.460, 2.615, 0.0]}
     uch = sum(len(y) - 2 for q in (b, o, kit, qanot) for y in q.f), [sum(len(y) - 2 for y in q.f) for (g, t), _, _ in gl for q in (g, t)]
     print('uchburchaklar: kuzov', uch[0], "g'ildirak", uch[1])
     return s

@@ -239,7 +239,51 @@ const JIHOZ = {
       const kub = aylanma([[0, 0], [.035, 0], [.035, .012], [.01, .022], [.009, .05], [.03, .07], [.042, .12], [.038, .12], [.026, .075], [0, .065]]); qosh(t, kub, MAT.tilla(), .2, .015, 0); qosh(t, kub, MAT.metall(), .33, .015, 0); for (let i = 0; i < 9; i++) qosh(t, quti(.024, .17 + (i % 3) * .02, .13, .003), rangli(['#e0a63a', '#c94f3d', '#2f7d73', '#e8e2d2'][i % 4], .7), -.4 + i * .028, -.32 + (i % 3) * .01, 0);
     }
   },
+  // Uyni studiyaga aylantirish: har daraja oldingilarini ham o'z ichiga oladi. n — do'kon kartochkasi (bitta asosiy narsasi ko'rinadi)
+  studiya(g, d, u) {
+    const n = u.namuna, pn = [MAT.mato('#26242f', 10), MAT.mato('#3a2f55', 10), MAT.mato('#4a2f6b', 10)], qora = MAT.qora(), met = rangli('#4b4e5a', .4, .7);
+    const panel = (x, y, z, ry, i) => qosh(g, quti(.28, .28, .05, .012), pn[i % 3], x, y, z, 0, ry);
+    if (n && d === 0) { qosh(g, quti(1.2, .04, 1, .004), MAT.pol(), 0, 0, 0); qosh(g, quti(1.2, .8, .04, .004), MAT.gisht(), 0, .42, -.5); qosh(g, quti(.04, .8, 1, .004), MAT.devor('#8f879c'), -.6, .42, 0); qosh(g, quti(.34, .3, .03, .004), shisha(.5, '#9fc4ff'), .15, .5, -.47); return; }
+    if (d >= 1 && (!n || d === 1)) {
+      if (n) { for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) panel(i * .3 - .45, j * .3 + .3, 0, 0, i + j * 2); } else {
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) panel(X - .03, 1.15 + j * .3, -2.8 + i * .3, -PI / 2, i + j * 2); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) panel(s * (2.2 + i * .3), 2.42 + (i % 2) * .02, -Z + .03, 0, i + (s > 0 ? 1 : 0));
+        for (const x of [-1.3, 1.3]) { qosh(g, quti(1.5, .06, .62, .02), pn[0], x, 2.56, -1.45); qosh(g, quti(1.44, .012, .56, .004), pn[2], x, 2.526, -1.45); for (const a of [-.6, .6]) qosh(g, silindr(.004, .004, .3, 6), met, x + a, 2.73, -1.45); }
+      }
+    }
+    if (d >= 2 && (!n || d === 2)) {
+      // Ferma va oltita sofit
+      const f = guruh(g, 0, n ? 1.6 : 2.5, n ? 0 : -.72), w = n ? 1.5 : 7.5, k = n ? 3 : 6; for (const [y, z] of [[0, -.07], [0, .07], [.12, 0]]) qosh(f, silindr(.014, .014, w, 10), met, 0, y, z, 0, 0, PI / 2); for (let i = 0; i < w / .25; i++) { const x = -w / 2 + .125 + i * .25; qosh(f, silindr(.006, .006, .17, 6), met, x, .06, i % 2 ? .035 : -.035, i % 2 ? -.5 : .5, 0, i % 2 ? .5 : -.5); }
+      if (!n) for (const x of [-3.3, -1.1, 1.1, 3.3]) qosh(f, silindr(.006, .006, .3, 6), met, x, .26, 0); for (let i = 0; i < k; i++) { const x = (i - (k - 1) / 2) * (n ? .5 : 1.16), q = guruh(f, x, -.12, 0); q.rotation.set(.62, 0, x * -.09); qosh(q, silindr(.055, .07, .17, 18), qora, 0, 0, 0); qosh(q, disk(.056, 18), nurli('sofit' + i % 3, ['#ffd9a8', '#c4a8ff', '#9fe0ff'][i % 3], 6), 0, -.0865, 0, PI / 2); qosh(f, quti(.02, .1, .02, .004), qora, x, -.04, 0); }
+      // Yashil fon
+      const y = guruh(g, n ? 0 : -3.1, 0, n ? -.5 : -1.05, n ? 0 : 1.02), ys = rangli('#18b64c', .95); qosh(y, quti(1.5, 1.9, .012, .004), ys, 0, 1.08, 0); qosh(y, quti(1.6, .07, .09, .02), qora, 0, .06, 0); qosh(y, quti(1.56, .03, .03, .008), qora, 0, 2.05, 0); for (const s of [-1, 1]) { qosh(y, silindr(.009, .009, 2, 8), met, s * .5, 1.05, -.03); qosh(y, quti(.05, .025, .5, .008), qora, s * .6, .02, 0); } if (!n) tagSoya(y, 1.8, .6);
+    }
+    if (d >= 3 && (!n || d === 3)) {
+      // Mehmon stoli: ikkita kreslo va ikkita qo'lli mikrofon
+      const p = guruh(g, n ? 0 : -2.12, 0, n ? 0 : -.12); qosh(p, silindr(.4, .4, .035, 40), MAT.yogoch('#6e4a33', .35), 0, .66, 0); qosh(p, silindr(.035, .05, .62, 16), qora, 0, .33, 0); qosh(p, silindr(.24, .26, .025, 30), qora, 0, .013, 0); const l = qosh(p, halqa(.402, .006, 48, 6), nurli('podkast', '#c6ff4a', 3), 0, .655, 0, PI / 2); l.castShadow = false; if (!n) tagSoya(p, 1.5, 2.4);
+      for (const s of [-1, 1]) {
+        const k = guruh(p, 0, 0, s * .76, s > 0 ? PI : 0), m = MAT.mato(s > 0 ? '#3d6a74' : '#7c3f52', 8); qosh(k, quti(.56, .2, .5, .06, 3), m, 0, .36, 0); qosh(k, quti(.56, .5, .13, .05, 3), m, 0, .66, -.24, -.14); for (const a of [-1, 1]) { qosh(k, quti(.1, .2, .46, .04, 2), m, a * .29, .5, .01); for (const b of [-1, 1]) qosh(k, silindr(.014, .01, .28, 8), MAT.yogoch('#3a2a1e'), a * .22, .14, b * .2); }
+        const a = guruh(p, s * .2, .68, s * .14, s > 0 ? PI : 0); qosh(a, silindr(.045, .05, .015, 18), qora, 0, .006, 0); qosh(a, truba([[0, .01, 0], [0, .2, .02], [.02, .28, .0], [.06, .27, -.08]], .007, 14, 7), met); qosh(a, silindr(.024, .024, .09, 16), qora, .065, .26, -.12, PI / 2 - .3); qosh(a, shar(.03, 16, 12), rangli('#2a2b33', .8), .065, .245, -.165);
+        qosh(p, aylanma([[0, 0], [.026, 0], [.03, .08], [.027, .08], [.024, .006], [0, .006]]), rangli(s > 0 ? '#c6ff4a' : '#ff7a59', .35), s * -.16, .678, s * .2);
+      }
+    }
+    if (d >= 4) {
+      // Kinokamera tirgakda, jonli efir tablosi, ko'chada kanal nomi
+      const c = guruh(g, n ? 0 : 1.42, 0, n ? 0 : -1.02, n ? .5 : -1.9); for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; qosh(c, truba([[0, 1.16, 0], [cos(a) * .34, .02, sin(a) * .34]], .014, 4, 8), qora); qosh(c, shar(.02, 10, 8), met, cos(a) * .34, .02, sin(a) * .34); } qosh(c, silindr(.05, .06, .09, 18), met, 0, 1.19, 0);
+      const k = guruh(c, 0, 1.36, 0); qosh(k, quti(.15, .19, .34, .018, 2), qora, 0, 0, 0); qosh(k, silindr(.062, .062, .2, 26), rangli('#1b1c22', .3, .5), 0, 0, .27, PI / 2); qosh(k, silindr(.074, .074, .05, 26), met, 0, 0, .3, PI / 2); qosh(k, disk(.056, 26), rangli('#2a1f5a', .05, .6), 0, 0, .3705); qosh(k, quti(.19, .15, .05, .006), qora, 0, .005, .4); qosh(k, quti(.012, .11, .16, .005), rangli('#0c0c10', .2), .115, .05, -.06); qosh(k, tekis(.145, .09), nurli('kinoEkran', '#7fb4ff', 1.6), .1225, .05, -.06, 0, PI / 2); qosh(k, quti(.05, .03, .26, .01), met, 0, .13, 0); qosh(k, shar(.008, 8, 6), nurli('kinoRec', '#ff2d3f', 6), .06, .1, .172); if (!n) tagSoya(c, 1, 1);
+      if (!n) {
+        const t = guruh(g, 0, 2.47, Z - .05, PI); qosh(t, quti(.92, .27, .06, .012), qora, 0, 0, 0); const e = qosh(t, tekis(.84, .2), tablo(), 0, 0, .0315); e.castShadow = false;
+        const o = guruh(g, 0, 2.53, Z + .25); qosh(o, quti(2.12, .6, .035, .01), rangli('#101116', .4, .3), 0, 0, .018); for (const y of [-1, 1]) { const l = qosh(o, quti(2.12, .012, .012, .003), nurli('tashNeon', '#c6ff4a', 4), 0, y * .3, .04); l.castShadow = false; } if (u.neon) { const q = qosh(o, tekis(2.2, .55), u.neon, 0, 0, .05); q.castShadow = q.receiveShadow = false; q.renderOrder = 3; }
+      }
+    }
+    // Yurganda urilmaslik uchun
+    if (!n) { for (const t of STUD) { const i = TOSIQ.indexOf(t); if (i >= 0) TOSIQ.splice(i, 1); } STUD.length = 0; const k = TOSIQ.length; if (d >= 2) tosiq(-3.1, -1.05, 1, 1.1); if (d >= 3) tosiq(-2.12, -.12, .8, 2); if (d >= 4) tosiq(1.42, -1.02, .5, .5); STUD.push(...TOSIQ.slice(k)); }
+  },
 };
+const STUD = [], tablo = () => M('jonliTablo', () => { const m = new THREE.MeshBasicMaterial({ toneMapped: false, map: rasm(kanvas(512, 128, (x) => { x.fillStyle = '#120205'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#ff5263'; x.font = '900 72px "Segoe UI",Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('JONLI EFIR', 268, 68); x.beginPath(); x.arc(38, 64, 15, 0, 7); x.fill(); })) }); m.userData.nur = true; return m; });
+// Sovrinlar (kitob javoni ustida): kibersport kubogi va yil strimeri haykalchasi
+const oltinR = () => rangli('#ffc94a', .32, .55);
+export function kubok(k = 1) { const g = new THREE.Group(), t = oltinR(); qosh(g, quti(.11, .05, .11, .006), rangli('#1b1612', .35), 0, .025, 0); qosh(g, aylanma([[0, .05], [.04, .05], [.036, .062], [.012, .08], [.011, .12], [.02, .135], [.052, .17], [.068, .24], [.07, .275], [.064, .275], [.06, .24], [.044, .175], [0, .15]], 32), t); for (const s of [-1, 1]) qosh(g, truba([[s * .062, .255, 0], [s * .105, .25, 0], [s * .1, .2, 0], [s * .05, .175, 0]], .006, 14, 7), t); g.scale.setScalar(k); return birlashtir(g); }
+function yulduz(yil) { const g = new THREE.Group(), n = []; for (let i = 0; i < 10; i++) { const a = i * PI / 5 + PI / 2, r = i % 2 ? .034 : .08; n.push([cos(a) * r, sin(a) * r]); } qosh(g, quti(.12, .06, .08, .006), rangli('#15161b', .25, .3), 0, .03, 0); qosh(g, tekis(.1, .038), yozuvli('yil' + yil, 256, 96, (x) => { x.fillStyle = '#d9b25c'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#15161b'; x.font = '900 70px "Segoe UI",Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(yil, 128, 52); }), 0, .03, .0405); qosh(g, silindr(.008, .014, .09, 12), oltinR(), 0, .1, 0); qosh(g, qirqim(n, .022, .004), oltinR(), 0, .21, -.011); return birlashtir(g); }
 
 // Do'kon kartochkasi uchun bitta jihoz (soyasiz)
 export function jihozNamuna(slot, d, u) { const g = new THREE.Group(); JIHOZ[slot](g, d, { ...u, namuna: 1 }); g.traverse((o) => { if (o.material?.name === 'soya') o.visible = false; }); [...g.children].forEach((o) => { if (!o.visible) o.removeFromParent(); }); return birlashtir(g); }
@@ -280,7 +324,10 @@ export function yangiUy(sahna, u) {
   // Ochilgan knopkalar devorda, ochilmagani bo'lsa eshik yonida quti turadi
   o.pochta = pochta(); o.pochta.position.set(POCHTA.x, 0, POCHTA.z); o.pochta.rotation.y = POCHTA.ry; o.pochta.visible = false; uy.add(o.pochta);
   o.knopka = (k) => { if (o.plaketlar.children.length === k) return false; while (o.plaketlar.children.length < k) { const i = o.plaketlar.children.length, p = plaket(i); p.position.set(-.21 + (i % 2) * .42, i < 2 ? .02 : -.5, .012); o.plaketlar.add(p); } return true; };
+  // Kubok va yil strimeri sovrinlari: ko'pi bilan yettitasi sig'adi
+  const sov = guruh(uy, -2.3, .466, Z - .2, PI); let sovH = ''; o.sovrin = (y) => { const l = [...(y?.yil || []).map((v) => [1, v]), ...Array(y?.kubok || 0).fill([0])].slice(0, 7), h = JSON.stringify(l); if (h === sovH) return false; sovH = h; [...sov.children].forEach(tozala); l.forEach(([t, v], i) => { const g = t ? yulduz(v) : kubok(1); g.position.set((i - (l.length - 1) / 2) * .225, 0, 0); sov.add(g); }); return true; };
   o.yangila = (t, dt, h) => {
+    if ((o.daraja?.studiya || 0) > 3) tablo().color.setScalar(h.efir ? 2.1 + .5 * sin(t * 3) : .1);
     osm.uniforms.v.value = t; qizil.visible = t % 2 < 1.1; const s = new Date(), m = s.getMinutes() + s.getSeconds() / 60; x.oqlar[1].rotation.z = -m * PI / 30; x.oqlar[0].rotation.z = -(s.getHours() % 12 + m / 60) * PI / 6;
     o.eshik += (h.eshik - o.eshik) * min(1, dt * 5); x.eshik.rotation.y = o.eshik * 1.75;
     o.chiroqM = (o.chiroqM ?? 1) + ((h.chiroq ? 1 : 0) - (o.chiroqM ?? 1)) * min(1, dt * 7); const b = o.daraja?.bezak || 0, k = [0, 1.5, 2.6, 3.4][b] * (h.quvvat ?? 1), ol = h.oltin || 0, c = o.chiroqM;

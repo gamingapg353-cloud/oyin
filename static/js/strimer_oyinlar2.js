@@ -1,6 +1,7 @@
 // «Strimer uyi»: Steam'dagi yana olti o'yin — Neon ilon, Minora, Ritm, Penalti, Kosmos, Omon qol. Qoidalar strimer_oyinlar.js boshida:
 // hamma narsa 1280 x 720, tasodif faqat `random` orqali. boshqar — tugmalar turi, avto — o'zi o'ynashi (muqova uchun).
 import { W, H, random, oraliq, tanla, clamp, zarralar, fon, matn } from 'strimer-oyinlar';
+import { menejer } from 'strimer-menejer';
 const { PI, sin, cos, min, max, abs, floor, hypot, atan2, round, sign } = Math, T = PI * 2;
 const xona = (x, a, b, w, h, r, c) => { x.fillStyle = c; x.beginPath(); x.roundRect(a, b, w, h, r); x.fill(); };
 const doira = (x, a, b, r, c) => { x.fillStyle = c; x.beginPath(); x.arc(a, b, max(0, r), 0, 7); x.fill(); };
@@ -210,4 +211,4 @@ function omon(o) {
     },
   };
 }
-export const OYIN2 = { ilon, minora, ritm, penalti, kosmos, omon };
+export const OYIN2 = { ilon, minora, ritm, penalti, kosmos, omon, menejer };

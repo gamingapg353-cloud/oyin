@@ -138,6 +138,17 @@ CARS = [  # narxi bo'yicha (Avtosalonda shu tartibda)
      "color": "#111827", "style": "suv"},
     {"id": "lochin", "name": "Lochin 4x4 (pikap)", "price": 110000, "speed": 1.9, "fare": 1.5,
      "color": "#ea580c", "style": "suv"},   # Blender'da yasalgan: blender/lochin.py -> static/avto/lochin.bin
+    # Qolgan Blender mashinalari: blender/{lochin_sport,avtobus,karvon,bagi,otochar}.py; vazifalari py/game_mashina.py da
+    {"id": "sport", "name": "Lochin Sport", "price": 320000, "speed": 2.55, "fare": 1.7,
+     "color": "#1746d1", "style": "suv"},
+    {"id": "ipak", "name": "Ipak yo'li (o'zbekcha avtobus)", "price": 150000, "speed": 1.65, "fare": 1.6,
+     "color": "#0e9aa7", "style": "bus"},
+    {"id": "karvon", "name": "Karvon-uy (ichida yashaladi)", "price": 130000, "speed": 1.6, "fare": 1.1,
+     "color": "#d9772b", "style": "van"},
+    {"id": "bagi", "name": "Bagi (qum mashinasi)", "price": 70000, "speed": 2.0, "fare": 0,
+     "color": "#f59e0b", "style": "suv"},
+    {"id": "otochar", "name": "O't o'chirish mashinasi", "price": 95000, "speed": 1.8, "fare": 0,
+     "color": "#c8141c", "style": "truck"},
     {"id": "range", "name": "Range Rover", "price": 140000, "speed": 2.0, "fare": 1.4,
      "color": "#14532d", "style": "suv"},
     {"id": "porsche", "name": "Porsche 911", "price": 180000, "speed": 2.2, "fare": 1.5,
@@ -709,6 +720,7 @@ HERO_FLY = lambda key: False   # game_transport: superqahramon kiyimida uchyapti
 CAR_ACCESS = lambda db, key, cars: cars   # game_garaj: do'stga berilgan / do'st bergan mashinalar
 CAR_GUESTS = lambda db, key: []           # game_garaj: vaqtincha mashinalar ro'yxati
 CAR_PLATES = lambda db, key: {}           # game_garaj: tanlangan davlat raqamlari
+CAR_STIKER = lambda db, key: {}           # game_mashina: kuzovdagi rasm (ustoz ko'rib chiqqani)
 SYNC_HOOKS: list = []   # game_social qo'shadi: hook(db, key, row, now, response)
 LOOKS = {
     "skin": ["#f0c08a", "#e0a96d", "#c68642", "#8d5524", "#ffdbac"],
@@ -932,7 +944,8 @@ def api_sync():
                       "looks": looks, "clan": clan, "pose": pose,
                       "drift": bool(data.get("drift")) and bool(car),
                       "tune": {k: v for k, v in tuning.get(car, {}).items() if k in ("color", "neon", "rims", "tint", "kit", "finish", "underglow", "exhaust")}
-                      | ({"raqam": plate} if (plate := CAR_PLATES(db, key).get(car)) else {}) if car else None}
+                      | ({"raqam": plate} if (plate := CAR_PLATES(db, key).get(car)) else {})
+                      | ({"stiker": stiker} if (stiker := CAR_STIKER(db, key).get(car)) else {}) if car else None}
         passengers, players, ride = _passenger_list(), _others(key, now), _ride_json(key)
         gifts = _gifts.pop(key, [])
         chat_since, voice_since = _int(data.get("chat_since")), _int(data.get("voice_since"))
@@ -1306,6 +1319,17 @@ def _buy_listed(db, buyer: str, plot_id: int) -> int:
         return price
 
 
+def _sotildi(db, seller: str, plot_id: int, price: int) -> None:
+    """Sotuvchiga xabar: o'yinda, saytda va Telegram'da."""
+    import classroom
+    import game_social
+    import tg_xabar
+    matn = f"🏠 {current_user()['name']} Mahalladagi {plot_id + 1}-yeringizni {price:,} so'mga sotib oldi".replace(",", " ")
+    game_social._notify(seller, matn)
+    classroom.notify(seller, matn, "/game", tg=False)
+    tg_xabar.uy_sotildi(db, seller, matn)
+
+
 @bp.post("/api/game/plots/<int:plot_id>/buy")
 @login_required
 def api_buy_plot(plot_id: int):
@@ -1321,6 +1345,7 @@ def api_buy_plot(plot_id: int):
             paid = _buy_listed(db, key, plot_id)
         except GameError as err:
             return jsonify(error=str(err)), 400
+        _sotildi(db, listed["owner_key"], plot_id, paid)
         row = db.execute("SELECT * FROM game_players WHERE player_key = ?", (key,)).fetchone()
         return jsonify(economy=economy_json(db, row), plots=plots_list(db), paid=paid)
 

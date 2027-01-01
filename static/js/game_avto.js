@@ -216,6 +216,95 @@ function raqam(kalit, tanlangan) {
   return t;
 }
 
+// ---------------- Kuzovdagi stiker ----------------
+// Kuzov yon tomondan «paypaslab» chiqiladi (har katakda eng tashqi nuqta), eng tekis joy tanlanadi va rasm shu shakl
+// bo'ylab yotqiziladi. Xarita shaklning o'zida saqlanadi: bir xil mashinalar qayta hisoblamaydi.
+const KATAK = 0.04;
+function yonXarita(d, s) {
+  const nom = s > 0 ? 'yonO' : 'yonC';
+  if (d[nom]) return d[nom];
+  const [L, W, H] = d.o;
+  const n = Math.ceil(L / KATAK);
+  const m = Math.ceil(H / KATAK);
+  const x = new Float32Array(n * m);
+  const p = d.body.attributes.position.array;
+  const ix = d.body.index.array;
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+    const xa = p[a] * s, xb = p[b] * s, xc = p[c] * s;
+    if (Math.max(xa, xb, xc) < W * 0.3) continue;
+    const za = (p[a + 2] + L / 2) / KATAK, zb = (p[b + 2] + L / 2) / KATAK, zc = (p[c + 2] + L / 2) / KATAK;
+    const ya = p[a + 1] / KATAK, yb = p[b + 1] / KATAK, yc = p[c + 1] / KATAK;
+    const D = (yb - yc) * (za - zc) + (zc - zb) * (ya - yc);
+    if (Math.abs(D) < 1e-6) continue;
+    const z1 = Math.min(n - 1, Math.floor(Math.max(za, zb, zc))), y1 = Math.min(m - 1, Math.floor(Math.max(ya, yb, yc)));
+    for (let y = Math.max(0, Math.ceil(Math.min(ya, yb, yc))); y <= y1; y += 1) {
+      for (let z = Math.max(0, Math.ceil(Math.min(za, zb, zc))); z <= z1; z += 1) {
+        const u = ((yb - yc) * (z - zc) + (zc - zb) * (y - yc)) / D, v = ((yc - ya) * (z - zc) + (za - zc) * (y - yc)) / D;
+        if (u < -1e-3 || v < -1e-3 || u + v > 1.001) continue;
+        const q = u * xa + v * xb + (1 - u - v) * xc;
+        if (q > x[y * n + z]) x[y * n + z] = q;
+      }
+    }
+  }
+  d[nom] = { n, m, x };
+  return d[nom];
+}
+function stikerJoyi(d) {
+  if (d.stikerJoyi) return d.stikerJoyi;
+  const [L, W] = d.o;
+  const { n, m, x } = yonXarita(d, 1);
+  const J = new Float32Array((n + 1) * (m + 1));       // «yaxshi» kataklar yig'indisi
+  for (let y = 0; y < m; y += 1) {
+    let qator = 0;
+    for (let z = 0; z < n; z += 1) {
+      const q = x[y * n + z];
+      if (q > W * 0.36 && z && y && Math.abs(q - x[y * n + z - 1]) < 0.022 && Math.abs(q - x[(y - 1) * n + z]) < 0.03) qator += 1;
+      J[(y + 1) * (n + 1) + z + 1] = J[y * (n + 1) + z + 1] + qator;
+    }
+  }
+  let eng = { ball: -1 };
+  for (const k of [1, 0.84, 0.7, 0.58, 0.48, 0.4]) {
+    const en = Math.round((Math.min(2.7, L * 0.36) * k) / KATAK), boy = Math.round(en / 2);
+    for (let y = 2; y + boy < m; y += 1) {
+      for (let z = Math.round(n * 0.14); z + en < n * 0.86; z += 2) {
+        const soni = J[(y + boy) * (n + 1) + z + en] - J[y * (n + 1) + z + en] - J[(y + boy) * (n + 1) + z] + J[y * (n + 1) + z];
+        const ball = soni / (en * boy) - Math.abs((z + en / 2) / n - 0.5) * 0.16;
+        if (ball > eng.ball) eng = { ball, toza: soni / (en * boy), z, y, en, boy };
+      }
+    }
+    if (eng.toza > 0.95) break;
+  }
+  d.stikerJoyi = eng;
+  return eng;
+}
+function stikerShakl(d, s) {
+  const [L] = d.o;
+  const { n, x } = yonXarita(d, s);
+  const J = stikerJoyi(d);
+  const A = 30, B = 15, pos = [], uv = [], ix = [], bor = [];
+  for (let j = 0; j <= B; j += 1) {
+    for (let i = 0; i <= A; i += 1) {
+      const z = J.z + (i / A) * J.en, y = J.y + (j / B) * J.boy, q = x[Math.round(y) * n + Math.round(z)];
+      pos.push(s * (q + 0.008), y * KATAK, z * KATAK - L / 2);
+      uv.push(s > 0 ? 1 - i / A : i / A, j / B);       // yozuv ikkala tomonda ham to'g'ri o'qiladi
+      bor.push(q);
+    }
+  }
+  for (let j = 0; j < B; j += 1) {
+    for (let i = 0; i < A; i += 1) {
+      const a = j * (A + 1) + i, t = [a, a + 1, a + A + 1, a + A + 2], v = t.map((k) => bor[k]);
+      if (Math.min(...v) > 0.2 && Math.max(...v) - Math.min(...v) < 0.12) ix.push(t[0], t[1], t[2], t[1], t[3], t[2]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(ix);
+  g.computeVertexNormals();
+  return g;
+}
+
 // Chetlari yumshoq dog': mashina ostidagi soya va neon
 let dog = null;
 function yumshoq() {
@@ -352,6 +441,13 @@ export function avto(info, tune = null, o = {}) {
       u.pods.push(pod);
       if (w.front) u.old.push(pod);
     }));
+    if (u.stiker) {
+      [1, -1].forEach((s) => {
+        const m = new THREE.Mesh(stikerShakl(d, s), u.stiker);
+        m.renderOrder = 1;
+        kuzov.add(m);
+      });
+    }
     ustki.add(yotiq(W * k * 1.3, L * k * 1.12, 0.9, { color: '#000000', opacity: 0.62 }));
     u.r = d.wheels[0].r * k;
     u.roof = tepa * k;
@@ -384,6 +480,20 @@ export function avto(info, tune = null, o = {}) {
   u.taxta = new THREE.MeshStandardMaterial({ map: raqam(`${info.id}${o.kim || ''}`, t.raqam), roughness: 0.6 });
   tashla.push(u.taxta.map, u.taxta);
 
+  if (t.stiker && !uchar) {
+    u.stiker = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0, roughness: 0.42, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    tashla.push(u.stiker);
+    new THREE.TextureLoader().load(`/api/game/mashina/stiker/${Number(t.stiker)}.img`, (x) => {
+      if (ketdi) { x.dispose(); return; }
+      x.colorSpace = THREE.SRGBColorSpace;
+      x.anisotropy = 4;
+      u.stiker.map = x;
+      u.stiker.opacity = 1;
+      u.stiker.needsUpdate = true;
+      tashla.push(x);
+    }, undefined, () => {});
+  }
+
   async function yangila() {
     navbat = false;
     if (ketdi) return;
@@ -406,7 +516,7 @@ export function avto(info, tune = null, o = {}) {
     Object.entries(yangi).forEach(([n, v]) => { if (tyuning[n] !== v) { tyuning[n] = v; farq = true; } });
     if (farq) sorov();
   };
-  u.kir = (daraja) => { mat.userData.u.uKir.value = daraja; };
+  u.kir = (daraja) => { mat.userData.u.uKir.value = daraja; u.stiker?.color.setRGB(1 - daraja * 0.5, 1 - daraja * 0.58, 1 - daraja * 0.68); };
   u.tormoz = (v) => { mat.userData.u.uTormoz.value = v; };
   u.tashla = () => {
     if (ketdi) return;

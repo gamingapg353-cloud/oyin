@@ -9,9 +9,12 @@ import * as shahar from 'shahar';   // shahar hayoti: oshxona, byudjet, savdo, Q
 import { initTransport } from 'game_transport';
 import { avto, avtoInit, avtoKun, avtoMi } from 'game-avto';   // haqiqiy mashinalar (Neon shahardagilar bilan bir xil)
 import { uyInit, uySolids, uySpot, uyPlotButtons, uyAreas, uyFrame, uyMap } from 'game-uy'; // uy, hovli, ijara, kod maktabi
-import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK } from 'game-yol'; // radio, shikast, parkovka, sandiqlar, piyodalar
+import { yolInit, yolFrame, yolSpot, yolMap, yolTiles, yolKey, yolHit, yolSpeedK, birgaTingla } from 'game-yol'; // radio, shikast, parkovka, sandiqlar, piyodalar
 import * as kod from 'game-kod'; // Kod zindoni va Python robot (game_kod.js)
 import * as tugmalar from 'tugmalar'; // ekrandagi tugmalar joyini o'zi sozlash (tugmalar.js)
+import * as bayram from 'game-bayram'; // Yangi yil davrasi, mushak, sumalak, tomdagi qor, muzlagan ko'l (game_bayram.js)
+import * as mashina from 'game-mashina'; // yoqilg'i, yong'in, karvon-uy, Bagi, stiker, ustaxona (game_mashina.js)
+import * as dostlar from 'game-dostlar'; // minora, birga musiqa, albom, rahmat, klanlar reytingi (game_dostlar.js)
 import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, rassom devori, bayramlar (game_maydon.js)
 
 (() => {
@@ -35,6 +38,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
   let me = null;
   let economy = null;
   let economyAt = 0;
+  const QOSH = [dostlar, mashina];        // qo'shimcha modullar: init, sync, step, spot, solids, joylar, kafel, TW_LOAD, TW_VIEWS (hammasi ixtiyoriy)
   let localVersion = 0;          // xarid/taksi bo'lsa oshadi: undan oldin yuborilgan sinxron javobi eskirgan
   const plotsById = new Map();   // yer raqami -> {plot, owner, kind, level, name, home}
   let solids = [];               // to'siqlar: {x, y, w, h, top}
@@ -216,6 +220,10 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
         unlock();
         if (kind === 'melody') {
           [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.16, { type: 'triangle', vol: 0.16 }));
+          return;
+        }
+        if (kind === 'siren') {
+          [0, 1, 2].forEach((i) => { tone(560, i * 0.7, 0.36, { type: 'triangle', vol: 0.16 }); tone(760, i * 0.7 + 0.35, 0.36, { type: 'triangle', vol: 0.16 }); });
           return;
         }
         if (kind === 'truck') {
@@ -1601,7 +1609,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     const car = p.car && carsById[p.car] ? carsById[p.car] : null;
     const flies = Boolean(car && car.flies);
     const height = !car || flies ? Math.max(0, p.h || 0) : 0;
-    rig.root.position.set(p.x, height, p.y);
+    rig.root.position.set(p.x, height + mashina.tepalik(rig, p, dt), p.y); // cho'l tepaliklari
     // Soya yerda qoladi, balandlashgan sari kichrayadi
     rig.shadow.position.y = 0.6 - height;
     rig.shadow.scale.setScalar(Math.max(0.35, 1 - height / (flies ? 700 : 110)) * (car ? 1.9 : 1));
@@ -1878,7 +1886,9 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
     geo.translate(0, 0, -w / 2);
     geo.rotateY(Math.PI / 2);
-    return mesh(geo, mat(color));
+    const m = mesh(geo, mat(color));
+    m.userData.tom = [w, d, h]; // qor qatlami uchun (game_bayram.js)
+    return m;
   }
 
   function windowsRow(g, w, y, zFront, count, skipCenter = false) {
@@ -2529,7 +2539,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
 
   function buildSolids() {
     const s = world.shop;
-    solids = [{ ...world.shop, top: 84 }, { ...world.fountain, top: 60 }, { ...world.pond, top: 60 },
+    solids = [{ ...world.shop, top: 84 }, { ...world.fountain, top: 60 }, { ...world.pond, top: 60, kol: true },
       { x: s.x + 20, y: s.y + s.h + 14, w: 50, h: 36, top: 30 },
       { x: s.x + s.w - 70, y: s.y + s.h + 14, w: 50, h: 36, top: 42 }];
     plotsById.forEach((r) => {
@@ -2537,7 +2547,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     });
     const t = world.airport.terminal;
     solids.push({ ...t, top: 70 }, { x: t.x + 110, y: t.y + 560, w: 60, h: 60, top: 150 }, ...placeSolids(), ...riverSolids(), ...citySolids(), ...townSolids(), ...tr.solids());
-    solids.push(...uySolids(), ...maydon.solids(), ...kod.solids());
+    solids.push(...uySolids(), ...maydon.solids(), ...kod.solids(), ...QOSH.flatMap((m) => (m.solids ? m.solids() : [])));
   }
 
   const inside = (x, y, s, r = 0) => x + r > s.x && x - r < s.x + s.w && y + r > s.y && y - r < s.y + s.h;
@@ -2564,7 +2574,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     if (!inAreas(x, y, r)) return true;
     if (trackOn() && h < 40 && insideInfield(x, y, r)) return true;
     if (me && me.spider && !me.car) return false; // o'rgimchak odam devordan tomga chiqadi
-    return solids.some((s) => h < s.top && inside(x, y, s, r));
+    return solids.some((s) => h < s.top && inside(x, y, s, r) && !(s.kol && !(me && me.car) && bayram.muzOy())); // qishda ko'l muzida piyoda yurish mumkin
   }
   function topUnder(x, y, r) {
     let top = 0;
@@ -3261,7 +3271,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
       dx /= len;
       dz /= len;
       const speed = walkSpeed * (car ? car.speed * tuneSpeed(me.car) : 1) * (car && drifting() ? 1.08 : 1)
-        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1) * tr.speedK(car) * gearK() * yolSpeedK();
+        * (!car && inPool(me.x, me.y) ? 0.55 : 1) * (me.para ? 1.3 : 1) * (me.boat ? 2 : 1) * tr.speedK(car) * gearK() * yolSpeedK() * mashina.tezlik(car);
       if (car && gearOn() && !gearbox.n && performance.now() - gearbox.hintAt > 4000) {
         gearbox.hintAt = performance.now();
         toast("⚙️ Mashina neytralda — 1-uzatmani yoqing (1 tugmasi), keyin 2, 3 ... 6");
@@ -3406,7 +3416,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     // uchganda kamera ham ko'tariladi (sakrashda emas); do'stning uchayotgan mashinasida ham
     // parashyutda va o'rgimchak odam tomda yurganda ham kamera odamni kuzatadi
     const lift = (car && car.flies) || me.seat || me.para || me.spider || tr.flying() ? me.h : 0;
-    const target = new THREE.Vector3(me.x, 24 + lift, me.y);
+    const target = new THREE.Vector3(me.x, 24 + lift + (me.rig.qum ? me.rig.qum.y * 0.7 : 0), me.y);
     const pitch = droneOn ? 1.25 : cam.pitch; // dron: shahar tepadan
     const dist = droneOn ? Math.max(1300, cam.dist) : cam.dist;
     const horiz = Math.cos(pitch) * dist;
@@ -4756,6 +4766,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
   window.addEventListener('pointerdown', () => sound.unlock(), true);
   window.addEventListener('keydown', (e) => {
     sound.unlock();
+    if (mashina.band()) { mashina.tugma(e); return; }
     if (room.on) {
       if (e.target.closest?.('input, textarea, select')) return;
       if (e.key === 'Escape') {
@@ -5749,17 +5760,18 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
   // ---------------- Garaj: rang, tezlik, neon ----------------
   let myTuning = {};
   // Ko'rinadigan tyuning (server boshqalarga ham shularni yuboradi)
-  const TUNE_LOOK = ['color', 'neon', 'rims', 'tint', 'kit', 'finish', 'underglow', 'raqam'];
+  const TUNE_LOOK = ['color', 'neon', 'rims', 'tint', 'kit', 'finish', 'underglow', 'raqam', 'stiker'];
   const tuneOf = (id) => {
     const raqam = id && economy && economy.plates && economy.plates[id];      // Garajda tanlangan davlat raqami
-    const t = id && (myTuning[id] || raqam) ? { ...myTuning[id], ...(raqam ? { raqam } : {}) } : null;
+    const stiker = mashina.stikerim(id);                                      // kuzovdagi rasm
+    const t = id && (myTuning[id] || raqam || stiker) ? { ...myTuning[id], ...(raqam ? { raqam } : {}), ...(stiker ? { stiker } : {}) } : null;
     return t && TUNE_LOOK.some((k) => t[k]) ? t : null;
   };
   // Mashina shaklining aniqligi: o'zimizniki batafsil, boshqalarniki va telefonda yengilroq
   const carDetail = (mine) => ({ low: 0.3, mid: mine ? 0.45 : 0.32, high: mine ? 0.8 : 0.5 })[gfx.quality()];
   const tuneSpeed = (id) => {
     const t = (id && myTuning[id]) || {};
-    return (1 + 0.08 * Math.min(3, t.speed || 0)) * (1 + 0.06 * Math.min(3, t.turbo || 0)) * (t.nitro && typeof w2 !== 'undefined' && performance.now() < w2.nitroUntil ? 1.5 : 1);
+    return (t.dvigatel ? 1.05 : 1) * (1 + 0.08 * Math.min(3, t.speed || 0)) * (1 + 0.06 * Math.min(3, t.turbo || 0)) * (t.nitro && typeof w2 !== 'undefined' && performance.now() < w2.nitroUntil ? 1.5 : 1);
   };
 
   async function loadTuning() {
@@ -6496,7 +6508,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
       snowView.geometry.attributes.position.needsUpdate = true;
     }
     // Qor asta yerni qoplaydi, havo ochilsa — eriydi
-    weather.cover = clamp(weather.cover + (snowOn ? dt / 50 : -dt / 40) * (snowOn ? weather.level : 1), 0, 1);
+    weather.cover = clamp(weather.cover + (snowOn ? dt / 50 : -dt / 40) * (snowOn ? weather.level : 1), bayram.qorKam(), 1);
     snowCover.visible = weather.cover > 0.01;
     snowCover.material.opacity = weather.cover * 0.8;
   }
@@ -6655,6 +6667,12 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     d.title = 'Raqs (G)';
     d.addEventListener('click', toggleDance);
     bar.append(d);
+    [['wave', '🙋'], ['clap', '👏'], ['bow', '🙇'], ['jump', '🤸']].forEach(([a, e]) => {
+      const b = el('button', 'emoji-bar__btn emoji-bar__dance', e);
+      b.type = 'button';
+      b.addEventListener('click', () => { bar.hidden = true; doAct(a); });
+      bar.append(b);
+    });
     $('btn-emoji').addEventListener('click', () => { bar.hidden = !bar.hidden; if (!bar.hidden) loadStickers(); });
   })();
 
@@ -7632,6 +7650,9 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     if (yolF) return yolF;
     const kdF = kod.spot(car); // Kod zindoni, Python robot
     if (kdF) return kdF;
+    const byF = bayram.spot(car); // davra, sumalak
+    if (byF) return byF;
+    for (const m of QOSH) { const f = m.spot && m.spot(car); if (f) return f; }
     const mdF = maydon.spot(car); // voleybol, bilyard, karaoke, ralli, devor, hayitlik
     if (mdF) return mdF;
     const cityF = citySpot(car);
@@ -11665,6 +11686,8 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     ...gfx.TW_LOAD,
     ...shahar.TW_LOAD,
     ...maydon.TW_LOAD,
+    ...bayram.TW_LOAD,
+    ...Object.assign({}, ...QOSH.map((m) => m.TW_LOAD)),
     ...kod.TW_LOAD,
     temur: (st) => twLoad(st, '/api/game/temur', (d) => d.temur),
     alochi: (st) => twLoad(st, '/api/game/alochi', (d) => d.alochi),
@@ -11753,13 +11776,15 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     ...gfx.TW_VIEWS,
     ...shahar.TW_VIEWS,
     ...maydon.TW_VIEWS,
+    ...bayram.TW_VIEWS,
+    ...Object.assign({}, ...QOSH.map((m) => m.TW_VIEWS)),
     ...kod.TW_VIEWS,
     // Birga 1000 km va g'oyalar (oylik.js)
     oyJamoa(body) { setHead('car', 'Birga 1000 km', "Do'stlar bilan jamoa vazifasi"); window.Oylik.toast = toast; window.Oylik.jamoa(body); },
     oyGoya(body) { setHead('sparkles', "G'oyalar", "O'yinga nima qo'shilsin?"); window.Oylik.toast = toast; window.Oylik.goyalar(body); },
     mdJoy(body) {
       setHead('map-pin', 'Yangi joylar', "Voleybol, bilyard, Kod zindoni, Python robot va boshqalar");
-      [...maydon.joylar(), ...kod.joylar()].forEach(([nom, izoh, fn]) => body.append(row2(nom, izoh, sm('navigation', 'Ochish', fn))));
+      [...bayram.joylar(), ...QOSH.flatMap((m) => (m.joylar ? m.joylar() : [])), ...maydon.joylar(), ...kod.joylar()].forEach(([nom, izoh, fn]) => body.append(row2(nom, izoh, sm('navigation', 'Ochish', fn))));
     },
     temur(body, st) {
       const d = st.data;
@@ -13856,7 +13881,7 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
 
   function dayLight() {
     const t = (Date.now() % DAY_MS) / DAY_MS;
-    return clamp(Math.sin(t * Math.PI * 2) * 2 + 0.45, 0, 1); // 1 — kunduz, 0 — tun
+    return bayram.tun(clamp(Math.sin(t * Math.PI * 2) * 2 + 0.45, 0, 1)); // 1 — kunduz, 0 — tun (bayram mushagida osmon qorayadi)
   }
 
   function updateDayNight(now) {
@@ -14312,6 +14337,8 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     tile('gamepad', 'Tugmalar joyi 🎮', "Ekrandagi tugmalarni o'zingizga moslab suring", () => { closeSheet(); tugmalar.tahrir({ el, toast }); });
     tile('sparkles', 'Grafika ✨', "Past / O'rta / Yuqori sifat", () => openTw('gfx'));
     tile('map', 'Sarguzashtlar 🗺️', "Xazina, meteor, kon, qasr va ajdarho", () => openTw('sgHub'));
+    if (bayram.faol()) tile('gift', `${bayram.faol()} 🎉`, 'Davra, mushak, sovg\'alar', () => openTw('byBayram'));
+    QOSH.forEach((m) => m.kafel && m.kafel(tile));
     tile('map-pin', 'Yangi joylar 🏐', "Voleybol, bilyard, karaoke, ralli, rassom devori", () => openTw('mdJoy'));
     tile('building', 'Shahar 🏙️', "Oshxona, byudjet, savdo, sovg'a, Qorbobo", () => openTw('shHub'));
     tile('message', 'Pochta qutisi', "Xat va sovg'a 📮", openMail);
@@ -15444,6 +15471,8 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     setComet(data.comet || null);
     shahar.sync(data.shahar, data);
     maydon.sync(data.md);
+    bayram.sync(data.by, data.by_pul);
+    QOSH.forEach((m) => m.sync && m.sync(data));
     kod.sync(data.kd);
     townSync(data, fresh);
     weddings = data.weddings || [];
@@ -15503,6 +15532,12 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
       requestAnimationFrame(loop);
       return;
     }
+    if (mashina.band()) { // Karvon-uy ichi, ustaxona: faqat ichki sahna chiziladi
+      mashina.kadr();
+      updateHud();
+      requestAnimationFrame(loop);
+      return;
+    }
     step(dt);
     stepBall(dt);
     stepSmoke(dt);
@@ -15523,6 +15558,8 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
     uyFrame(dt); // game_uy.js / game_olam.js: yangi olamlar
     yolFrame(dt); // game_yol.js: radio, parkovka, sandiqlar, piyodalar
     maydon.step(dt);
+    bayram.step(dt);
+    QOSH.forEach((m) => m.step && m.step(dt));
     kod.step(dt);
     stepCity(performance.now());
     stepTown(dt);
@@ -15648,6 +15685,13 @@ import * as maydon from 'game-maydon'; // voleybol, bilyard, karaoke, ralli, ras
         el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, sm, twPost, twRe, twLoad, twPoll, twNear, openTw, closeSheet, setGuide,
         setEconomy: (e) => { localVersion += 1; setEconomy(e); }, TW_LOAD_RE: (st) => TW_LOAD[st.view](st), TW_LOAD, TW_VIEWS,
       });
+      const qoshC = {
+        THREE, scene, mesh, box, cyl, mat, glow, placeSign, world: () => world, me: () => me, blocked, weather: () => weather, plots: () => plotsById,
+        el, api, formatNumber, toast, said, sound, setHead, actionBtn, row2, sm, twPost, twRe, twLoad, twNear, openTw, closeSheet, setGuide, TW_LOAD_RE: (st) => TW_LOAD[st.view](st),
+        renderer, camera, birgaTingla, setEconomy: (e) => { localVersion += 1; setEconomy(e); }, rebuildSolids: () => buildSolids(), others, doAct, sheetState: () => sheetState, makeCar, animateCar, loadTuning,
+      };
+      bayram.init(qoshC);
+      QOSH.forEach((m) => m.init && m.init(qoshC));
       tugmalar.init();
       kod.init({
         THREE, scene, mesh, box, cyl, mat, glow, placeSign, world: () => world, me: () => me, sheetState: () => sheetState,
