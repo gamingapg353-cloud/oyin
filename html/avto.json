@@ -1,19 +1,26 @@
 {
-    {%- for m in ("lochin",
-        "sport",
-        "ipak",
-        "karvon",
-        "bagi",
-        "otochar") %
-    }
-        {
-        {
-            "" if loop.first else ", "
-        }
-    }"{{ m }}": {
-        "toliq": "{{ asset('avto/' ~ m ~ '.bin') }}",
-        "yengil": "{{ asset('avto/' ~ m ~ '_yengil.bin') }}"
-    }
-    {%- endfor %
-    }
+  "lochin": {
+    "toliq": "{{ asset('avto/lochin.bin') }}",
+    "yengil": "{{ asset('avto/lochin_yengil.bin') }}"
+  },
+  "sport": {
+    "toliq": "{{ asset('avto/sport.bin') }}",
+    "yengil": "{{ asset('avto/sport_yengil.bin') }}"
+  },
+  "ipak": {
+    "toliq": "{{ asset('avto/ipak.bin') }}",
+    "yengil": "{{ asset('avto/ipak_yengil.bin') }}"
+  },
+  "karvon": {
+    "toliq": "{{ asset('avto/karvon.bin') }}",
+    "yengil": "{{ asset('avto/karvon_yengil.bin') }}"
+  },
+  "bagi": {
+    "toliq": "{{ asset('avto/bagi.bin') }}",
+    "yengil": "{{ asset('avto/bagi_yengil.bin') }}"
+  },
+  "otochar": {
+    "toliq": "{{ asset('avto/otochar.bin') }}",
+    "yengil": "{{ asset('avto/otochar_yengil.bin') }}"
+  }
 }
